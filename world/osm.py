@@ -28,12 +28,12 @@ def fetch(lat: float, lon: float, radius: int, kinds: str) -> list[dict]:
     dlon = dlat / max(0.2, math.cos(math.radians(lat)))
     bbox = f"{lat - dlat},{lon - dlon},{lat + dlat},{lon + dlon}"
     # a union of exact tag matches in a bounding box is much cheaper for Overpass than regex + around
-    q = "[out:json][timeout:80];(" + "".join(f"node[place={k}]({bbox});" for k in kinds.split("|")) + ");out;"
+    q = "[out:json][timeout:150];(" + "".join(f"node[place={k}]({bbox});" for k in kinds.split("|")) + ");out;"
     for i, url in enumerate(OVERPASS):  # public servers are often busy: try the next one
         req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": q}).encode(),
                                      headers={"User-Agent": USER_AGENT})
         try:
-            with urllib.request.urlopen(req, timeout=90) as resp:
+            with urllib.request.urlopen(req, timeout=170) as resp:
                 return json.load(resp)["elements"]
         except OSError:
             if i == len(OVERPASS) - 1:
@@ -89,9 +89,13 @@ def _store(city: "gen.Region") -> None:
                 pop = n["tags"].get("population", "").replace(",", "").replace(".", "")
                 picked[name.lower()] = (f"o{n['id']}", city.id, name, int(pop) if pop.isdigit() else None, n["lat"], n["lon"])
 
-    add(fetch(city.lat, city.lon, radius, "suburb|borough|quarter"))
-    if len(picked) < 8:  # many countries (e.g. Indonesia) map urban wards as villages or neighbourhoods
-        add(fetch(city.lat, city.lon, radius, "neighbourhood|village"))
+    # one request (public Overpass takes ~30-60 s each); prefer big subdivisions, and fall back to
+    # neighbourhoods/villages, which is how many countries (e.g. Indonesia) map urban wards
+    nodes = fetch(city.lat, city.lon, radius, "suburb|borough|quarter|neighbourhood|village")
+    big = {"suburb", "borough", "quarter"}
+    add([n for n in nodes if n.get("tags", {}).get("place") in big])
+    if len(picked) < 8:
+        add([n for n in nodes if n.get("tags", {}).get("place") not in big])
 
     rows = list(picked.values())
     unknown = [r for r in rows if r[3] is None]

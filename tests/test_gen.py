@@ -67,8 +67,8 @@ def test_unknown_ids_raise(bad):
 
 def test_osm_districts_replace_placeholder(monkeypatch):
     nodes = [{"id": 10, "lat": -6.90, "lon": 107.61, "tags": {"name": "Coblong", "place": "suburb"}},
-             {"id": 11, "lat": -6.93, "lon": 107.60, "tags": {"name": "Sumur Bandung", "population": "36000"}},
-             {"id": 12, "lat": -6.875, "lon": 107.53, "tags": {"name": "Cimahi Tengah"}}]  # nearer Cimahi: skipped
+             {"id": 11, "lat": -6.93, "lon": 107.60, "tags": {"name": "Sumur Bandung", "place": "quarter", "population": "36000"}},
+             {"id": 12, "lat": -6.875, "lon": 107.53, "tags": {"name": "Cimahi Tengah", "place": "suburb"}}]  # nearer Cimahi: skipped
     monkeypatch.setattr(osm, "fetch", lambda *a: nodes)
     osm._store(gen.region(S, "c1"))
     names = [c.name for c in gen.children(S, "c1")]
