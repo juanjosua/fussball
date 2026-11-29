@@ -1,6 +1,7 @@
 import math
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -8,9 +9,10 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import academy, bank, estate, facilities, finance, game, gen, market, players, sponsors, staff, tactics, training
+from world import academy, bank, estate, facilities, finance, game, gen, market, players, sponsors, staff, tactics, tick, training
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
+DEV = os.environ.get("FUSSBALL_DEV") == "1"  # local development: a button to run the daily tick now
 COOKIE = "club"  # holds the person's token (named before people existed)
 app = FastAPI(title="Fussball")
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
@@ -215,8 +217,11 @@ def overview(request: Request, error: str | None = None):
     if not c:
         return no_club()
     ctx = club_ctx(request, c, error)
+    nt = tick.next_tick()
+    left = nt - datetime.now(nt.tzinfo)
     ctx.update(diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
-               squad_size=len(game.squad(c)), owner=finance._owner_cash(c))
+               squad_size=len(game.squad(c)), owner=finance._owner_cash(c), dev=DEV, tick_hour=tick.TICK_HOUR_UTC,
+               next_in=f"{left.seconds // 3600}h {left.seconds % 3600 // 60}m")
     return templates.TemplateResponse(request, "club.html", ctx, status_code=400 if error else 200)
 
 
@@ -227,13 +232,13 @@ def club_page(request: Request):
 
 @app.post("/club/next-week")
 def next_week(request: Request):
+    """Development only: run the world's daily tick now (every club in the world moves on)."""
     c = my_club(request)
+    if not DEV:
+        raise HTTPException(404)
     if not c:
         return no_club()
-    try:
-        finance.next_week(c)
-    except game.GameError as e:
-        return overview(request, error=str(e))
+    tick.tick(c["seed"])
     return RedirectResponse("/club", status_code=303)
 
 

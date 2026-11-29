@@ -22,7 +22,9 @@
           <td class="n {{ 'pos' if amount > 0 else 'neg' }}">{{ amount | money(true) }}</td></tr>{% endfor %}</tbody>
     </table></div>
     {% endif %}
-    <form method="post" action="/club/next-week" style="margin-top:10px"><button>Start week {{ wos + 1 if wos < 52 else 1 }}</button></form>
+    <p class="muted" style="margin:10px 0 0">The world moves on every day at {{ "%02d" % tick_hour }}:00 UTC, for every club at
+      once: next week starts in {{ next_in }}. Plan before then.</p>
+    {% if dev %}<form method="post" action="/club/next-week" style="margin-top:6px"><button>Run the daily tick now (dev)</button></form>{% endif %}
   </div>
 
   <h2>Last week's diary</h2>

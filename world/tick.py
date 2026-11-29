@@ -1,0 +1,80 @@
+"""The world clock: every world (seed) moves on one game week per real day, for every club in it.
+
+    python -m world.tick              # every world that has clubs
+    python -m world.tick --seed demo  # one world
+
+Run daily by a systemd timer on the server (deploy/fussball-tick.timer, 12:00 UTC). A failing club is logged and
+skipped (its week rolls back and it catches up next time) so one bad club can't stop the world.
+"""
+import argparse
+import logging
+import os
+import time
+import traceback
+from datetime import datetime, timedelta, timezone
+
+from world import finance, game
+
+TICK_HOUR_UTC = int(os.environ.get("FUSSBALL_TICK_HOUR", "12"))
+STALE_LOCK = 3600  # seconds after which a crashed tick's lock is ignored
+log = logging.getLogger("fussball.tick")
+
+
+def world_week(seed: str) -> int:
+    rows = game.run("SELECT week FROM world WHERE seed = ?", (seed,))
+    if rows:
+        return rows[0]["week"]
+    game.run("INSERT OR IGNORE INTO world (seed, week) VALUES (?, 1)", (seed,))
+    return 1
+
+
+def next_tick(now: datetime | None = None) -> datetime:
+    now = now or datetime.now(timezone.utc)
+    t = now.replace(hour=TICK_HOUR_UTC, minute=0, second=0, microsecond=0)
+    return t if t > now else t + timedelta(days=1)
+
+
+def tick(seed: str) -> dict:
+    """Play one week in one world. Returns counts for the log."""
+    world_week(seed)
+    now = time.time()
+    got = game.run("""UPDATE world SET ticking = ? WHERE seed = ? AND (ticking IS NULL OR ticking < ?) RETURNING week""",
+                   (now, seed, now - STALE_LOCK))
+    if not got:
+        return {"seed": seed, "skipped": "another tick is running"}
+    week, done, failed = got[0]["week"], 0, 0
+    try:
+        for c in game.run("SELECT * FROM club WHERE seed = ? AND owner IS NOT NULL ORDER BY id", (seed,)):
+            try:
+                if c["week"] < week:  # joined before the clock, or missed a tick: bring it up to date
+                    game.run("UPDATE club SET week = ? WHERE id = ?", (week, c["id"]))
+                    c = game.club_by_id(c["id"])
+                if c["week"] == week:
+                    finance.next_week(c)
+                    done += 1
+            except Exception:
+                failed += 1
+                log.error("club %s failed in week %s:\n%s", c["id"], week, traceback.format_exc())
+        game.run("UPDATE world SET week = week + 1, last_tick = ? WHERE seed = ?",
+                 (datetime.now(timezone.utc).isoformat(timespec="seconds"), seed))
+    finally:
+        game.run("UPDATE world SET ticking = NULL WHERE seed = ?", (seed,))
+    return {"seed": seed, "week": week, "clubs": done, "failed": failed}
+
+
+def tick_all() -> list[dict]:
+    seeds = [r["seed"] for r in game.run("SELECT DISTINCT seed FROM club WHERE owner IS NOT NULL")]
+    return [tick(s) for s in seeds]
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    ap = argparse.ArgumentParser(description="Move the world on one week.")
+    ap.add_argument("--seed")
+    args = ap.parse_args()
+    for result in ([tick(args.seed)] if args.seed else tick_all()):
+        log.info("%s", result)
+
+
+if __name__ == "__main__":
+    main()

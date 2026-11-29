@@ -7,6 +7,7 @@ WorkingDirectory=/opt/fussball
 ExecStart=/opt/fussball/.venv/bin/uvicorn world.web:app --host 127.0.0.1 --port 8001
 Restart=always
 DynamicUser=yes
+User=fussball
 StateDirectory=fussball
 Environment=FUSSBALL_GAME_DB=/var/lib/fussball/game.db
 

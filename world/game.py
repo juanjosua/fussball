@@ -140,6 +140,9 @@ MIGRATIONS = [
         personality TEXT NOT NULL, progress TEXT, joined INTEGER NOT NULL, status TEXT NOT NULL);
     CREATE INDEX youth_club ON youth(club, status);
     ALTER TABLE club ADD COLUMN last_intake INTEGER;""",
+    """CREATE TABLE world (seed TEXT PRIMARY KEY, week INTEGER NOT NULL, last_tick TEXT, ticking REAL);
+    INSERT INTO world (seed, week) SELECT seed, MAX(week) FROM club GROUP BY seed;
+    UPDATE club SET week = (SELECT week FROM world WHERE world.seed = club.seed);""",
 ]
 
 _lock = threading.RLock()
@@ -152,6 +155,8 @@ def db() -> sqlite3.Connection:
         GAME_DB.parent.mkdir(parents=True, exist_ok=True)
         _con = sqlite3.connect(GAME_DB, check_same_thread=False, isolation_level=None)
         _con.row_factory = sqlite3.Row
+        _con.execute("PRAGMA journal_mode = WAL")  # the web app and the daily tick use the file at the same time
+        _con.execute("PRAGMA busy_timeout = 15000")
         _con.executescript(SCHEMA)
         cols = {r[1] for r in _con.execute("PRAGMA table_info(club)")}
         if "budget" not in cols and "balance" not in cols:  # databases from before signing
@@ -260,10 +265,11 @@ def found_club(seed: str, district: str, name: str, token: str | None = None) ->
         token = secrets.token_urlsafe(24)
         run("INSERT INTO person (token, cash) VALUES (?, ?)", (token, round5(local_income(seed, district) * 3 * 100)))
         me = person(token)
-    run("""INSERT INTO club (token, seed, district, name, scout_days, balance, owner, manager, member_fee, wage_budget)
-           VALUES (?,?,?,?,?,0,?,?,?,?)""",
+    from world import tick
+    run("""INSERT INTO club (token, seed, district, name, scout_days, balance, owner, manager, member_fee, wage_budget, week)
+           VALUES (?,?,?,?,?,0,?,?,?,?,?)""",
         (secrets.token_urlsafe(24), seed, district, name, SCOUT_DAYS, me["id"], me["id"],
-         finance.default_member_fee(seed, district), round5(local_income(seed, district) / 52 * 100)))
+         finance.default_member_fee(seed, district), round5(local_income(seed, district) / 52 * 100), tick.world_week(seed)))
     c = club(token)
     run("UPDATE club SET members = ? WHERE id = ?", (finance.member_target(c) // 3, c["id"]))  # founding members
     return token

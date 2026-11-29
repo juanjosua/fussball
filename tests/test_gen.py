@@ -141,7 +141,7 @@ def test_scouting_flow():
     for _ in range(game.SCOUT_DAYS - 2):  # the manager's other days
         c.post("/w/demo/d1/scout")
     assert c.post("/w/demo/d1/scout").status_code == 400  # out of days
-    assert c.post("/club/next-week", follow_redirects=False).status_code == 303  # a new club has no money...
+    finance.next_week(game.club(c.cookies["club"]))  # a new club has no money...
     me = game.club(c.cookies["club"])
     assert me["credit"] < 600 and any("BOUNCED" in d["text"] for d in finance.diary_for(me, 1))  # ...so bills bounce
     me = game.club(c.cookies["club"])
@@ -180,7 +180,7 @@ def test_signing():
     if ask > 2000 and kind != "pro":  # low offer is refused, and he won't talk again this week
         assert a.post(f"/w/demo/p/{pid}/offer", data=terms(ask - 1500)).status_code == 400
         assert a.post(f"/w/demo/p/{pid}/offer", data=terms(wage)).status_code == 400
-        a.post("/club/next-week")
+        finance.next_week(game.club(a.cookies["club"]))
         ca = game.club(a.cookies["club"])
     r = a.post(f"/w/demo/p/{pid}/offer", data=terms(wage), follow_redirects=False)
     assert r.status_code == 303 and game.signed_by("demo", pid)["club"] == ca["id"]
@@ -190,7 +190,7 @@ def test_signing():
         assert b.post(f"/w/demo/p/{pid}/offer", data={"type": "pro", "wage": "1000", "weeks": "52"}).status_code == 400
     ca = game.club(a.cookies["club"])
     expected = ca["balance"] + sum(i[2] for i in finance.weekly_items(ca))
-    a.post("/club/next-week")
+    finance.next_week(game.club(a.cookies["club"]))
     ca = game.club(a.cookies["club"])
     assert ca["balance"] == expected
     assert finance.totals(ca, ca["week"] - 1, ca["week"] - 1).get("player_wages", 0) == -wage
@@ -265,7 +265,7 @@ def test_owner_money_and_ledger():
     assert c.post("/club/business/money", data={"kind": "dividend", "amount": "1"}).status_code == 400  # no profit yet
     c.post("/club/business/money", data={"kind": "repay", "amount": "200"})
     for _ in range(3):
-        assert c.post("/club/next-week", follow_redirects=False).status_code == 303
+        finance.next_week(game.club(c.cookies["club"]))
     club = game.club(c.cookies["club"])
     rows = finance.ledger(club, 1000)
     assert rows[0]["balance"] == club["balance"]  # the ledger explains the balance
@@ -769,3 +769,27 @@ def test_academy():
     web = TestClient(app, cookies={"club": tok})
     assert web.get("/club/team/academy").status_code == 200 and web.get(f"/w/demo/p/{boy['id']}").status_code == 200
     assert web.get("/club/team").status_code == 200 and web.get("/club/team/tactics").status_code == 200
+
+
+def test_world_clock():
+    from datetime import datetime, timezone
+    from world import game, tick
+    seed = "clockworld"  # its own world, so other tests' clubs don't move
+    a = game.club(game.found_club(seed, "d1", "Clock A"))
+    assert a["week"] == 1 == tick.world_week(seed)
+    tick.tick(seed)
+    assert tick.world_week(seed) == 2 and game.club_by_id(a["id"])["week"] == 2
+    b = game.club(game.found_club(seed, "d2", "Clock B"))
+    assert b["week"] == 2  # joins at the world's week
+    game.run("UPDATE club SET week = 1 WHERE id = ?", (b["id"],))  # fell behind (a failed tick, say)
+    r = tick.tick(seed)
+    assert r["clubs"] == 2 and game.club_by_id(b["id"])["week"] == 3 == game.club_by_id(a["id"])["week"]
+    game.run("UPDATE world SET ticking = ? WHERE seed = ?", (__import__("time").time(), seed))
+    assert tick.tick(seed).get("skipped")  # one tick at a time
+    game.run("UPDATE world SET ticking = NULL WHERE seed = ?", (seed,))
+    noon = datetime(2026, 1, 1, 11, 0, tzinfo=timezone.utc)
+    assert tick.next_tick(noon).hour == tick.TICK_HOUR_UTC and tick.next_tick(noon).day == 1
+    assert tick.next_tick(noon.replace(hour=13)).day == 2
+    from fastapi.testclient import TestClient
+    from world.web import app
+    assert TestClient(app).post("/club/next-week").status_code == 404  # no manual weeks outside development

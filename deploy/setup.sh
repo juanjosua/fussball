@@ -8,9 +8,10 @@ git pull --ff-only
 [ -d .venv ] || python3 -m venv .venv
 .venv/bin/pip install -q -r requirements.txt
 [ -f data/world.db ] || { echo "missing data/world.db: build it locally and copy it here"; exit 1; }
-cp deploy/fussball.service /etc/systemd/system/fussball.service
+cp deploy/fussball.service deploy/fussball-tick.service deploy/fussball-tick.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable -q fussball
+systemctl enable -q --now fussball-tick.timer
 systemctl restart fussball
 sleep 6
 curl -fsS -o /dev/null http://127.0.0.1:8001/w/fussball && echo "fussball up"
