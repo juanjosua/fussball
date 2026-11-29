@@ -219,9 +219,20 @@ def office_capacity(c: sqlite3.Row) -> int:
     return OFFICE_STAFF[open_level(c, "offices")]
 
 
+TIER_REP = {"district": 0, "city": 6, "province": 14, "nation": 24, "continent": 34, "world": 45}
+
+
 def rep_target(c: sqlite3.Row) -> int:
-    """Reputation the club drifts toward: a base of 10 plus points from its open facilities (results come later)."""
-    return min(99, 10 + sum(level_info(f["type"], f["level"])["rep"] for f in facilities(c) if f["level"]))
+    """Reputation the club drifts toward: a base of 10, its open facilities and the level it plays at."""
+    from world import league
+    lg = league.club_league(c)
+    tier = TIER_REP[lg["tier"]] if lg else 0
+    last = game.run("""SELECT s.position, s.outcome, (SELECT COUNT(*) FROM season_result x WHERE x.league = s.league AND x.season = s.season) n
+                       FROM season_result s WHERE s.club = ? ORDER BY s.season DESC LIMIT 1""", (c["id"],))
+    results = 0
+    if last:  # how the club did last season: up to 10 points, 5 more for a title
+        results = round(10 * (last[0]["n"] - last[0]["position"]) / max(1, last[0]["n"] - 1)) + (5 if last[0]["outcome"] == "champion" else 0)
+    return min(99, 10 + tier + results + sum(level_info(f["type"], f["level"])["rep"] for f in facilities(c) if f["level"]))
 
 
 def demand(c: sqlite3.Row, f: sqlite3.Row, week: int, noise: bool) -> dict:

@@ -166,6 +166,16 @@ MIGRATIONS = [
         apps INTEGER NOT NULL DEFAULT 0, starts INTEGER NOT NULL DEFAULT 0, minutes INTEGER NOT NULL DEFAULT 0,
         goals INTEGER NOT NULL DEFAULT 0, assists INTEGER NOT NULL DEFAULT 0, yellow INTEGER NOT NULL DEFAULT 0,
         red INTEGER NOT NULL DEFAULT 0, rating_sum REAL NOT NULL DEFAULT 0, PRIMARY KEY (seed, player, season, club));""",
+    """ALTER TABLE club ADD COLUMN dormant INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE tie (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, season INTEGER NOT NULL, kind TEXT NOT NULL, target INTEGER NOT NULL,
+        round INTEGER NOT NULL, week INTEGER NOT NULL, home INTEGER NOT NULL, away INTEGER NOT NULL, home_goals INTEGER,
+        away_goals INTEGER, pens TEXT, winner INTEGER, match INTEGER);
+    CREATE INDEX tie_week ON tie(seed, week);
+    CREATE TABLE season_result (league INTEGER NOT NULL, season INTEGER NOT NULL, club INTEGER NOT NULL, position INTEGER NOT NULL,
+        points INTEGER NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY (league, season, club));
+    CREATE TABLE promotion_entry (league INTEGER NOT NULL, season INTEGER NOT NULL, club INTEGER NOT NULL, PRIMARY KEY (league, season, club));
+    CREATE TABLE promoted (league INTEGER NOT NULL, season INTEGER NOT NULL, club INTEGER NOT NULL, PRIMARY KEY (league, season, club));
+    CREATE TABLE qualifier_entry (league INTEGER NOT NULL, season INTEGER NOT NULL, club INTEGER NOT NULL, PRIMARY KEY (league, season, club));""",
 ]
 
 _lock = threading.RLock()

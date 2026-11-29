@@ -72,7 +72,7 @@ def ai_name(seed: str, district: str, taken: set, r) -> str:
     return r.choice(options) if options else f"{reg.name} {len(taken) + 1}"
 
 
-def create_ai_club(seed: str, district: str, week: int, taken_names: set, pool: list, r) -> sqlite3.Row:
+def create_ai_club(seed: str, district: str, week: int, taken_names: set, pool: list, r, best: bool = False) -> sqlite3.Row:
     """An AI club with a local name and a squad of the area's free footballers (home district first)."""
     name = ai_name(seed, district, taken_names, r)
     taken_names.add(name.lower())
@@ -82,7 +82,15 @@ def create_ai_club(seed: str, district: str, week: int, taken_names: set, pool: 
              (secrets.token_urlsafe(24), seed, district, name, week, max(5, min(40, round(reg.football_culture / 3 + r.gauss(0, 4))))))
     c = game.run("SELECT * FROM club WHERE id = last_insert_rowid()")[0]
     free = [p for p in pool if not game.signed_by(seed, p["id"])]
-    free.sort(key=lambda p: (p["district"] != district, -p["overall"] + r.uniform(-12, 12)))
+    if len(free) < SQUAD_SIZE:  # the area is played out: look across the whole city
+        city = gen.region(seed, district).parent_id
+        extra = [p for d in gen.children(seed, city) for p in gen.footballers(seed, d.id)
+                 if p["id"] not in {q["id"] for q in pool} and not game.signed_by(seed, p["id"])]
+        free += extra
+    if best:  # a club in a higher league has gathered the area's better players
+        free.sort(key=lambda p: -p["overall"] + r.uniform(-6, 6))
+    else:
+        free.sort(key=lambda p: (p["district"] != district, -p["overall"] + r.uniform(-12, 12)))
     need = {"GK": 2, "DF": 6, "MF": 6, "FW": 4}
     squad = []
     for p in free:
@@ -150,17 +158,49 @@ def enter(c: sqlite3.Row) -> sqlite3.Row | None:
                 ids.remove(drop["id"])
             game.run("INSERT INTO league_club (league, season, club) VALUES (?,?,?)", (lg["id"], season, c["id"]))
             ids.append(c["id"])
-        r = gen.rng(c["seed"], lg["id"], season, "fill")
-        districts = area(c["seed"], c["district"])
-        pool = [p for d in districts for p in gen.footballers(c["seed"], d)]
-        taken = {m["name"].lower() for m in members(lg["id"], season)}
-        while len(ids) < lg["size"]:
-            ai = create_ai_club(c["seed"], districts[len(ids) % len(districts)], c["week"], taken, pool, r)
-            game.run("INSERT INTO league_club (league, season, club) VALUES (?,?,?)", (lg["id"], season, ai["id"]))
-            ids.append(ai["id"])
-        game.run("DELETE FROM fixture WHERE league = ? AND season = ? AND played = 0", (lg["id"], season))
-        fixtures_for(lg["id"], season, ids, FIRST_MATCH_WEEK, r)
+        fill(lg, season, c["week"])
+        schedule(lg, season)
     return lg
+
+
+def ai_districts(seed: str, lg: sqlite3.Row) -> list[str]:
+    """Where a league's AI clubs come from: the district league's area, or the districts of the area's big cities."""
+    if lg["tier"] == "district":
+        return area(seed, lg["area"])
+    q = {"city": ("SELECT id FROM region WHERE id = ?", 1),
+         "province": ("SELECT id FROM region WHERE level = 'city' AND parent = ? ORDER BY population DESC LIMIT 12", 4),
+         "nation": ("SELECT id FROM region WHERE level = 'city' AND country = ? ORDER BY population DESC LIMIT 30", 2),
+         "continent": ("""SELECT c.id FROM region c JOIN region n ON n.id = c.country WHERE c.level = 'city' AND n.parent = ?
+                          ORDER BY c.population DESC LIMIT 40""", 2),
+         "world": ("SELECT id FROM region WHERE level = 'city' AND ? != '' ORDER BY population DESC LIMIT 60", 1)}
+    sql, per_city = q[lg["tier"]]
+    cities = [r["id"] for r in gen.query(sql, (lg["area"],))]
+    out = [r["id"] for x in cities for r in gen.query("SELECT id FROM region WHERE parent = ? ORDER BY population DESC LIMIT ?",
+                                                       (x, per_city if lg["tier"] != "city" else 99))]
+    return out or [lg["area"]]
+
+
+def fill(lg: sqlite3.Row, season: int, week: int) -> None:
+    """Fill a league's season up to its size with AI clubs from its area; higher leagues get stronger squads."""
+    ids = [m["id"] for m in members(lg["id"], season)]
+    if len(ids) >= lg["size"]:
+        return
+    seed = lg["seed"]
+    r = gen.rng(seed, lg["id"], season, "fill")
+    districts = ai_districts(seed, lg)
+    pool = [p for d in districts for p in gen.footballers(seed, d)]
+    taken = {m["name"].lower() for m in members(lg["id"], season)}
+    while len(ids) < lg["size"]:
+        ai = create_ai_club(seed, districts[len(ids) % len(districts)], week, taken, pool, r, best=lg["tier"] != "district")
+        game.run("INSERT INTO league_club (league, season, club) VALUES (?,?,?)", (lg["id"], season, ai["id"]))
+        ids.append(ai["id"])
+
+
+def schedule(lg: sqlite3.Row, season: int) -> None:
+    """(Re)make a season's fixtures from its members."""
+    game.run("DELETE FROM fixture WHERE league = ? AND season = ? AND played = 0", (lg["id"], season))
+    fixtures_for(lg["id"], season, [m["id"] for m in members(lg["id"], season)], FIRST_MATCH_WEEK,
+                 gen.rng(lg["seed"], lg["id"], season, "fixtures"))
 
 
 def fixtures(lid: int, season: int) -> list[sqlite3.Row]:
@@ -206,10 +246,15 @@ def leagues_in(seed: str, region_id: str) -> list[sqlite3.Row]:
 
 
 def after_tick(c: sqlite3.Row) -> None:
-    """On the daily tick: a human club without a league enters one during pre-season."""
+    """On the daily tick: a human club without a league registers during pre-season (straight in, or the qualifier)."""
+    from world import season as season_mod
     c = game.club_by_id(c["id"])
-    if not c["ai"] and not club_league(c) and finance.week_of_season(c["week"]) <= LAST_ENTRY_WEEK:
-        lg = enter(c)
-        if lg:
-            finance.diary(c["id"], c["week"], 7, f"The club is registered in the {lg['name']} for season "
-                                                 f"{finance.season_of(c['week'])}. The fixtures are out.")
+    if c["ai"]:
+        return
+    what = season_mod.register(c)
+    lg = club_league(c)
+    if what == "entered" and lg:
+        finance.diary(c["id"], c["week"], 7, f"The club is registered in the {lg['name']} for season "
+                                             f"{finance.season_of(c['week'])}. The fixtures are out.")
+    elif what == "qualifier":
+        finance.diary(c["id"], c["week"], 7, "The district league is full: the club is entered in the pre-season qualifier.")

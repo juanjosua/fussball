@@ -18,7 +18,8 @@
       {% if next_match %}Next match: {{ when(next_match.week, 6)[:-4] }} (Saturday),
         {{ next_match.home_name }} v {{ next_match.away_name }}.{% endif %}
       {% if form %}Form (latest first): <b>{{ form | join(" ") }}</b>.{% endif %}
-    {% elif wos <= 6 %}The club will be entered in its district league at the next daily tick (entries close after week 6).
+    {% elif wos <= 6 %}The club is entered at the next daily tick: straight into a new district league, or into the
+      qualifier (weeks 3-5) if the league already exists. Qualifier entries close after week 2.
     {% else %}Entries for this season's leagues have closed. The club is entered when next season's pre-season starts.{% endif %}
   </div>
 

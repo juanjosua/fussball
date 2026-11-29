@@ -929,3 +929,82 @@ def test_suspensions_and_forfeits():
     side["players"][0].update(yellow=1, red=False)
     matchday.apply_player_effects(c, side, 1, _r.Random(3), c["week"])
     assert players.state("demo", pid)["banned"] == 1 and players.state("demo", pid)["yellows"] == 0
+
+
+def test_season_end_promotion_and_qualifier():
+    from world import game, league, players, season as sm, tick
+    seed = "promoworld"
+    tok = game.found_club(seed, "d1", "Promotion Chasers")
+    game.run("UPDATE person SET cash = cash + 900000000 WHERE token = ?", (tok,))
+    finance.put_in(game.club(tok), 900000000, as_loan=False)
+    finance.set_budgets(game.club(tok), 10 ** 9, 0)
+    tick.tick(seed)
+    c = game.club(tok)
+    lg = league.club_league(c)
+    free = [p for d in ("d1", "d2", "d3") for p in gen.footballers(seed, d) if not game.signed_by(seed, p["id"])][:18]
+    for p in free:
+        game.run("INSERT INTO signed (seed, player, club, wage, since, type, end_week) VALUES (?,?,?,100,?, 'pro', 999)",
+                 (seed, p["id"], c["id"], c["week"]))
+        players.ensure_state(seed, p["id"])
+    # the chasers win every league match (marked played before matchday comes)
+    game.run("""UPDATE fixture SET played = 1, home_goals = CASE WHEN home = ? THEN 3 ELSE 0 END,
+                away_goals = CASE WHEN away = ? THEN 3 ELSE 0 END WHERE league = ? AND season = 1 AND (home = ? OR away = ?)""",
+             (c["id"], c["id"], lg["id"], c["id"], c["id"]))
+    while tick.world_week(seed) <= 52 + 7:
+        tick.tick(seed)
+    res = {r["club"]: r for r in game.run("SELECT * FROM season_result WHERE league = ? AND season = 1", (lg["id"],))}
+    assert len(res) == 10 and res[c["id"]]["outcome"] == "champion"
+    assert sum(1 for r in res.values() if r["outcome"] == "qualifier") == 2
+    assert finance.totals(game.club(tok), 1, 999).get("prize_money", 0) > 0
+    po = game.run("SELECT * FROM tie WHERE seed = ? AND season = 1 AND kind = 'playoff'", (seed,))
+    assert po and any(c["id"] in (t["home"], t["away"]) for t in po) and all(t["winner"] for t in po)
+    up = league.league_by_id(po[0]["target"])
+    assert up["tier"] == "city"
+    now = league.club_league(game.club(tok), 2)
+    promoted = c["id"] in sm.winners(seed, 1, "playoff", up["id"])
+    assert now["id"] == (up["id"] if promoted else lg["id"])
+    # the bottom two had to re-qualify against hopefuls; two places were filled
+    q = game.run("SELECT * FROM tie WHERE seed = ? AND season = 2 AND kind = 'qualifier' AND target = ?", (seed, lg["id"]))
+    if promoted:  # no human club is left in the district league: it isn't simulated any more
+        assert not q and not league.members(lg["id"], 2)
+        assert len(league.members(up["id"], 2)) == up["size"] and league.fixtures(up["id"], 2)
+    else:
+        assert len(q) == 2 and all(t["winner"] for t in q)
+        assert len(league.members(lg["id"], 2)) == 10 and league.fixtures(lg["id"], 2)
+        for t in q:
+            assert t["winner"] in [k["id"] for k in league.members(lg["id"], 2)]
+    from fastapi.testclient import TestClient
+    from world.web import app
+    web = TestClient(app, cookies={"club": tok})
+    assert web.get(f"/w/{seed}/league/{lg['id']}?season=1").status_code == 200
+    assert web.get(f"/w/{seed}/league/{lg['id']}?season=2").status_code == 200
+    assert web.get(f"/w/{seed}/league/{up['id']}?season=1").status_code == 200
+
+
+def test_bottom_club_must_requalify():
+    from world import game, league, players, tick
+    seed = "requalworld"
+    tok = game.found_club(seed, "d1", "Strugglers")
+    game.run("UPDATE person SET cash = cash + 900000000 WHERE token = ?", (tok,))
+    finance.put_in(game.club(tok), 900000000, as_loan=False)
+    finance.set_budgets(game.club(tok), 10 ** 9, 0)
+    tick.tick(seed)
+    c = game.club(tok)
+    lg = league.club_league(c)
+    free = [p for d in ("d1", "d2", "d3") for p in gen.footballers(seed, d) if not game.signed_by(seed, p["id"])][:16]
+    for p in free:
+        game.run("INSERT INTO signed (seed, player, club, wage, since, type, end_week) VALUES (?,?,?,100,?, 'pro', 999)",
+                 (seed, p["id"], c["id"], c["week"]))
+        players.ensure_state(seed, p["id"])
+    game.run("""UPDATE fixture SET played = 1, home_goals = CASE WHEN home = ? THEN 0 ELSE 5 END,
+                away_goals = CASE WHEN away = ? THEN 0 ELSE 5 END WHERE league = ? AND season = 1 AND (home = ? OR away = ?)""",
+             (c["id"], c["id"], lg["id"], c["id"], c["id"]))
+    while tick.world_week(seed) <= 52 + 7:
+        tick.tick(seed)
+    r = game.run("SELECT * FROM season_result WHERE league = ? AND season = 1 AND club = ?", (lg["id"], c["id"]))[0]
+    assert r["outcome"] == "qualifier" and r["position"] == 10
+    q = game.run("SELECT * FROM tie WHERE seed = ? AND season = 2 AND kind = 'qualifier' AND target = ?", (seed, lg["id"]))
+    assert len(q) == 2 and any(c["id"] in (t["home"], t["away"]) for t in q) and all(t["winner"] for t in q)
+    in_league = league.club_league(game.club(tok), 2)
+    won = any(t["winner"] == c["id"] for t in q)
+    assert bool(in_league) == won and len(league.members(lg["id"], 2)) == (10 if won else 0)  # no human left: not simulated

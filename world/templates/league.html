@@ -12,12 +12,24 @@
       <th class="n">GF</th><th class="n">GA</th><th class="n">GD</th><th class="n">Pts</th></tr></thead>
     <tbody>{% for t in table %}
       <tr><td class="n">{{ t.pos }}</td><td><a href="/w/{{ seed }}/club/{{ t.club.id }}">{{ t.club.name }}</a>{% if not t.club.ai %}<span class="tag">manager</span>{% endif %}
-        {% if club and club.id == t.club.id %}<span class="tag">yours</span>{% endif %}</td>
+        {% if club and club.id == t.club.id %}<span class="tag">yours</span>{% endif %}
+        {% if outcomes.get(t.club.id) %}<span class="muted"> {{ {"champion": "champions", "relegated": "relegated", "qualifier": "must re-qualify"}[outcomes[t.club.id]] }}</span>{% endif %}
+        {% if t.club.id in promoted %}<span class="muted"> promoted</span>{% endif %}</td>
         <td class="n">{{ t.p }}</td><td class="n">{{ t.w }}</td><td class="n">{{ t.d }}</td><td class="n">{{ t.l }}</td>
         <td class="n">{{ t.gf }}</td><td class="n">{{ t.ga }}</td><td class="n">{{ '%+d' % t.gd if t.gd else 0 }}</td><td class="n"><b>{{ t.pts }}</b></td></tr>
     {% endfor %}</tbody>
   </table></div>
   {% else %}<p class="muted">No clubs in this league this season.</p>{% endif %}
+
+  {% if ties %}
+  <h2>{{ "Qualifier" if ties[0].kind == "qualifier" else "Promotion play-off" }}</h2>
+  <p class="muted">{{ "Two places in the league: one match per round, penalties after a draw." if ties[0].kind == "qualifier"
+    else "Champions of the leagues below play for two places in this league." }}</p>
+  <div class="scroll"><table><tbody>{% for t in ties %}
+    <tr><td>{{ when(t.week, 6)[:-4] }}, round {{ t.round }}</td><td style="text-align:right">{{ t.home_name }}</td>
+      <td class="n" style="text-align:center">{% if t.winner %}<a href="/w/{{ seed }}/match/{{ t.match }}"><b>{{ t.home_goals }} - {{ t.away_goals }}</b></a>{{ " (" ~ t.pens ~ " pens)" if t.pens }}{% else %}v{% endif %}</td>
+      <td>{{ t.away_name }}</td></tr>{% endfor %}</tbody></table></div>
+  {% endif %}
 
   <h2>Fixtures</h2>
   {% set ns = namespace(week=None) %}

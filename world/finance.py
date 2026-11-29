@@ -66,6 +66,7 @@ CATEGORIES = {
     "matchday": ("Matchday income", "income"),
     "match_costs": ("Match costs (officials, travel)", "expense"),
     "player_bonuses": ("Player match bonuses", "expense"),
+    "prize_money": ("Prize money", "income"),
 }
 PROFIT_KINDS = ("income", "expense")
 

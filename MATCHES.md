@@ -83,5 +83,8 @@ rises, new fixtures, players' contracts running out, youth intake.
 3. **Done.** **Match engine**: minute-by-minute simulation, commentary, stats, ratings; match pages.
 4. **Done.** **Matchday**: playing fixtures on the tick, attendance and ticket prices, bonuses, cards and suspensions, injuries,
    player season stats.
-5. **Qualifiers, promotion and relegation**: pre-season qualifier, play-offs, lazy higher leagues, prize money,
+5. **Done.** **Qualifiers, promotion and relegation**: pre-season qualifier, play-offs, lazy higher leagues, prize money,
    season rollover.
+
+All five phases are built. Leagues are only simulated where a human club plays; a league with no human club left is
+wound up (its AI clubs' players become free agents) and recreated if a human club arrives again.

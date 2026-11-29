@@ -97,10 +97,17 @@ def league_page(request: Request, seed: str, lid: int, season: int | None = None
     current = finance.season_of(tick.world_week(seed))
     season = season or current
     area_id = lg["area"]
+    outcomes = {r["club"]: r["outcome"] for r in game.run("SELECT club, outcome FROM season_result WHERE league = ? AND season = ?",
+                                                           (lid, season))}
+    promoted = {r["club"] for r in game.run("""SELECT p.club FROM promoted p WHERE p.season = ? AND p.club IN
+                                               (SELECT club FROM league_club WHERE league = ? AND season = ?)""", (season, lid, season))}
+    ties = game.run("""SELECT t.*, h.name AS home_name, a.name AS away_name FROM tie t JOIN club h ON h.id = t.home
+                       JOIN club a ON a.id = t.away WHERE t.target = ? AND t.season = ? ORDER BY t.round, t.id""", (lid, season))
+    area_reg = gen.region(seed, area_id) if area_id != "w" else gen.region(seed, "w")
     return templates.TemplateResponse(request, "league.html", {
-        "seed": seed, "r": gen.region(seed, area_id), "trail": gen.ancestors(seed, area_id) + [gen.region(seed, area_id)],
-        "club": game.club(token(request)), "lg": lg, "season": season, "current": current,
-        "table": league.table(lid, season), "fixtures": league.fixtures(lid, season), "error": None})
+        "seed": seed, "r": area_reg, "trail": gen.ancestors(seed, area_id) + [area_reg],
+        "club": game.club(token(request)), "lg": lg, "season": season, "current": current, "outcomes": outcomes,
+        "promoted": promoted, "ties": ties, "table": league.table(lid, season), "fixtures": league.fixtures(lid, season), "error": None})
 
 
 @app.get("/w/{seed}/match/{mid}")

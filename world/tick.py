@@ -13,7 +13,7 @@ import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
-from world import finance, game, league, matchday
+from world import finance, game, league, matchday, season
 
 TICK_HOUR_UTC = int(os.environ.get("FUSSBALL_TICK_HOUR", "12"))
 STALE_LOCK = 3600  # seconds after which a crashed tick's lock is ignored
@@ -46,6 +46,7 @@ def tick(seed: str) -> dict:
     try:
         try:
             matchday.play_week(seed, week)  # Saturday's matches, before the clubs' weeks are run
+            season.before_week(seed, week)  # qualifiers and play-offs
         except Exception:
             log.error("matchday failed in week %s:\n%s", week, traceback.format_exc())
         for c in game.run("SELECT * FROM club WHERE seed = ? AND owner IS NOT NULL ORDER BY id", (seed,)):
@@ -55,11 +56,15 @@ def tick(seed: str) -> dict:
                     c = game.club_by_id(c["id"])
                 if c["week"] == week:
                     finance.next_week(c)
-                    league.after_tick(c)
                     done += 1
             except Exception:
                 failed += 1
                 log.error("club %s failed in week %s:\n%s", c["id"], week, traceback.format_exc())
+        try:
+            season.after_week(seed, week)  # the football year: draws, fixtures, season end, play-offs, rollover
+        except Exception:
+            log.error("season step failed in week %s:\n%s", week, traceback.format_exc())
+        matchday.ai_week(seed)
         game.run("UPDATE club SET week = ? WHERE seed = ? AND ai = 1", (week + 1, seed))  # AI clubs keep the calendar
         game.run("UPDATE world SET week = week + 1, last_tick = ? WHERE seed = ?",
                  (datetime.now(timezone.utc).isoformat(timespec="seconds"), seed))
