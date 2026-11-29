@@ -13,7 +13,7 @@ import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
-from world import finance, game, league, matchday, season
+from world import ai, finance, game, league, matchday, season
 
 TICK_HOUR_UTC = int(os.environ.get("FUSSBALL_TICK_HOUR", "12"))
 STALE_LOCK = 3600  # seconds after which a crashed tick's lock is ignored
@@ -64,7 +64,10 @@ def tick(seed: str) -> dict:
             season.after_week(seed, week)  # the football year: draws, fixtures, season end, play-offs, rollover
         except Exception:
             log.error("season step failed in week %s:\n%s", week, traceback.format_exc())
-        matchday.ai_week(seed)
+        try:
+            ai.upkeep(seed, week)  # AI clubs train, renew and sign
+        except Exception:
+            log.error("AI upkeep failed in week %s:\n%s", week, traceback.format_exc())
         game.run("UPDATE club SET week = ? WHERE seed = ? AND ai = 1", (week + 1, seed))  # AI clubs keep the calendar
         game.run("UPDATE world SET week = week + 1, last_tick = ? WHERE seed = ?",
                  (datetime.now(timezone.utc).isoformat(timespec="seconds"), seed))

@@ -184,6 +184,8 @@ def noncash(club_id: int, category: str, amount: int, memo: str = "") -> None:
 
 
 def diary(club_id: int, week: int, day: int, text: str) -> None:
+    if game.run("SELECT ai FROM club WHERE id = ?", (club_id,))[0][0]:
+        return  # nobody reads an AI club's diary
     game.run("INSERT INTO diary (club, week, day, text) VALUES (?,?,?,?)", (club_id, week, day, text))
 
 

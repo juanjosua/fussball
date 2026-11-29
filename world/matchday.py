@@ -209,11 +209,3 @@ def season_stats(seed: str, pid: str, season: int) -> dict | None:
     return {"apps": r["a"], "starts": r["s"], "minutes": r["m"], "goals": r["g"], "assists": r["x"], "yellow": r["y"],
             "red": r["rd"], "rating": round(r["rs"] / r["a"], 2)}
 
-
-def ai_week(seed: str) -> None:
-    """AI clubs don't run a full week, but their players still recover: injuries heal, legs freshen, sharpness fades."""
-    game.run("""UPDATE player_state SET injury_weeks = MAX(0, injury_weeks - 1), fatigue = MAX(0, fatigue - 30),
-                sharpness = MAX(30, sharpness - 3) WHERE seed = ? AND player IN
-                (SELECT s.player FROM signed s JOIN club c ON c.id = s.club WHERE c.seed = ? AND c.ai = 1)""", (seed, seed))
-    game.run("""UPDATE player_state SET injury = NULL WHERE seed = ? AND injury_weeks = 0 AND injury IS NOT NULL AND player IN
-                (SELECT s.player FROM signed s JOIN club c ON c.id = s.club WHERE c.seed = ? AND c.ai = 1)""", (seed, seed))

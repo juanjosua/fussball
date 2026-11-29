@@ -27,8 +27,9 @@ Decisions made with the project owner on 2026-11-29:
 
 Real leagues need full fields, and most districts have no human club. **AI clubs** are generated per district from
 the seed: name (local club-name patterns), colours, founding year, ambition and a squad of that district's real
-generated footballers (who then aren't available to sign until released). They have simplified finances (a wage
-budget from the district's wealth) and pick their team with the assistant logic. Human clubs replace AI clubs over
+generated footballers (who then aren't available to sign until released). They pick their team with the assistant logic, train
+to a plan that suits their level, renew the players worth keeping, release the rest and sign free agents in the
+transfer windows (world/ai.py). They don't run finances. Human clubs replace AI clubs over
 time: a league is only created where it's needed, with AI clubs filling the places.
 
 ## 3. The pyramid

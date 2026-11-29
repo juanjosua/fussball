@@ -1008,3 +1008,37 @@ def test_bottom_club_must_requalify():
     in_league = league.club_league(game.club(tok), 2)
     won = any(t["winner"] == c["id"] for t in q)
     assert bool(in_league) == won and len(league.members(lg["id"], 2)) == (10 if won else 0)  # no human left: not simulated
+
+
+def test_ai_clubs_train_renew_and_sign():
+    from world import ai, game, league, players, tick, training
+    seed = "aiworld"
+    tok = game.found_club(seed, "d1", "Human Neighbours")
+    tick.tick(seed)
+    lg = league.club_league(game.club(tok))
+    size = lambda k: game.run("SELECT COUNT(*) FROM signed WHERE club = ?", (k["id"],))[0][0]
+    club = max((k for k in league.members(lg["id"], 1) if k["ai"]), key=size)
+    c = game.club_by_id(club["id"])
+    ai.ensure_plan(c)
+    assert training.plan(c)[(1, 2)][0] == "technique" and ai.contract_type(c) == "amateur"
+    sq = ai.squad(c)
+    young = min(sq, key=lambda p: p["age"])
+    old = max(sq, key=lambda p: (p["age"], -p["overall"]))
+    game.run("UPDATE player_state SET age = 34 WHERE seed = ? AND player = ?", (seed, old["id"]))
+    week = c["week"]
+    game.run("UPDATE signed SET end_week = ? WHERE seed = ? AND player IN (?, ?)", (week, seed, young["id"], old["id"]))
+    ai.contracts(c, week)
+    assert game.signed_by(seed, young["id"])["end_week"] > week + 50  # kept
+    assert game.signed_by(seed, old["id"]) is None  # let go: a free agent
+    # a gap in the squad is filled in the pre-season window
+    before = size(c)
+    game.run("UPDATE club SET week = 2 WHERE id = ?", (c["id"],))
+    n = ai.signings(game.club_by_id(c["id"]), 2)
+    if ai.pool(c) or ai.pool(c, wide=True):
+        assert n >= 1 and size(c) >= before
+    # a week of training: the amateurs turn up in the evenings
+    training.run_week(game.club_by_id(c["id"]))
+    assert any(players.state(seed, p["id"])["last_sessions"] > 0 for p in ai.squad(c))
+    # the tick runs AI upkeep without errors
+    r = tick.tick(seed)
+    assert r["failed"] == 0

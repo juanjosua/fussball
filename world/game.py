@@ -223,16 +223,25 @@ def run(sql: str, args=()) -> list[sqlite3.Row]:
         return db().execute(sql, args).fetchall()
 
 
+_depth = threading.local()
+
+
 class transaction:
-    """`with game.transaction():` makes several writes all-or-nothing (money must never half-move)."""
+    """`with game.transaction():` makes several writes all-or-nothing (money must never half-move). Nested blocks
+    join the outer one: only the outermost commits or rolls back."""
 
     def __enter__(self):
         _lock.acquire()
-        db().execute("BEGIN IMMEDIATE")
+        d = getattr(_depth, "n", 0)
+        if d == 0:
+            db().execute("BEGIN IMMEDIATE")
+        _depth.n = d + 1
 
     def __exit__(self, exc_type, *_):
         try:
-            db().execute("ROLLBACK" if exc_type else "COMMIT")
+            _depth.n -= 1
+            if _depth.n == 0:
+                db().execute("ROLLBACK" if exc_type else "COMMIT")
         finally:
             _lock.release()
 
