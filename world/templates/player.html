@@ -7,7 +7,7 @@
     {% if mine %}
     <div class="stat"><span>Overall</span><b>{{ p.overall }}</b></div>
     <div class="stat"><span>Potential (est.)</span><b>{{ p.est_potential[0] }}–{{ p.est_potential[1] }}</b></div>
-    <div class="stat"><span>Wage</span><b style="text-transform:none">{{ cur }} {{ owner.wage | num }}/week</b></div>
+    <div class="stat"><span>Wage</span><b style="text-transform:none">{{ owner.wage | money }}/week</b></div>
     {% else %}
     <div class="stat"><span>Overall (est.)</span><b>{{ p.est_overall[0] }}–{{ p.est_overall[1] }}</b></div>
     <div class="stat"><span>Potential (est.)</span><b>{{ p.est_potential[0] }}–{{ p.est_potential[1] }}</b></div>
@@ -18,24 +18,24 @@
   {% if mine %}
   <div class="panel">
     In your squad since week {{ owner.since }}.
-    <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/release" onsubmit="return confirm('Release this player? He becomes a free agent.')"><button>Release</button></form>
+    {% if manager %}<form method="post" action="/w/{{ seed }}/p/{{ p.id }}/release" onsubmit="return confirm('Release this player? He becomes a free agent.')"><button>Release</button></form>{% endif %}
   </div>
   {% elif owner %}
   <div class="panel">Plays for <b>{{ owner.club_name }}</b>.</div>
-  {% else %}
+  {% elif manager %}
   <div class="panel">
     Scout days left this week: <b>{{ club.scout_days }}</b>.
     <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/watch"><button {{ "disabled" if club.scout_days < 1 or p.looks >= max_looks }}>Watch again (1 day)</button></form>
   </div>
   <div class="panel">
     <b>Offer a contract.</b>
-    Your scouts think he'd want {% if hint[0] == 0 %}little or nothing, up to {{ cur }} {{ hint[1] }}{% else %}{{ cur }} {{ hint[0] | num }}–{{ hint[1] | num }}{% endif %} a week.
-    Budget: {{ cur }} {{ club.budget | num }}. If he says no, he won't talk again until next week.
+    Your scouts think he'd want {% if hint[0] == 0 %}little or nothing, up to {{ hint[1] | money }}{% else %}{{ hint[0] | money }}–{{ hint[1] | money }}{% endif %} a week.
+    Room left in the wage budget: {{ wage_room | money }} a week. If he says no, he won't talk again until next week.
     {% if refused %}<div class="muted">He turned you down this week.</div>
     {% else %}
     <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/offer" style="margin-top:8px">
-      <label for="wage" style="align-self:center">{{ cur }}</label>
-      <input id="wage" name="wage" type="number" min="0" step="5" value="{{ ((hint[0] + hint[1]) / 2 / 5) | round | int * 5 }}" required>
+      <label for="wage" style="align-self:center">F$</label>
+      <input id="wage" name="wage" type="number" min="0" step="any" value="{{ ((hint[0] + hint[1]) / 2 / 500) | round | int * 5 }}" required>
       <span style="align-self:center">/ week</span>
       <button>Make offer</button>
     </form>

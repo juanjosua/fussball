@@ -29,7 +29,7 @@ for row in ROWS:
 con.commit()
 con.close()
 
-from world import build_db, gen  # noqa: E402  (must import after the env vars are set)
+from world import build_db, finance, gen  # noqa: E402  (must import after the env vars are set)
 
 S = "test"
 
@@ -140,6 +140,8 @@ def test_scouting_flow():
     assert game.looks_at(me, pid) == 2 and me["scout_days"] == game.SCOUT_DAYS - 2
     c.post("/w/demo/d1/scout")
     assert c.post("/w/demo/d1/scout").status_code == 400  # out of days
+    assert c.post("/club/next-week").status_code == 400  # a new club has no money for the bills
+    c.post("/club/business/money", data={"kind": "equity", "amount": "1000"})
     c.post("/club/next-week")
     me = game.club(c.cookies["club"])
     assert me["week"] == 2 and me["scout_days"] == game.SCOUT_DAYS
@@ -154,35 +156,84 @@ def test_signing():
     a, b = TestClient(app), TestClient(app)
     a.post("/w/demo/d1/found", data={"name": "Bandung Utama"})
     b.post("/w/demo/d1/found", data={"name": "Bandung Raya"})
+    a.post("/club/business/money", data={"kind": "equity", "amount": "3000"})
     a.post("/w/demo/d1/scout")
     b.post("/w/demo/d1/scout")
     ca, cb = game.club(a.cookies["club"]), game.club(b.cookies["club"])
-    budget = ca["budget"]
-    assert budget == game.start_budget("demo", "d1")
     seen_a = {p["id"] for p in game.reports(ca)}
     both = [pid for pid in seen_a if game.looks_at(cb, pid)]
     pid = max(both or seen_a, key=lambda x: gen.footballer("demo", x)["overall"])
     p = gen.footballer("demo", pid)
     ask = game.wage_ask(ca, p)
     lo, hi = game.ask_hint(ca, p, 1)
-    assert lo <= ask <= hi
+    assert lo <= ask <= hi and ask % 500 == 0
+    a.post("/club/business/budgets", data={"wage_budget": "0", "transfer_budget": "0"})
+    if ask:
+        assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask / 100}).status_code == 400  # over budget
+    a.post("/club/business/budgets", data={"wage_budget": str(ask / 100 + 50), "transfer_budget": "0"})
     if ask:  # low offer is refused, and he won't talk again this week
-        assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask - 5}).status_code == 400
-        assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask}).status_code == 400
+        assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": (ask - 500) / 100}).status_code == 400
+        assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask / 100}).status_code == 400
         a.post("/club/next-week")
         ca = game.club(a.cookies["club"])
-    r = a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask}, follow_redirects=False)
+    r = a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask / 100}, follow_redirects=False)
     assert r.status_code == 303 and game.signed_by("demo", pid)["club"] == ca["id"]
-    assert p["name"] in a.get("/club").text and str(p["overall"]) in a.get(f"/w/demo/p/{pid}").text
+    assert p["name"] in a.get("/club/team").text and str(p["overall"]) in a.get(f"/w/demo/p/{pid}").text
     if game.looks_at(cb, pid):  # the other manager can't sign him now
-        assert b.post(f"/w/demo/p/{pid}/offer", data={"wage": 10**5}).status_code == 400
-    before = game.club(a.cookies["club"])["budget"]
+        assert b.post(f"/w/demo/p/{pid}/offer", data={"wage": "1000"}).status_code == 400
+    ca = game.club(a.cookies["club"])
+    expected = ca["balance"] + sum(i[2] for i in finance.weekly_items(ca))
     a.post("/club/next-week")
     ca = game.club(a.cookies["club"])
-    assert ca["budget"] == before + game.weekly_income(ca) - ask
+    assert ca["balance"] == expected
+    wages = finance.totals(ca, ca["week"] - 1, ca["week"] - 1).get("player_wages", 0)
+    assert wages == -ask
     a.post(f"/w/demo/p/{pid}/release")
     assert game.signed_by("demo", pid) is None
-    assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": 10**7}).status_code == 400  # out of range
+    assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": "10000000"}).status_code == 400  # out of range
+
+
+def test_owner_money_and_ledger():
+    from fastapi.testclient import TestClient
+    from world import game
+    from world.web import app
+    c = TestClient(app)
+    c.post("/w/demo/d3/found", data={"name": "Cimahi FC"})
+    club, me = game.club(c.cookies["club"]), game.person(c.cookies["club"])
+    assert club["balance"] == 0 and me["cash"] == game.round5(game.local_income("demo", "d3") * 300)
+    assert club["members"] > 0 and club["member_fee"] == finance.default_member_fee("demo", "d3")
+    assert c.post("/club/business/money", data={"kind": "equity", "amount": str(me["cash"] / 100 + 1)}).status_code == 400
+    c.post("/club/business/money", data={"kind": "equity", "amount": "500"})
+    c.post("/club/business/money", data={"kind": "loan", "amount": "1000"})
+    c.post("/club/business/owner-rate", data={"rate": "5"})
+    club = game.club(c.cookies["club"])
+    assert club["balance"] == 150000 and club["owner_debt"] == 100000 and club["owner_rate"] == 500
+    assert game.person(c.cookies["club"])["cash"] == me["cash"] - 150000
+    assert c.post("/club/business/money", data={"kind": "repay", "amount": "1001"}).status_code == 400  # owes 1000
+    assert c.post("/club/business/money", data={"kind": "dividend", "amount": "1"}).status_code == 400  # no profit yet
+    c.post("/club/business/money", data={"kind": "repay", "amount": "200"})
+    for _ in range(3):
+        assert c.post("/club/next-week", follow_redirects=False).status_code == 303
+    club = game.club(c.cookies["club"])
+    rows = finance.ledger(club, 1000)
+    assert rows[0]["balance"] == club["balance"]  # the ledger explains the balance
+    assert sum(r["amount"] for r in rows) == club["balance"]
+    cats = {r["category"] for r in rows}
+    assert {"owner_equity", "owner_loan", "owner_repayment", "ground_rent", "grant", "membership",
+            "affiliation", "interest_paid"} <= cats
+    assert club["week"] == 4 and finance.diary_for(club, 3)
+    assert "Profit and loss" in c.get("/club/business").text
+    other = TestClient(app)
+    assert other.get("/club/business", follow_redirects=False).status_code == 303  # not the owner
+
+
+def test_members_respond_to_fee():
+    from world import game
+    tok = game.found_club("demo", "d1", "Fee Test")
+    club = game.club(tok)
+    cheap = finance.member_target(club)
+    finance.set_member_fee(club, club["member_fee"] * 3)
+    assert finance.member_target(game.club(tok)) < cheap
 
 
 def test_web_pages():
@@ -196,3 +247,26 @@ def test_web_pages():
     assert c.get("/w/demo/c2").status_code == 200
     assert c.get("/w/demo/nope").status_code == 404
     assert c.get("/w/bad%20seed").status_code == 400
+
+
+def test_migrates_clubs_from_before_finance(tmp_path):
+    import sqlite3 as sq
+    from world import game
+    old = tmp_path / "old.db"
+    con = sq.connect(old)
+    con.executescript(game.SCHEMA + "ALTER TABLE club ADD COLUMN budget INTEGER NOT NULL DEFAULT 5000;")
+    con.execute("INSERT INTO club (token, seed, district, name) VALUES ('tok', 'demo', 'd2', 'Old FC')")
+    con.execute("INSERT INTO signed VALUES ('demo', 'd2~0', 1, 185, 1)")
+    con.commit()
+    con.close()
+    saved = game._con, game.GAME_DB
+    game._con, game.GAME_DB = None, old
+    try:
+        c = game.club("tok")  # the old cookie still finds the club
+        assert c["balance"] == 500000 and c["owner"] and c["member_fee"] > 0 and c["members"] > 0
+        assert c["wage_budget"] >= 18500 and game.wage_bill(c) == 18500
+        assert sum(r["amount"] for r in finance.ledger(c)) == c["balance"]
+        assert "owner" in game.roles(c, "tok") and "manager" in game.roles(c, "tok")
+    finally:
+        game._con.close()
+        game._con, game.GAME_DB = saved

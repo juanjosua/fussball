@@ -1,3 +1,4 @@
+import math
 import os
 import re
 from pathlib import Path
@@ -7,14 +8,37 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import game, gen
+from world import finance, game, gen
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
-COOKIE = "club"
+COOKIE = "club"  # holds the person's token (named before people existed)
 app = FastAPI(title="Fussball")
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.filters["num"] = lambda n: f"{n:,}"
+
+
+def money(cents: int | float, sign: bool = False) -> str:
+    """F$ with thousands separators; cents only when there are any."""
+    v = abs(cents) / 100
+    body = f"{v:,.2f}" if round(cents) % 100 else f"{v:,.0f}"
+    pre = "−" if cents < 0 else "+" if sign and cents > 0 else ""
+    return f"{pre}{game.CURRENCY} {body}"
+
+
+templates.env.filters["money"] = money
+templates.env.globals.update(categories=finance.CATEGORIES, when=finance.when, days=finance.DAYS)
+
+
+def cents(value: str) -> int:
+    """F$ typed in a form -> cents."""
+    try:
+        v = float(str(value).replace(",", "").strip())
+    except ValueError:
+        raise game.GameError("Enter an amount in F$.")
+    if not math.isfinite(v) or abs(v) > 1e12:
+        raise game.GameError("Enter a sensible amount.")
+    return round(v * 100)
 
 
 def check_seed(seed: str) -> None:
@@ -30,15 +54,24 @@ def place(seed: str, rid: str) -> gen.Region:
         raise HTTPException(404, "No such place in this world.")
 
 
-def my_club(request: Request, seed: str | None = None):
-    """The browser's club; with a seed, only if it plays in that world."""
-    c = game.club(request.cookies.get(COOKIE))
-    return c if c and (seed is None or c["seed"] == seed) else None
+def token(request: Request) -> str | None:
+    return request.cookies.get(COOKIE)
+
+
+def my_club(request: Request, seed: str | None = None, need: str | None = None):
+    """The browser's club; with a seed, only if it plays in that world; with need, only if this browser holds
+    that role ('owner' or 'manager')."""
+    c = game.club(token(request))
+    if not c or (seed is not None and c["seed"] != seed):
+        return None
+    if need and need not in game.roles(c, token(request)):
+        return None
+    return c
 
 
 def region_page(request: Request, seed: str, rid: str, error: str | None = None, found_now: int | None = None):
     reg = place(seed, rid)
-    club = game.club(request.cookies.get(COOKIE))
+    club = game.club(token(request))
     ctx = {"seed": seed, "r": reg, "trail": gen.ancestors(seed, rid), "kids": gen.children(seed, rid),
            "club": club, "error": error, "found_now": found_now, "clubs": [], "reports": []}
     if reg.level == "district":
@@ -63,14 +96,12 @@ def show(request: Request, seed: str, rid: str = "w", found: int | None = None):
 @app.post("/w/{seed}/{rid}/found")
 def found(request: Request, seed: str, rid: str, name: str = Form("")):
     place(seed, rid)
-    if game.club(request.cookies.get(COOKIE)):
-        return region_page(request, seed, rid, error="This browser already has a club.")
     try:
-        token = game.found_club(seed, rid, name)
+        tok = game.found_club(seed, rid, name, token(request))
     except game.GameError as e:
         return region_page(request, seed, rid, error=str(e))
     resp = RedirectResponse("/club", status_code=303)
-    resp.set_cookie(COOKIE, token, max_age=10 * 365 * 86400, httponly=True, samesite="lax",
+    resp.set_cookie(COOKIE, tok, max_age=10 * 365 * 86400, httponly=True, samesite="lax",
                     secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https")
     return resp
 
@@ -78,9 +109,9 @@ def found(request: Request, seed: str, rid: str, name: str = Form("")):
 @app.post("/w/{seed}/{rid}/scout")
 def scout(request: Request, seed: str, rid: str):
     place(seed, rid)
-    c = my_club(request, seed)
+    c = my_club(request, seed, need="manager")
     if not c:
-        return region_page(request, seed, rid, error="Found a club first.")
+        return region_page(request, seed, rid, error="Only a club's manager can send scouts. Found a club first.")
     try:
         n = game.visit(c, rid)
     except game.GameError as e:
@@ -103,7 +134,8 @@ def player_page(request: Request, seed: str, pid: str, error: str | None = None,
         "seed": seed, "p": p, "r": gen.region(seed, p["district"]), "trail": gen.ancestors(seed, p["district"])
         + [gen.region(seed, p["district"])], "club": c, "error": error, "note": note, "max_looks": game.MAX_LOOKS,
         "owner": owner, "mine": mine, "hint": game.ask_hint(c, raw, looks), "refused": refused,
-        "cur": game.CURRENCY}, status_code=400 if error else 200)
+        "manager": "manager" in game.roles(c, token(request)), "wage_room": c["wage_budget"] - game.wage_bill(c)},
+        status_code=400 if error else 200)
 
 
 @app.get("/w/{seed}/p/{pid}")
@@ -113,7 +145,7 @@ def player(request: Request, seed: str, pid: str, signed: int = 0):
 
 @app.post("/w/{seed}/p/{pid}/watch")
 def watch(request: Request, seed: str, pid: str):
-    c = my_club(request, seed)
+    c = my_club(request, seed, need="manager")
     if not c:
         raise HTTPException(404, "Your scouts haven't found this player.")
     try:
@@ -124,12 +156,12 @@ def watch(request: Request, seed: str, pid: str):
 
 
 @app.post("/w/{seed}/p/{pid}/offer")
-def offer(request: Request, seed: str, pid: str, wage: int = Form(...)):
-    c = my_club(request, seed)
+def offer(request: Request, seed: str, pid: str, wage: str = Form(...)):
+    c = my_club(request, seed, need="manager")
     if not c:
         raise HTTPException(404, "Your scouts haven't found this player.")
     try:
-        ok = game.offer(c, pid, wage)
+        ok = game.offer(c, pid, cents(wage))
     except game.GameError as e:
         return player_page(request, seed, pid, error=str(e))
     if not ok:
@@ -139,38 +171,104 @@ def offer(request: Request, seed: str, pid: str, wage: int = Form(...)):
 
 @app.post("/w/{seed}/p/{pid}/release")
 def release(request: Request, seed: str, pid: str):
-    c = my_club(request, seed)
+    c = my_club(request, seed, need="manager")
     if c:
         game.release(c, pid)
-    return RedirectResponse("/club", status_code=303)
+    return RedirectResponse("/club/team", status_code=303)
 
 
-def club_view(request: Request, error: str | None = None):
+# ---- the club: overview, business (owner), team (manager) ----
+
+def club_ctx(request: Request, c, error=None, note=None) -> dict:
+    seed, home = c["seed"], c["district"]
+    return {"seed": seed, "r": gen.region(seed, home), "trail": gen.ancestors(seed, home), "club": c, "error": error,
+            "note": note, "roles": game.roles(c, token(request)), "season": finance.season_of(c["week"]),
+            "wos": finance.week_of_season(c["week"]), "phase": finance.phase_of(c["week"])}
+
+
+def no_club():
+    return RedirectResponse(f"/w/{DEFAULT_SEED}", status_code=303)
+
+
+def overview(request: Request, error: str | None = None):
     c = my_club(request)
     if not c:
-        return RedirectResponse(f"/w/{DEFAULT_SEED}", status_code=303)
-    seed, home = c["seed"], c["district"]
-    reports = [p for p in game.reports(c) if not p["mine"]]
-    team = game.squad(c)
-    names = {d: gen.region(seed, d).name for d in {p["district"] for p in reports + team}}
-    return templates.TemplateResponse(request, "club.html", {
-        "seed": seed, "r": gen.region(seed, home), "trail": gen.ancestors(seed, home), "club": c,
-        "reports": reports, "squad": team, "names": names, "scout_days": game.SCOUT_DAYS, "error": error,
-        "income": game.weekly_income(c), "wages": game.wage_bill(c), "cur": game.CURRENCY,
-        "squad_max": game.SQUAD_MAX}, status_code=400 if error else 200)
+        return no_club()
+    ctx = club_ctx(request, c, error)
+    ctx.update(diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
+               squad_size=len(game.squad(c)), owner=finance._owner_cash(c))
+    return templates.TemplateResponse(request, "club.html", ctx, status_code=400 if error else 200)
 
 
 @app.get("/club")
 def club_page(request: Request):
-    return club_view(request)
+    return overview(request)
 
 
 @app.post("/club/next-week")
 def next_week(request: Request):
     c = my_club(request)
-    if c:
-        try:
-            game.next_week(c)
-        except game.GameError as e:
-            return club_view(request, error=str(e))
+    if not c:
+        return no_club()
+    try:
+        finance.next_week(c)
+    except game.GameError as e:
+        return overview(request, error=str(e))
     return RedirectResponse("/club", status_code=303)
+
+
+def business(request: Request, error: str | None = None, note: str | None = None):
+    c = my_club(request, need="owner")
+    if not c:
+        return no_club()
+    ctx = club_ctx(request, c, error, note)
+    ctx.update(finance.summary(c), squad_max=game.SQUAD_MAX)
+    return templates.TemplateResponse(request, "business.html", ctx, status_code=400 if error else 200)
+
+
+@app.get("/club/business")
+def business_page(request: Request):
+    return business(request)
+
+
+@app.post("/club/business/{action}")
+async def business_action(request: Request, action: str):
+    c = my_club(request, need="owner")
+    if not c:
+        return no_club()
+    form = await request.form()
+    try:
+        if action == "money":
+            kind = form.get("kind")
+            amount = cents(form.get("amount", ""))
+            if kind in ("equity", "loan"):
+                finance.put_in(c, amount, as_loan=kind == "loan")
+            elif kind in ("repay", "dividend"):
+                finance.take_out(c, amount, as_dividend=kind == "dividend")
+            else:
+                raise game.GameError("Pick what kind of money movement this is.")
+        elif action == "owner-rate":
+            finance.set_owner_rate(c, round(float(form.get("rate", "0")) * 100))
+        elif action == "budgets":
+            finance.set_budgets(c, cents(form.get("wage_budget", "")), cents(form.get("transfer_budget", "")))
+        elif action == "member-fee":
+            finance.set_member_fee(c, cents(form.get("fee", "")))
+        else:
+            raise HTTPException(404)
+    except (game.GameError, ValueError) as e:
+        return business(request, error=str(e) if isinstance(e, game.GameError) else "Enter a number.")
+    return RedirectResponse("/club/business", status_code=303)
+
+
+@app.get("/club/team")
+def team_page(request: Request):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    reports = [p for p in game.reports(c) if not p["mine"]]
+    squad = game.squad(c)
+    ctx = club_ctx(request, c)
+    ctx.update(reports=reports, squad=squad, scout_days=game.SCOUT_DAYS, squad_max=game.SQUAD_MAX,
+               wage_bill=game.wage_bill(c), names={d: gen.region(c["seed"], d).name
+                                                    for d in {p["district"] for p in reports + squad}})
+    return templates.TemplateResponse(request, "team.html", ctx)

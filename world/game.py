@@ -1,7 +1,8 @@
-"""Managers' saved state: their club and what their scouts have found out.
+"""Saved game state: people, their clubs, scouting and signings.
 
 Lives in its own writable SQLite file (data/game.db, or env FUSSBALL_GAME_DB); the world itself stays
-read-only and generated. A club is tied to a browser by a random token in a cookie (no accounts yet).
+read-only and generated. A person is tied to a browser by a random token in a cookie (no accounts yet).
+Every club has an owner and a manager (both the founder for now). Money is stored in cents.
 """
 import os
 import secrets
@@ -29,8 +30,34 @@ CREATE TABLE IF NOT EXISTS signed (seed TEXT NOT NULL, player TEXT NOT NULL, clu
 CREATE TABLE IF NOT EXISTS refused (club INTEGER NOT NULL, player TEXT NOT NULL, week INTEGER NOT NULL,
     PRIMARY KEY (club, player));
 """
+# schema changes after the first release, applied in order; PRAGMA user_version counts how many have run
+MIGRATIONS = [
+    """ALTER TABLE club RENAME COLUMN budget TO balance;
+    UPDATE club SET balance = balance * 100;
+    UPDATE signed SET wage = wage * 100;
+    CREATE TABLE person (id INTEGER PRIMARY KEY, token TEXT UNIQUE NOT NULL, name TEXT NOT NULL DEFAULT 'Founder',
+        cash INTEGER NOT NULL DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP);
+    INSERT INTO person (token) SELECT token FROM club;
+    ALTER TABLE club ADD COLUMN owner INTEGER;
+    ALTER TABLE club ADD COLUMN manager INTEGER;
+    UPDATE club SET owner = (SELECT id FROM person WHERE person.token = club.token);
+    UPDATE club SET manager = owner;
+    ALTER TABLE club ADD COLUMN members INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE club ADD COLUMN member_fee INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE club ADD COLUMN reputation INTEGER NOT NULL DEFAULT 10;
+    ALTER TABLE club ADD COLUMN wage_budget INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE club ADD COLUMN transfer_budget INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE club ADD COLUMN owner_debt INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE club ADD COLUMN owner_rate INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE ledger (id INTEGER PRIMARY KEY, club INTEGER NOT NULL, week INTEGER NOT NULL, day INTEGER NOT NULL,
+        category TEXT NOT NULL, amount INTEGER NOT NULL, balance INTEGER NOT NULL, memo TEXT NOT NULL DEFAULT '');
+    CREATE INDEX ledger_club ON ledger(club, week);
+    CREATE TABLE diary (id INTEGER PRIMARY KEY, club INTEGER NOT NULL, week INTEGER NOT NULL, day INTEGER NOT NULL,
+        text TEXT NOT NULL);
+    CREATE INDEX diary_club ON diary(club, week);""",
+]
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 _con: sqlite3.Connection | None = None
 
 
@@ -38,21 +65,53 @@ def db() -> sqlite3.Connection:
     global _con
     if _con is None:
         GAME_DB.parent.mkdir(parents=True, exist_ok=True)
-        _con = sqlite3.connect(GAME_DB, check_same_thread=False)
+        _con = sqlite3.connect(GAME_DB, check_same_thread=False, isolation_level=None)
         _con.row_factory = sqlite3.Row
         _con.executescript(SCHEMA)
-        if "budget" not in {r[1] for r in _con.execute("PRAGMA table_info(club)")}:  # clubs from before signing
+        cols = {r[1] for r in _con.execute("PRAGMA table_info(club)")}
+        if "budget" not in cols and "balance" not in cols:  # databases from before signing
             _con.execute("ALTER TABLE club ADD COLUMN budget INTEGER NOT NULL DEFAULT 5000")
-            _con.commit()
+        version = _con.execute("PRAGMA user_version").fetchone()[0]
+        for i, sql in enumerate(MIGRATIONS[version:], start=version + 1):
+            _con.executescript(f"BEGIN; {sql}; PRAGMA user_version = {i}; COMMIT;")
+            if i == 1:
+                _settle_old_clubs(_con)
     return _con
+
+
+def _settle_old_clubs(con: sqlite3.Connection) -> None:
+    """Clubs from before the finance update: give them local fees and budgets, and open their ledger with the
+    balance they already had, so the ledger explains every cent from here on."""
+    from world import finance
+    for c in con.execute("SELECT * FROM club").fetchall():
+        wages = con.execute("SELECT COALESCE(SUM(wage), 0) FROM signed WHERE club = ?", (c["id"],)).fetchone()[0]
+        fee = finance.default_member_fee(c["seed"], c["district"])
+        budget = max(wages, round5(local_income(c["seed"], c["district"]) / 52 * 100))
+        con.execute("UPDATE club SET member_fee = ?, wage_budget = ? WHERE id = ?", (fee, budget, c["id"]))
+        c = con.execute("SELECT * FROM club WHERE id = ?", (c["id"],)).fetchone()
+        con.execute("UPDATE club SET members = ? WHERE id = ?", (finance.member_target(c) // 3, c["id"]))
+        if c["balance"]:
+            con.execute("INSERT INTO ledger (club, week, day, category, amount, balance, memo) VALUES (?,?,1,'opening',?,?,?)",
+                        (c["id"], c["week"], c["balance"], c["balance"], "balance before the ledger began"))
 
 
 def run(sql: str, args=()) -> list[sqlite3.Row]:
     with _lock:
-        con = db()
-        rows = con.execute(sql, args).fetchall()
-        con.commit()
-        return rows
+        return db().execute(sql, args).fetchall()
+
+
+class transaction:
+    """`with game.transaction():` makes several writes all-or-nothing (money must never half-move)."""
+
+    def __enter__(self):
+        _lock.acquire()
+        db().execute("BEGIN IMMEDIATE")
+
+    def __exit__(self, exc_type, *_):
+        try:
+            db().execute("ROLLBACK" if exc_type else "COMMIT")
+        finally:
+            _lock.release()
 
 
 def city_of(seed: str, rid: str) -> str | None:
@@ -61,56 +120,88 @@ def city_of(seed: str, rid: str) -> str | None:
 
 
 class GameError(ValueError):
-    """A move the rules don't allow; the message is shown to the manager."""
+    """A move the rules don't allow; the message is shown to the player."""
 
 
-def club(token: str | None) -> sqlite3.Row | None:
+def person(token: str | None) -> sqlite3.Row | None:
     if not token:
         return None
-    rows = run("SELECT * FROM club WHERE token = ?", (token,))
+    rows = run("SELECT * FROM person WHERE token = ?", (token,))
     return rows[0] if rows else None
 
 
-def found_club(seed: str, district: str, name: str) -> str:
-    """Returns the new club's token."""
+def club(token: str | None) -> sqlite3.Row | None:
+    """The club this browser's person owns or manages."""
+    me = person(token)
+    if not me:
+        return None
+    rows = run("SELECT * FROM club WHERE owner = ? OR manager = ? ORDER BY id LIMIT 1", (me["id"], me["id"]))
+    return rows[0] if rows else None
+
+
+def club_by_id(cid: int) -> sqlite3.Row:
+    return run("SELECT * FROM club WHERE id = ?", (cid,))[0]
+
+
+def roles(c: sqlite3.Row, token: str | None) -> set[str]:
+    """Which hats this browser wears at the club: 'owner', 'manager', both or none."""
+    me = person(token)
+    return {r for r in ("owner", "manager") if me and c[r] == me["id"]}
+
+
+def local_income(seed: str, rid: str) -> float:
+    """Yearly income per person in a place, in F$: the inverse of gen.wealth_for, so it follows real GDP."""
+    return 10 ** ((gen.region(seed, rid).wealth + 75) / 30)
+
+
+def round5(cents: float) -> int:
+    """Round to whole F$ 5 (in cents)."""
+    return int(round(cents / 500)) * 500
+
+
+def found_club(seed: str, district: str, name: str, token: str | None = None) -> str:
+    """Found a club owned and managed by this browser's person (created if new). Returns the person's token.
+    A new founder brings personal savings worth three years of local income; the club starts with nothing."""
+    from world import finance  # finance builds on this module
     name = " ".join(name.split())
     if not 3 <= len(name) <= 40:
         raise GameError("Club name: 3 to 40 characters.")
     if gen.region(seed, district).level != "district":
         raise GameError("Clubs are founded in a district.")
-    token = secrets.token_urlsafe(24)
-    run("INSERT INTO club (token, seed, district, name, scout_days, budget) VALUES (?,?,?,?,?,?)",
-        (token, seed, district, name, SCOUT_DAYS, start_budget(seed, district)))
+    me = person(token)
+    if me and club(token):
+        raise GameError("You already run a club.")
+    if not me:
+        token = secrets.token_urlsafe(24)
+        run("INSERT INTO person (token, cash) VALUES (?, ?)", (token, round5(local_income(seed, district) * 3 * 100)))
+        me = person(token)
+    run("""INSERT INTO club (token, seed, district, name, scout_days, balance, owner, manager, member_fee, wage_budget)
+           VALUES (?,?,?,?,?,0,?,?,?,?)""",
+        (secrets.token_urlsafe(24), seed, district, name, SCOUT_DAYS, me["id"], me["id"],
+         finance.default_member_fee(seed, district), round5(local_income(seed, district) / 52 * 100)))
+    c = club(token)
+    run("UPDATE club SET members = ? WHERE id = ?", (finance.member_target(c) // 3, c["id"]))  # founding members
     return token
 
 
-# ---- money: richer districts give more to start with and more each week, but players there ask more ----
-
-def start_budget(seed: str, district: str) -> int:
-    return 2000 + gen.region(seed, district).wealth * 60
-
-
-def weekly_income(c: sqlite3.Row) -> int:
-    return 100 + gen.region(c["seed"], c["district"]).wealth * 5
-
-
 def wage_ask(c: sqlite3.Row, p: dict) -> int:
-    """Weekly wage a footballer wants from this club. Weak amateurs play for free; locals take less."""
-    wealth = gen.region(c["seed"], p["district"]).wealth
-    base = max(0, p["overall"] - 30) ** 1.6 * (0.5 + wealth / 100)
+    """Weekly wage (cents) a footballer wants from this club, relative to local weekly income: weak amateurs play
+    for free, the best locals want around half a week's income; ambition varies; locals take less."""
+    week = local_income(c["seed"], p["district"]) / 52 * 100
+    base = max(0, (p["overall"] - 30) / 35) ** 2 * 0.6 * week
     ambition = gen.rng(c["seed"], p["id"], "ambition").uniform(0.8, 1.5)
     home = 0.6 if p["district"] == c["district"] else 0.85 if can_scout(c, p["district"]) else 1.0
-    return round(base * ambition * home / 5) * 5
+    return round5(base * ambition * home)
 
 
 def ask_hint(c: sqlite3.Row, p: dict, looks: int) -> tuple[int, int]:
-    """The scouts' guess at the asking wage: a range containing it, narrower with more looks."""
+    """The scouts' guess at the asking wage (cents): a range containing it, narrower with more looks."""
     ask = wage_ask(c, p)
     if ask == 0:
-        return 0, round(20 / looks)
+        return 0, round5(2000 / looks)
     width = ask * 0.8 / looks
     below = gen.rng(c["token"], p["id"], "ask", looks).uniform(0, width)
-    return max(0, round((ask - below) / 5) * 5), round((ask - below + width) / 5) * 5 + 5
+    return max(0, round5(ask - below - 250)), round5(ask - below + width + 250)
 
 
 def signed_by(seed: str, pid: str) -> sqlite3.Row | None:
@@ -129,23 +220,24 @@ def squad(c: sqlite3.Row) -> list[dict]:
 
 
 def wage_bill(c: sqlite3.Row) -> int:
+    """Weekly player wages in cents (staff wages join this later)."""
     return run("SELECT COALESCE(SUM(wage), 0) FROM signed WHERE club = ?", (c["id"],))[0][0]
 
 
 def offer(c: sqlite3.Row, pid: str, wage: int) -> bool:
-    """Offer a weekly wage. True if the player signs; a refused player won't talk again until next week."""
+    """Offer a weekly wage (cents). True if the player signs; a refused player won't talk again until next week."""
     if not looks_at(c, pid):
         raise GameError("Your scouts haven't found this player yet.")
     if signed_by(c["seed"], pid):
         raise GameError("This player already has a club.")
     if run("SELECT 1 FROM refused WHERE club = ? AND player = ? AND week = ?", (c["id"], pid, c["week"])):
         raise GameError("He turned you down this week. Try again next week.")
-    if not 0 <= wage <= 1_000_000:
+    if not 0 <= wage <= 100_000_000:
         raise GameError("Wage must be between 0 and 1,000,000.")
     if run("SELECT COUNT(*) FROM signed WHERE club = ?", (c["id"],))[0][0] >= SQUAD_MAX:
         raise GameError(f"Your squad is full ({SQUAD_MAX}). Release someone first.")
-    if wage > c["budget"]:
-        raise GameError("You can't afford even one week of that wage.")
+    if wage_bill(c) + wage > c["wage_budget"]:
+        raise GameError("That would break the weekly wage budget the owner set.")
     if wage < wage_ask(c, gen.footballer(c["seed"], pid)):
         run("INSERT OR REPLACE INTO refused (club, player, week) VALUES (?,?,?)", (c["id"], pid, c["week"]))
         return False
@@ -196,14 +288,6 @@ def watch(c: sqlite3.Row, pid: str) -> None:
         raise GameError("Your scouts already know this player as well as they can.")
     _spend_day(c)
     run("UPDATE seen SET looks = looks + 1 WHERE club = ? AND player = ?", (c["id"], pid))
-
-
-def next_week(c: sqlite3.Row) -> None:
-    """Pay wages, collect income, refill scout days."""
-    budget = c["budget"] + weekly_income(c) - wage_bill(c)
-    if budget < 0:
-        raise GameError("You can't pay this week's wages. Release a player or lower your wage bill.")
-    run("UPDATE club SET week = week + 1, scout_days = ?, budget = ? WHERE id = ?", (SCOUT_DAYS, budget, c["id"]))
 
 
 def estimate(true: int, looks: int, key: tuple, spread: float = 1.0) -> tuple[int, int]:

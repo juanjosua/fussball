@@ -55,6 +55,15 @@
   .range { display: inline-block; min-width: 4.5em; }
   .bar-est { position: relative; height: 8px; background: var(--line); border-radius: 4px; min-width: 120px; }
   .bar-est i { position: absolute; top: 0; bottom: 0; background: var(--green); border-radius: 4px; }
+  .tabs { display: flex; gap: 4px; margin: 16px 0 0; border-bottom: 2px solid var(--green); flex-wrap: wrap; }
+  .tabs a { padding: 8px 14px; border-radius: 6px 6px 0 0; background: var(--card); border: 1px solid var(--line); border-bottom: 0; }
+  .tabs a[aria-current] { background: var(--green); color: #fff; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .grid2 .panel { margin: 0; }
+  .panel h3 { margin: 0 0 6px; font-size: 1rem; color: var(--green); }
+  .panel form + form { margin-left: 6px; }
+  select { font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--deep); background: #fff; }
+  td.pos { color: #1d6b3a; } td.neg { color: #a12a1e; }
   footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); }
 </style>
 </head>

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_macros.html" import report_table, est, club_nav, club_heading %}
+{% block title %}Team · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% block content %}
+  {{ club_nav("team", roles) }}
+  <section class="stats">
+    <div class="stat"><span>Squad</span><b>{{ squad | length }} / {{ squad_max }}</b></div>
+    <div class="stat"><span>Wages / week</span><b>{{ wage_bill | money }}</b></div>
+    <div class="stat"><span>Wage budget</span><b>{{ club.wage_budget | money }}</b></div>
+    <div class="stat"><span>Scout days left</span><b>{{ club.scout_days }} / {{ scout_days }}</b></div>
+  </section>
+  <div class="panel">
+    Your scouts cover <a href="/w/{{ seed }}/{{ trail[-1].id }}">{{ trail[-1].name }}</a>: open a district there and send a scout.
+    The owner sets the wage budget.
+  </div>
+
+  <h2>Squad</h2>
+  {% if squad %}
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th>District</th><th class="n">Overall</th><th>Potential (est.)</th><th class="n">Wage/week</th></tr></thead>
+    <tbody>{% for p in squad %}
+      <tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td>
+        <td><a href="/w/{{ seed }}/{{ p.district }}">{{ names[p.district] }}</a></td><td class="n">{{ p.overall }}</td>
+        <td>{{ est(p.est_potential) }}</td><td class="n">{{ p.wage | money }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No players yet. Open a scouted footballer and offer him a contract; weak amateurs often play for free.</p>{% endif %}
+
+  <h2>Scouted footballers</h2>
+  {% if reports %}{{ report_table(seed, reports, show_district=True, names=names) }}
+  {% else %}<p class="muted">None waiting. Start with your home district, <a href="/w/{{ seed }}/{{ r.id }}">{{ r.name }}</a>.</p>{% endif %}
+{% endblock %}

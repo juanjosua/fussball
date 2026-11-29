@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading %}
+{% block title %}Business · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% block content %}
+  {{ club_nav("business", roles) }}
+  <section class="stats">
+    <div class="stat"><span>Club balance</span><b>{{ club.balance | money }}</b></div>
+    <div class="stat"><span>Your personal cash</span><b>{{ owner.cash | money }}</b></div>
+    <div class="stat"><span>Club owes you</span><b>{{ club.owner_debt | money }}</b></div>
+    <div class="stat"><span>Profit this season</span><b>{{ season_profit | money(true) }}</b></div>
+  </section>
+
+  <div class="grid2">
+    <div class="panel">
+      <h3>Owner's money</h3>
+      <p class="muted">Equity is gone for good; a loan is owed back, with interest if you set a rate. Dividends only
+        come out of profit the club has kept (now {{ distributable | money }}).</p>
+      <form method="post" action="/club/business/money">
+        <select name="kind" aria-label="Kind">
+          <option value="equity">Put in as equity</option><option value="loan">Lend to the club</option>
+          <option value="repay">Club repays your loan</option><option value="dividend">Pay a dividend</option>
+        </select>
+        <input name="amount" inputmode="decimal" placeholder="F$" size="9" required aria-label="Amount in F$">
+        <button>Move money</button>
+      </form>
+      <form method="post" action="/club/business/owner-rate" style="margin:8px 0 0">
+        <label for="rate" style="align-self:center">Loan interest</label>
+        <input id="rate" name="rate" value="{{ '%.2f' % (club.owner_rate / 100) }}" size="5" inputmode="decimal">
+        <span style="align-self:center">% a year</span><button>Set</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h3>Budgets for the manager</h3>
+      <p class="muted">The manager can't sign players past these. Wages now: {{ wage_bill | money }} a week, plus
+        {{ payroll_rate }}% employer contributions. Average local income: {{ week_income | money }} a week.</p>
+      <form method="post" action="/club/business/budgets">
+        <label for="wb" style="align-self:center">Wages / week</label>
+        <input id="wb" name="wage_budget" value="{{ club.wage_budget / 100 }}" size="8" inputmode="decimal">
+        <label for="tb" style="align-self:center">Transfers / season</label>
+        <input id="tb" name="transfer_budget" value="{{ club.transfer_budget / 100 }}" size="8" inputmode="decimal">
+        <button>Save</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h3>Membership</h3>
+      <p class="muted">{{ club.members | num }} members, heading for about {{ member_target | num }} at this fee and
+        reputation. A typical fee here is {{ typical_fee | money }} a year; cheaper fees bring more members.</p>
+      <form method="post" action="/club/business/member-fee">
+        <label for="fee" style="align-self:center">Yearly fee</label>
+        <input id="fee" name="fee" value="{{ club.member_fee / 100 }}" size="8" inputmode="decimal">
+        <button>Set fee</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h3>Next 4 weeks if nothing changes</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Week</th><th class="n">Net</th><th class="n">Balance after</th></tr></thead>
+        <tbody>{% for f in forecast %}<tr><td>{{ f.when }}</td><td class="n {{ 'pos' if f.net >= 0 else 'neg' }}">{{ f.net | money(true) }}</td>
+          <td class="n {{ 'neg' if f.balance < 0 }}">{{ f.balance | money }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <h2>Profit and loss</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Category</th><th class="n">Last week</th><th class="n">This season</th><th class="n">All time</th></tr></thead>
+    <tbody>
+    {% for kind, title in [("income", "Income"), ("expense", "Expenses"), ("financing", "Owner and financing (not profit)")] %}
+      <tr><td colspan="4"><b>{{ title }}</b></td></tr>
+      {% for key, (label, k) in categories.items() if k == kind and (all.get(key) or season.get(key)) %}
+      <tr><td>{{ label }}</td><td class="n">{{ last_week.get(key, 0) | money(true) }}</td>
+        <td class="n">{{ season.get(key, 0) | money(true) }}</td><td class="n">{{ all.get(key, 0) | money(true) }}</td></tr>
+      {% endfor %}
+    {% endfor %}
+    <tr><td><b>Profit</b></td><td class="n"><b>{{ last_profit | money(true) }}</b></td><td class="n"><b>{{ season_profit | money(true) }}</b></td>
+      <td class="n"><b>{{ all_profit | money(true) }}</b></td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>Ledger</h2>
+  {% if ledger %}
+  <div class="scroll"><table>
+    <thead><tr><th>When</th><th>Category</th><th>Details</th><th class="n">Amount</th><th class="n">Balance</th></tr></thead>
+    <tbody>{% for l in ledger %}
+      <tr><td>{{ when(l.week, l.day) }}</td><td>{{ categories[l.category][0] }}</td><td>{{ l.memo }}</td>
+        <td class="n {{ 'pos' if l.amount > 0 else 'neg' }}">{{ l.amount | money(true) }}</td><td class="n">{{ l.balance | money }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No money has moved yet. A new club starts with nothing: put some of your own money in first.</p>{% endif %}
+{% endblock %}

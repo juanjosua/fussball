@@ -1,0 +1,257 @@
+"""Club money: the ledger, the owner's dealings with the club, membership, recurring bills and the weekly run.
+
+Amounts are cents. Every movement of club money goes through post(), so the ledger always explains the balance.
+Prices scale with local income (game.local_income), which follows real GDP per capita.
+"""
+import sqlite3
+
+from world import game, gen
+from world.game import GameError, round5
+
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+SEASON_WEEKS = 52
+# category -> (label, kind). 'financing' moves money in or out without being profit or loss.
+CATEGORIES = {
+    "membership": ("Membership dues", "income"),
+    "grant": ("Municipal grant", "income"),
+    "player_wages": ("Player wages", "expense"),
+    "employer_contrib": ("Employer contributions", "expense"),
+    "ground_rent": ("Ground rent", "expense"),
+    "insurance": ("Insurance", "expense"),
+    "affiliation": ("Football association fee", "expense"),
+    "interest_paid": ("Interest paid", "expense"),
+    "owner_equity": ("Owner equity", "financing"),
+    "owner_loan": ("Owner loan", "financing"),
+    "owner_repayment": ("Owner loan repayment", "financing"),
+    "dividend": ("Dividends paid", "financing"),
+    "opening": ("Opening balance", "financing"),
+}
+PROFIT_KINDS = ("income", "expense")
+
+
+def season_of(week: int) -> int:
+    return (week - 1) // SEASON_WEEKS + 1
+
+
+def week_of_season(week: int) -> int:
+    return (week - 1) % SEASON_WEEKS + 1
+
+
+def phase_of(week: int) -> str:
+    w = week_of_season(week)
+    return "pre-season" if w <= 6 else "season" if w <= 44 else "off-season"
+
+
+def when(week: int, day: int) -> str:
+    return f"S{season_of(week)} W{week_of_season(week)} {DAYS[day - 1]}"
+
+
+# ---- place-based rates ----
+
+def week_income(c: sqlite3.Row) -> float:
+    """Average weekly income per person in the club's district, cents."""
+    return game.local_income(c["seed"], c["district"]) / 52 * 100
+
+
+def payroll_rate(seed: str, nation: str) -> float:
+    """Employer contributions on wages, % (generated per nation; richer nations levy more)."""
+    wealth = gen.region(seed, nation).wealth
+    return round(min(25, max(5, 5 + wealth / 99 * 15 + gen.rng(seed, nation, "payroll").uniform(-3, 3))), 1)
+
+
+def nation_of(c: sqlite3.Row) -> str:
+    return gen.region(c["seed"], c["district"]).country
+
+
+def default_member_fee(seed: str, district: str) -> int:
+    """A typical yearly membership fee: 0.4% of local yearly income."""
+    return round5(game.local_income(seed, district) * 0.004 * 100)
+
+
+def member_target(c: sqlite3.Row) -> int:
+    """How many members the club would settle at with its current fee and reputation: up to 1% of the district
+    joins a local club, more where football matters; cheaper fees attract more (capped at double)."""
+    reg = gen.region(c["seed"], c["district"])
+    base = reg.population * 0.01 * reg.football_culture / 50 * (0.5 + c["reputation"] / 100)
+    typical = default_member_fee(c["seed"], c["district"])
+    price = 2.0 if c["member_fee"] <= 0 else min(2.0, (typical / c["member_fee"]) ** 1.2)
+    return max(5, round(base * price))
+
+
+# ---- recurring bills: (day, category, amount, memo); amount signed from the club's view ----
+
+def weekly_items(c: sqlite3.Row, week: int | None = None) -> list[tuple]:
+    week = week or c["week"]
+    wi = week_income(c)
+    wages = game.wage_bill(c)
+    players = game.run("SELECT COUNT(*) FROM signed WHERE club = ?", (c["id"],))[0][0]
+    rate = payroll_rate(c["seed"], nation_of(c))
+    items = [
+        (1, "membership", round(c["members"] * c["member_fee"] / 52), f"{c['members']} members"),
+        (1, "grant", round5(wi * 0.5), "grassroots football grant"),
+        (1, "ground_rent", -round5(wi * 0.6), "public pitch, weekly bookings"),
+        (1, "insurance", -round(players * wi * 0.01), f"{players} registered players"),
+    ]
+    if week_of_season(week) == 1:
+        items.append((1, "affiliation", -round5(game.local_income(c["seed"], c["district"]) * 5), "season registration"))
+    if wages:
+        items += [(5, "player_wages", -wages, f"{players} players"),
+                  (5, "employer_contrib", -round(wages * rate / 100), f"{rate}% of wages")]
+    if c["owner_debt"] and c["owner_rate"]:
+        items.append((7, "interest_paid", -round(c["owner_debt"] * c["owner_rate"] / 10000 / 52),
+                      f"owner loan at {c['owner_rate'] / 100:.2f}%"))
+    return [i for i in items if i[2]]
+
+
+# ---- the ledger ----
+
+def post(club_id: int, category: str, amount: int, memo: str = "", day: int = 1) -> None:
+    """Move club money. Call inside game.transaction()."""
+    assert category in CATEGORIES, category
+    c = game.club_by_id(club_id)
+    balance = c["balance"] + amount
+    game.run("UPDATE club SET balance = ? WHERE id = ?", (balance, club_id))
+    game.run("INSERT INTO ledger (club, week, day, category, amount, balance, memo) VALUES (?,?,?,?,?,?,?)",
+             (club_id, c["week"], day, category, amount, balance, memo))
+
+
+def diary(club_id: int, week: int, day: int, text: str) -> None:
+    game.run("INSERT INTO diary (club, week, day, text) VALUES (?,?,?,?)", (club_id, week, day, text))
+
+
+def ledger(c: sqlite3.Row, limit: int = 60) -> list[sqlite3.Row]:
+    return game.run("SELECT * FROM ledger WHERE club = ? ORDER BY id DESC LIMIT ?", (c["id"], limit))
+
+
+def totals(c: sqlite3.Row, first_week: int, last_week: int) -> dict:
+    """Ledger sums per category for a range of weeks."""
+    rows = game.run("""SELECT category, SUM(amount) FROM ledger WHERE club = ? AND week BETWEEN ? AND ?
+                       GROUP BY category""", (c["id"], first_week, last_week))
+    return {r[0]: r[1] for r in rows}
+
+
+def profit(t: dict) -> int:
+    return sum(v for k, v in t.items() if CATEGORIES[k][1] in PROFIT_KINDS)
+
+
+def distributable(c: sqlite3.Row) -> int:
+    """Profit kept in the club so far, minus dividends already paid: the most the owner can take as dividends."""
+    t = totals(c, 1, 10 ** 9)
+    return max(0, profit(t) + t.get("dividend", 0))
+
+
+def forecast(c: sqlite3.Row, weeks: int = 4) -> list[dict]:
+    """Expected balance over the next weeks if nothing changes."""
+    out, balance = [], c["balance"]
+    for w in range(c["week"], c["week"] + weeks):
+        net = sum(i[2] for i in weekly_items(c, w))
+        balance += net
+        out.append({"when": f"S{season_of(w)} W{week_of_season(w)}", "net": net, "balance": balance})
+    return out
+
+
+# ---- the owner's dealings ----
+
+def _owner_cash(c: sqlite3.Row) -> sqlite3.Row:
+    return game.run("SELECT * FROM person WHERE id = ?", (c["owner"],))[0]
+
+
+def _amount(cents: int) -> int:
+    if cents <= 0:
+        raise GameError("Enter an amount above zero.")
+    return cents
+
+
+def put_in(c: sqlite3.Row, cents: int, as_loan: bool) -> None:
+    """Owner moves personal cash into the club, as equity (gone for good) or as a loan the club owes back."""
+    cents = _amount(cents)
+    with game.transaction():
+        if _owner_cash(c)["cash"] < cents:
+            raise GameError("You don't have that much personal cash.")
+        game.run("UPDATE person SET cash = cash - ? WHERE id = ?", (cents, c["owner"]))
+        if as_loan:
+            game.run("UPDATE club SET owner_debt = owner_debt + ? WHERE id = ?", (cents, c["id"]))
+        post(c["id"], "owner_loan" if as_loan else "owner_equity", cents, "from the owner")
+
+
+def take_out(c: sqlite3.Row, cents: int, as_dividend: bool) -> None:
+    """Club pays the owner: repaying the owner's loan, or a dividend out of kept profit."""
+    cents = _amount(cents)
+    with game.transaction():
+        c = game.club_by_id(c["id"])
+        if cents > c["balance"]:
+            raise GameError("The club doesn't have that much money.")
+        if as_dividend and cents > distributable(c):
+            raise GameError("Dividends can only come out of profit the club has kept.")
+        if not as_dividend and cents > c["owner_debt"]:
+            raise GameError("That's more than the club owes you.")
+        game.run("UPDATE person SET cash = cash + ? WHERE id = ?", (cents, c["owner"]))
+        if not as_dividend:
+            game.run("UPDATE club SET owner_debt = owner_debt - ? WHERE id = ?", (cents, c["id"]))
+        post(c["id"], "dividend" if as_dividend else "owner_repayment", -cents, "to the owner")
+
+
+def set_owner_rate(c: sqlite3.Row, basis_points: int) -> None:
+    if not 0 <= basis_points <= 2000:
+        raise GameError("Owner loan interest: 0% to 20% a year.")
+    game.run("UPDATE club SET owner_rate = ? WHERE id = ?", (basis_points, c["id"]))
+
+
+def set_budgets(c: sqlite3.Row, wage_budget: int, transfer_budget: int) -> None:
+    if wage_budget < 0 or transfer_budget < 0:
+        raise GameError("Budgets can't be negative.")
+    game.run("UPDATE club SET wage_budget = ?, transfer_budget = ? WHERE id = ?", (wage_budget, transfer_budget, c["id"]))
+
+
+def set_member_fee(c: sqlite3.Row, cents: int) -> None:
+    if not 0 <= cents <= 100_000_00:
+        raise GameError("Yearly fee: F$ 0 to 100,000.")
+    game.run("UPDATE club SET member_fee = ? WHERE id = ?", (cents, c["id"]))
+
+
+# ---- the week ----
+
+def next_week(c: sqlite3.Row) -> None:
+    """Play the week day by day: bills on their days, members come and go, then the calendar moves on.
+    Refuses if the club can't cover the week's bills (an overdraft comes with the bank)."""
+    items = weekly_items(c)
+    balance, low = c["balance"], c["balance"]
+    for _, _, amount, _ in sorted(items):
+        balance += amount
+        low = min(low, balance)
+    if low < 0:
+        raise GameError(f"The club can't pay this week's bills: short by F$ {-low / 100:,.2f}. "
+                        "As owner, put money in on the Business page, or cut costs.")
+    with game.transaction():
+        week = c["week"]
+        for day, category, amount, memo in sorted(items):
+            post(c["id"], category, amount, memo, day)
+            diary(c["id"], week, day, f"{CATEGORIES[category][0]}: {'+' if amount > 0 else '−'}F$ "
+                                      f"{abs(amount) / 100:,.2f} ({memo})")
+        target = member_target(c)
+        drift = round((target - c["members"]) * 0.1 + gen.rng(c["token"], week, "members").gauss(0, 1))
+        members = max(0, c["members"] + drift)
+        if drift:
+            diary(c["id"], week, 7, f"Membership {'grew' if drift > 0 else 'fell'} to {members} "
+                                    f"({'+' if drift > 0 else ''}{drift}).")
+        game.run("UPDATE club SET week = week + 1, scout_days = ?, members = ? WHERE id = ?",
+                 (game.SCOUT_DAYS, members, c["id"]))
+
+
+def diary_for(c: sqlite3.Row, week: int) -> list[sqlite3.Row]:
+    return game.run("SELECT * FROM diary WHERE club = ? AND week = ? ORDER BY day, id", (c["id"], week))
+
+
+def summary(c: sqlite3.Row) -> dict:
+    """Numbers for the business page."""
+    last = c["week"] - 1
+    season_start = (season_of(c["week"]) - 1) * SEASON_WEEKS + 1
+    lw, sn, al = totals(c, last, last) if last else {}, totals(c, season_start, c["week"]), totals(c, 1, 10 ** 9)
+    return {
+        "owner": _owner_cash(c), "items": weekly_items(c), "last_week": lw, "season": sn, "all": al,
+        "last_profit": profit(lw), "season_profit": profit(sn), "all_profit": profit(al),
+        "forecast": forecast(c), "distributable": distributable(c), "member_target": member_target(c),
+        "typical_fee": default_member_fee(c["seed"], c["district"]), "payroll_rate": payroll_rate(c["seed"], nation_of(c)),
+        "wage_bill": game.wage_bill(c), "week_income": week_income(c), "ledger": ledger(c),
+    }
+

@@ -1,33 +1,35 @@
 {% extends "base.html" %}
-{% from "_macros.html" import report_table, est %}
+{% from "_macros.html" import club_nav, club_heading %}
 {% block title %}{{ club.name }}{% endblock %}
-{% block heading %}<h1>{{ club.name }}</h1><div class="level" style="text-transform:none">Founded in {{ r.name }}, {{ trail[-1].name }}</div>{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
 {% block content %}
+  {{ club_nav("overview", roles) }}
   <section class="stats">
-    <div class="stat"><span>Week</span><b>{{ club.week }}</b></div>
-    <div class="stat"><span>Budget</span><b>{{ cur }} {{ club.budget | num }}</b></div>
-    <div class="stat"><span>Each week</span><b>+{{ income | num }} / −{{ wages | num }}</b></div>
-    <div class="stat"><span>Scout days left</span><b>{{ club.scout_days }} / {{ scout_days }}</b></div>
+    <div class="stat"><span>Club balance</span><b>{{ club.balance | money }}</b></div>
+    <div class="stat"><span>Members</span><b>{{ club.members | num }}</b></div>
+    <div class="stat"><span>Squad</span><b>{{ squad_size }}</b></div>
+    <div class="stat"><span>Reputation</span><b>{{ club.reputation }}/100</b></div>
+    {% if "owner" in roles %}<div class="stat"><span>Your personal cash</span><b>{{ owner.cash | money }}</b></div>{% endif %}
   </section>
+
   <div class="panel">
-    Your scouts cover <a href="/w/{{ seed }}/{{ trail[-1].id }}">{{ trail[-1].name }}</a>: open a district there and send a scout.
-    Starting the next week pays wages and adds sponsor income.
-    <form method="post" action="/club/next-week"><button>Start week {{ club.week + 1 }}</button></form>
+    <h3>This week's bills</h3>
+    {% if items %}
+    <div class="scroll"><table>
+      <thead><tr><th>Day</th><th>What</th><th>Details</th><th class="n">Amount</th></tr></thead>
+      <tbody>{% for day, cat, amount, memo in items | sort %}
+        <tr><td>{{ days[day - 1] }}</td><td>{{ categories[cat][0] }}</td><td>{{ memo }}</td>
+          <td class="n {{ 'pos' if amount > 0 else 'neg' }}">{{ amount | money(true) }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+    <form method="post" action="/club/next-week" style="margin-top:10px"><button>Start week {{ wos + 1 if wos < 52 else 1 }}</button></form>
   </div>
 
-  <h2>Squad ({{ squad | length }}/{{ squad_max }})</h2>
-  {% if squad %}
+  <h2>Last week's diary</h2>
+  {% if diary %}
   <div class="scroll"><table>
-    <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th>District</th><th class="n">Overall</th><th>Potential (est.)</th><th class="n">Wage/wk</th></tr></thead>
-    <tbody>{% for p in squad %}
-      <tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td>
-        <td><a href="/w/{{ seed }}/{{ p.district }}">{{ names[p.district] }}</a></td><td class="n">{{ p.overall }}</td>
-        <td>{{ est(p.est_potential) }}</td><td class="n">{{ p.wage | num }}</td></tr>
-    {% endfor %}</tbody>
+    <thead><tr><th>Day</th><th>What happened</th></tr></thead>
+    <tbody>{% for d in diary %}<tr><td>{{ days[d.day - 1] }}</td><td style="white-space:normal">{{ d.text }}</td></tr>{% endfor %}</tbody>
   </table></div>
-  {% else %}<p class="muted">No players yet. Open a scouted footballer and offer him a contract; weak amateurs often play for free.</p>{% endif %}
-
-  <h2>Scouted footballers</h2>
-  {% if reports %}{{ report_table(seed, reports, show_district=True, names=names) }}
-  {% else %}<p class="muted">None waiting. Start with your home district, <a href="/w/{{ seed }}/{{ r.id }}">{{ r.name }}</a>.</p>{% endif %}
+  {% else %}<p class="muted">Nothing yet: your first week hasn't been played.</p>{% endif %}
 {% endblock %}

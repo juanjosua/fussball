@@ -11,3 +11,15 @@
   {% endfor %}</tbody>
 </table></div>
 {% endmacro %}
+
+{% macro club_nav(active, roles) %}
+<nav class="tabs" aria-label="Club">
+  <a href="/club" {% if active == "overview" %}aria-current="page"{% endif %}>Overview</a>
+  {% if "owner" in roles %}<a href="/club/business" {% if active == "business" %}aria-current="page"{% endif %}>Business</a>{% endif %}
+  {% if "manager" in roles %}<a href="/club/team" {% if active == "team" %}aria-current="page"{% endif %}>Team</a>{% endif %}
+</nav>
+{% endmacro %}
+
+{% macro club_heading(club, r, trail, season, wos, phase) %}
+<h1>{{ club.name }}</h1><div class="level" style="text-transform:none">{{ r.name }}, {{ trail[-1].name }} · Season {{ season }}, week {{ wos }} ({{ phase }})</div>
+{% endmacro %}
