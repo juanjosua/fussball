@@ -77,6 +77,17 @@ MIGRATIONS = [
     CREATE TABLE noncash (id INTEGER PRIMARY KEY, club INTEGER NOT NULL, week INTEGER NOT NULL, category TEXT NOT NULL,
         amount INTEGER NOT NULL, memo TEXT NOT NULL DEFAULT '');
     CREATE INDEX noncash_club ON noncash(club, week);""",
+    """CREATE TABLE sponsor_offer (id INTEGER PRIMARY KEY, club INTEGER NOT NULL, company TEXT NOT NULL, slot TEXT NOT NULL,
+        fee INTEGER NOT NULL, weeks INTEGER NOT NULL, bonus_promotion INTEGER NOT NULL, bonus_title INTEGER NOT NULL,
+        appearances INTEGER NOT NULL, max_fee INTEGER NOT NULL, made INTEGER NOT NULL, expires INTEGER NOT NULL,
+        countered INTEGER, status TEXT NOT NULL);
+    CREATE INDEX sponsor_offer_club ON sponsor_offer(club, status);
+    CREATE TABLE sponsor_deal (id INTEGER PRIMARY KEY, club INTEGER NOT NULL, company TEXT NOT NULL, slot TEXT NOT NULL,
+        fee INTEGER NOT NULL, weeks INTEGER NOT NULL, start INTEGER NOT NULL, end_week INTEGER NOT NULL,
+        bonus_promotion INTEGER NOT NULL, bonus_title INTEGER NOT NULL, appearances INTEGER NOT NULL, ended INTEGER);
+    CREATE INDEX sponsor_deal_club ON sponsor_deal(club);
+    CREATE TABLE sponsor_pitch (club INTEGER NOT NULL, company TEXT NOT NULL, slot TEXT NOT NULL, week INTEGER NOT NULL,
+        PRIMARY KEY (club, company, week));""",
 ]
 
 _lock = threading.RLock()

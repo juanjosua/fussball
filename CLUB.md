@@ -195,7 +195,7 @@ visibility and (later) results.
 2. **Done.** Bank (deposits, loans, overdraft, credit score, base rates) and property (plots, renting, buying, selling,
    renting out).
 3. **Done.** Facilities and construction, club businesses.
-4. Companies and sponsorship.
+4. **Done.** Companies and sponsorship.
 5. Stock market.
 6. Staff: adverts, applicants, interviews, contracts; scouts take over scouting.
 7. Player contracts and stored player state.

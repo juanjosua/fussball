@@ -409,3 +409,58 @@ def bank_sheet_ok(c):
     from world import bank, facilities
     sheet = bank.balance_sheet(c)
     return sheet["buildings"] == facilities.buildings_value(c) > 0
+
+
+def test_sponsorship():
+    from world import game, sponsors
+    tok = rich_club("Sponsored FC")
+    c = game.club(tok)
+    pool = sponsors.companies("demo", "c1")
+    assert len(pool) == sponsors.COMPANIES_PER_CITY and sum(co["sector"] == "sportswear" for co in pool) >= 2
+    assert pool == sponsors.companies("demo", "c1") and all(co["name"] for co in pool)
+    bank_co = next(co for co in pool if co["sector"] != "sportswear")
+    assert sponsors.can_sponsor(c, bank_co, "kit_supplier") == "Only sportswear companies supply kits."
+    assert "pitch" in sponsors.can_sponsor(c, bank_co, "board")
+    sponsors.make_offer(c, bank_co, "shirt_front", gen.rng("t", 1))
+    o = sponsors.offers(game.club(tok))[0]
+    assert sponsors.counter(game.club(tok), o["id"], o["max_fee"]).endswith("Accept to sign.")
+    with pytest.raises(game.GameError):
+        sponsors.counter(game.club(tok), o["id"], o["max_fee"] + 500)  # once a week
+    sponsors.accept(game.club(tok), o["id"])
+    deal = sponsors.deals(game.club(tok))[0]
+    assert deal["fee"] == o["max_fee"] and deal["end_week"] == deal["start"] + o["weeks"]
+    rival = next(co for co in pool if co["sector"] == bank_co["sector"] and co["id"] != bank_co["id"]) \
+        if sum(co["sector"] == bank_co["sector"] for co in pool) > 1 else None
+    if rival:
+        assert "Exclusivity" in sponsors.can_sponsor(game.club(tok), rival, "sleeve")
+    sponsors.pitch(game.club(tok), pool[0]["id"], "kit_supplier")
+    with pytest.raises(game.GameError):
+        sponsors.pitch(game.club(tok), pool[0]["id"], "kit_supplier")  # once a week per company
+    for _ in range(8):
+        finance.next_week(game.club(tok))
+    c = game.club(tok)
+    t = finance.totals(c, 1, c["week"])
+    assert t["sponsorship"] == deal["fee"] * 8
+    made = game.run("SELECT COUNT(*) FROM sponsor_offer WHERE club = ?", (c["id"],))[0][0]
+    assert made > 1  # offers keep coming
+    sponsors.terminate(c, deal["id"])
+    c = game.club(tok)
+    assert not any(d["id"] == deal["id"] for d in sponsors.deals(c))
+    assert finance.totals(c, 1, c["week"])["sponsor_exit"] == -round(deal["fee"] * (deal["end_week"] - c["week"]) * 0.25)
+    # counters that ask far too much end the talks
+    sponsors.make_offer(c, pool[5], "shorts", gen.rng("t", 2))
+    o = [x for x in sponsors.offers(game.club(tok)) if x["company"] == pool[5]["id"]][-1]
+    assert "walked away" in sponsors.counter(game.club(tok), o["id"], o["max_fee"] * 2)
+    from fastapi.testclient import TestClient
+    from world.web import app
+    assert TestClient(app, cookies={"club": tok}).get("/club/business/sponsors").status_code == 200
+    assert sum(r["amount"] for r in finance.ledger(game.club(tok), 10 ** 6)) == game.club(tok)["balance"]
+
+
+def test_kits_bought_each_season_without_supplier():
+    from world import game
+    tok = rich_club("Kit FC")
+    c = game.club(tok)
+    pid = gen.footballers("demo", "d3")[-1]["id"]  # nobody else signs Cimahi players in the tests
+    game.run("INSERT INTO signed (seed, player, club, wage, since) VALUES ('demo', ?, ?, 0, 1)", (pid, c["id"]))
+    assert any(i[1] == "kit" for i in finance.weekly_items(game.club(tok)))

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading, biz_nav %}
+{% block title %}Sponsors · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% block content %}
+  {{ club_nav("business", roles) }}
+  {{ biz_nav("sponsors") }}
+  <section class="stats">
+    <div class="stat"><span>Sponsorship / week</span><b>{{ items | selectattr("1", "equalto", "sponsorship") | map(attribute="2") | sum | money }}</b></div>
+    <div class="stat"><span>Exposure</span><b>{{ exposure | num }}</b></div>
+    <div class="stat"><span>Open offers</span><b>{{ offers | length }}</b></div>
+    <div class="stat"><span>Kits</span><b style="text-transform:none">{{ "supplied" if kit_supplier else "club buys them" }}</b></div>
+  </section>
+  <p class="muted">Companies pay for exposure: members and reputation now, crowds and league level once matches start.
+    Offers arrive at the end of some weeks and last {{ 2 }} weeks. Each sector can only sponsor once (exclusivity). You can
+    counter once a week: ask too much and they walk away. Ending a deal early costs 25% of what was left of it.
+    Without a kit supplier the club buys kits at the start of each season.</p>
+
+  <h2>Offers on the table</h2>
+  {% if offers %}
+  <div class="scroll"><table>
+    <thead><tr><th>Company</th><th>Slot</th><th class="n">Per week</th><th class="n">Weeks</th><th>Bonuses</th><th class="n">Appearances</th><th>Expires</th><th></th></tr></thead>
+    <tbody>{% for o in offers %}
+      <tr><td>{{ o.co.name }}<div class="muted">{{ o.co.size }} {{ o.co.sector }}</div></td><td>{{ o.label }}</td>
+        <td class="n">{{ o.fee | money }}</td><td class="n">{{ o.weeks }}</td>
+        <td style="white-space:normal">{{ o.bonus_promotion | money }} on promotion, {{ o.bonus_title | money }} for a title</td>
+        <td class="n">{{ o.appearances }}/season</td><td>{{ when(o.expires, 1) }}</td>
+        <td><form method="post" action="/club/business/accept" style="display:inline-flex"><input type="hidden" name="id" value="{{ o.id }}"><button>Accept</button></form>
+          <form method="post" action="/club/business/counter" style="display:inline-flex"><input type="hidden" name="id" value="{{ o.id }}">
+            <input name="fee" inputmode="decimal" size="6" value="{{ (o.fee * 1.2 / 100) | round | int }}" aria-label="Counter fee per week in F$"><button {{ "disabled" if o.countered == club.week }}>Counter</button></form>
+          <form method="post" action="/club/business/reject" style="display:inline-flex"><input type="hidden" name="id" value="{{ o.id }}"><button>Reject</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No offers right now. Approach a company below, or wait for one to come to you.</p>{% endif %}
+
+  <h2>Slots</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Slot</th><th class="n">Places</th><th>Sponsor</th><th class="n">Per week</th><th>Ends</th><th></th></tr></thead>
+    <tbody>{% for s in slots %}
+      {% if s.deals %}{% for d in s.deals %}
+      <tr><td>{{ s.label }}</td><td class="n">{{ s.count }}</td><td>{{ d.co.name }}<div class="muted">{{ d.co.sector }}</div></td>
+        <td class="n">{{ d.fee | money }}</td><td>{{ when(d.end_week, 1) }}</td>
+        <td><form method="post" action="/club/business/terminate" style="display:inline-flex" data-confirm="End this deal early? The club pays 25% of what's left of it." onsubmit="return confirm(this.dataset.confirm)">
+          <input type="hidden" name="id" value="{{ d.id }}"><button>End early</button></form></td></tr>
+      {% endfor %}{% else %}
+      <tr><td>{{ s.label }}</td><td class="n">{{ s.count }}</td><td class="muted" colspan="4">{{ "empty" if s.count else ("needs stands" if s.key == "stadium" else "needs the club's own pitch") }}</td></tr>
+      {% endif %}
+    {% endfor %}</tbody>
+  </table></div>
+
+  <h2>Companies in {{ trail[-1].name }}</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Company</th><th>Sector</th><th>Size</th><th>Approach about</th></tr></thead>
+    <tbody>{% for co in companies %}
+      <tr><td>{{ co.name }}</td><td>{{ co.sector }}</td><td>{{ co.size }}</td>
+        <td>{% if co.sector in taken %}<span class="muted">already a {{ co.sector }} sponsor</span>
+          {% elif co.id in pitched %}<span class="muted">approached this week</span>
+          {% else %}<form method="post" action="/club/business/pitch" style="display:inline-flex"><input type="hidden" name="company" value="{{ co.id }}">
+            <select name="slot" aria-label="Slot">{% for s in slots if s.count > s.deals | length and (s.key != "kit_supplier" or co.sector == "sportswear") %}<option value="{{ s.key }}">{{ s.label }}</option>{% endfor %}</select>
+            <button>Approach</button></form>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+{% endblock %}

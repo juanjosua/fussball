@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import bank, estate, facilities, finance, game, gen
+from world import bank, estate, facilities, finance, game, gen, sponsors
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 COOKIE = "club"  # holds the person's token (named before people existed)
@@ -218,11 +218,12 @@ def next_week(request: Request):
 
 
 BUSINESS_PAGES = {"finance": "business.html", "bank": "bank.html", "property": "property.html",
-                  "facilities": "facilities.html"}
+                  "facilities": "facilities.html", "sponsors": "sponsors.html"}
 ACTION_PAGE = {"money": "finance", "owner-rate": "finance", "budgets": "finance", "member-fee": "finance",
                "deposit": "bank", "withdraw": "bank", "loan": "bank", "repay-loan": "bank", "overdraft": "bank",
                "quote": "bank", "buy": "property", "lease": "property", "give-up": "property", "let": "property",
-               "build": "facilities", "demolish": "facilities", "run-business": "facilities"}
+               "build": "facilities", "demolish": "facilities", "run-business": "facilities",
+               "pitch": "sponsors", "counter": "sponsors", "accept": "sponsors", "reject": "sponsors", "terminate": "sponsors"}
 
 
 def business(request: Request, section: str = "finance", error: str | None = None, note: str | None = None,
@@ -249,6 +250,8 @@ def business(request: Request, section: str = "finance", error: str | None = Non
                           "free": info["area"] - facilities.used_area(p["id"]), "tenure": p["tenure"]})
         ctx.update(fac=facilities.overview(c), plots=plots, staff_wage=facilities.staff_wage(c),
                    prices=list(facilities.PRICES), rep_target=facilities.rep_target(c))
+    if section == "sponsors":
+        ctx.update(sponsors.overview(c), slot_labels={k: v[0] for k, v in sponsors.SLOTS.items()})
     return templates.TemplateResponse(request, BUSINESS_PAGES[section], ctx, status_code=400 if error else 200)
 
 
@@ -315,6 +318,17 @@ async def business_action(request: Request, action: str):
             facilities.build(c, form.get("kind", ""), int(form.get("prop") or 0) or None)
         elif action == "demolish":
             facilities.demolish(c, int(form.get("id", "0")))
+        elif action == "pitch":
+            sponsors.pitch(c, form.get("company", ""), form.get("slot", ""))
+        elif action == "counter":
+            said = sponsors.counter(c, int(form.get("id", "0")), cents(form.get("fee", "")))
+            return business(request, "sponsors", note=said)
+        elif action == "accept":
+            sponsors.accept(c, int(form.get("id", "0")))
+        elif action == "reject":
+            sponsors.reject(c, int(form.get("id", "0")))
+        elif action == "terminate":
+            sponsors.terminate(c, int(form.get("id", "0")))
         elif action == "run-business":
             facilities.set_business(c, int(form.get("id", "0")), form.get("price", ""), int(form.get("staff", "0")))
         else:

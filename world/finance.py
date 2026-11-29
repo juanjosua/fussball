@@ -47,6 +47,9 @@ CATEGORIES = {
     "business_wages": ("Business staff wages", "expense"),
     "depreciation": ("Depreciation (non-cash)", "expense"),
     "writeoff": ("Buildings written off (non-cash)", "expense"),
+    "sponsorship": ("Sponsorship", "income"),
+    "sponsor_exit": ("Sponsor compensation", "expense"),
+    "kit": ("Kits and equipment", "expense"),
 }
 PROFIT_KINDS = ("income", "expense")
 
@@ -107,10 +110,10 @@ def member_target(c: sqlite3.Row) -> int:
 def weekly_items(c: sqlite3.Row, week: int | None = None, forecast: bool = False) -> list[tuple]:
     """Everything due this week: (day, category, amount, memo, effect); effect tells bank, estate or facilities
     what to update when it's paid. A forecast uses expected business takings instead of the week's real ones."""
-    from world import bank, estate, facilities
+    from world import bank, estate, facilities, sponsors
     week = week or c["week"]
     return sorted(base_items(c, week) + bank.items(c, week) + estate.items(c, week)
-                  + facilities.items(c, week, forecast), key=lambda i: i[0])
+                  + facilities.items(c, week, forecast) + sponsors.items(c, week), key=lambda i: i[0])
 
 
 def base_items(c: sqlite3.Row, week: int | None = None) -> list[tuple]:
@@ -128,6 +131,9 @@ def base_items(c: sqlite3.Row, week: int | None = None) -> list[tuple]:
     ]
     if week_of_season(week) == 1:
         items.append((1, "affiliation", -round5(game.local_income(c["seed"], c["district"]) * 5), "season registration"))
+        from world import sponsors
+        if players and not sponsors.has_kit_supplier(c):  # a kit supplier deal covers the kits
+            items.append((1, "kit", -players * round5(wi * 1.5), f"home and away kits for {players} players"))
     if wages:
         items += [(5, "player_wages", -wages, f"{players} players"),
                   (5, "employer_contrib", -round(wages * rate / 100), f"{rate}% of wages")]
@@ -279,6 +285,8 @@ def next_week(c: sqlite3.Row) -> None:
         bank.end_of_week(c, bounced)
         estate.end_of_week(c)
         facilities.end_of_week(c)
+        from world import sponsors
+        sponsors.end_of_week(c)
         c = game.club_by_id(c["id"])
         target = member_target(c)
         drift = round((target - c["members"]) * 0.1 + gen.rng(c["token"], week, "members").gauss(0, 1))

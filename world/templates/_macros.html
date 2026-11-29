@@ -26,7 +26,7 @@
 
 {% macro biz_nav(section) %}
 <nav class="subtabs" aria-label="Business">
-  {% for key, label in [("finance", "Finance"), ("bank", "Bank"), ("property", "Property"), ("facilities", "Facilities")] %}
+  {% for key, label in [("finance", "Finance"), ("bank", "Bank"), ("property", "Property"), ("facilities", "Facilities"), ("sponsors", "Sponsors")] %}
   <a href="/club/business{{ '' if key == 'finance' else '/' ~ key }}" {% if section == key %}aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
