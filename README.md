@@ -6,7 +6,30 @@ and climb the pyramid: Local League → City → Province → Nation → Contine
 
 ## Status
 
-Design phase. No code yet. The world design lives in [WORLD.md](WORLD.md); open questions are marked **[OPEN]**.
+Early prototype: the world generator. The design lives in [WORLD.md](WORLD.md); open questions are marked **[OPEN]**.
+Live at https://fussball.web.id.
+
+The generator (`world/gen.py`) builds the whole world from one seed. Nothing is stored: any region
+(world → continent → nation → province → city → district) is rebuilt identically from `(seed, region id)`.
+`world/web.py` is a small FastAPI app to browse it.
+
+## Run locally
+
+Python 3.12+:
+
+```
+python -m venv .venv
+.venv/Scripts/pip install -r requirements.txt pytest httpx   # Linux/macOS: .venv/bin/pip
+.venv/Scripts/python -m uvicorn world.web:app --reload --port 8001
+.venv/Scripts/python -m pytest
+```
+
+Open http://localhost:8001. Change the seed in the top bar to get a different world.
+
+## Deploy
+
+On the VPS: `bash /opt/fussball/deploy/setup.sh` (pulls, installs, restarts the `fussball` service on 127.0.0.1:8001;
+the Cloudflare Tunnel serves it as fussball.web.id).
 
 ## Contributing
 

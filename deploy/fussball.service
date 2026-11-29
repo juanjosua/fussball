@@ -1,11 +1,10 @@
-# shortcut: serves the static coming-soon page; replace ExecStart with the real app server once it exists.
 [Unit]
 Description=Fussball web
 After=network.target
 
 [Service]
-WorkingDirectory=/opt/fussball/site
-ExecStart=/usr/bin/python3 -m http.server 8001 --bind 127.0.0.1
+WorkingDirectory=/opt/fussball
+ExecStart=/opt/fussball/.venv/bin/uvicorn world.web:app --host 127.0.0.1 --port 8001
 Restart=always
 DynamicUser=yes
 
