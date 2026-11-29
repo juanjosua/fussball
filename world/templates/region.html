@@ -10,8 +10,9 @@
   :root { --green: #18462c; --deep: #123522; --gold: #efb226; --bg: #f6f3e8; --card: #ffffff; --fg: #14261b;
           --muted: #5b6d61; --accent: #18462c; --line: #e2dcc6; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-  .bar { background: var(--green); border-bottom: 4px solid var(--gold); }
+  /* faint mowed-pitch stripes */
+  body { margin: 0; background: repeating-linear-gradient(90deg, var(--bg) 0 120px, #f2eddd 120px 240px) fixed; color: var(--fg); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  .bar { background: var(--green); }
   .bar header { max-width: 960px; margin: 0 auto; padding: 10px 16px; }
   main { max-width: 960px; margin: 0 auto; padding: 8px 16px 64px; }
   a { color: var(--accent); text-decoration: none; font-weight: 500; }
@@ -25,9 +26,12 @@
   button { cursor: pointer; background: var(--gold); border-color: var(--gold); color: var(--deep); font-weight: 700; }
   button:hover { filter: brightness(1.05); }
   .bar label { color: #d9e6dc !important; }
-  .trail { color: var(--muted); font-size: .9rem; margin: 20px 0 4px; }
-  h1 { margin: 0; font-size: 2rem; color: var(--green); }
-  .level { color: var(--muted); text-transform: capitalize; }
+  .hero { background: var(--deep) url(/static/stadium.svg) center bottom / cover no-repeat; border-bottom: 4px solid var(--gold); }
+  .hero div.in { max-width: 960px; margin: 0 auto; padding: 18px 16px 110px; text-shadow: 0 2px 6px #0009; }
+  .trail { color: #d9e6dc; font-size: .9rem; margin: 0 0 4px; }
+  .trail a { color: var(--gold); }
+  h1 { margin: 0; font-size: 2.2rem; color: #fff; }
+  .level { color: #e6efe8; text-transform: capitalize; }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 20px 0; }
   .stat { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: 8px; padding: 10px 12px; }
   .stat b { display: block; font-size: 1.1rem; text-transform: capitalize; color: var(--green); }
@@ -39,7 +43,7 @@
   tbody tr:last-child td { border-bottom: 0; }
   tbody tr:hover { background: #fbf6e4; }
   th { color: #fff; background: var(--green); font-weight: 600; }
-  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  th.n, td.n { text-align: right; font-variant-numeric: tabular-nums; }
   .chips span { display: inline-block; background: var(--green); color: #fff; border: 1px solid var(--gold); border-radius: 999px; padding: 3px 10px; margin: 0 6px 6px 0; font-size: .85rem; }
   .muted { color: var(--muted); font-size: .85rem; }
   footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -56,13 +60,14 @@
     </form>
   </header>
 </div>
-<main>
-
+<div class="hero"><div class="in">
   <nav class="trail" aria-label="Breadcrumb">
     {% for a in trail %}<a href="/w/{{ seed }}/{{ a.id }}">{{ a.name }}</a> › {% endfor %}
   </nav>
   <h1>{{ r.name }}</h1>
   <div class="level">{{ r.level }}{% if r.level == "world" %} · the real Earth, its own football{% endif %}</div>
+</div></div>
+<main>
 
   <section class="stats">
     <div class="stat"><span>Population</span><b>{{ r.population | num }}</b></div>
