@@ -4,6 +4,8 @@ After=network.target
 
 [Service]
 WorkingDirectory=/opt/fussball
+Environment=FUSSBALL_CACHE=/var/lib/fussball/osm_cache.db
+StateDirectory=fussball
 ExecStart=/opt/fussball/.venv/bin/uvicorn world.web:app --host 127.0.0.1 --port 8001
 Restart=always
 DynamicUser=yes

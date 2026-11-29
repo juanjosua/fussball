@@ -7,7 +7,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import gen
+from world import gen, osm
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 app = FastAPI(title="Fussball")
@@ -31,9 +31,10 @@ def show(request: Request, seed: str, rid: str = "w"):
     except KeyError:
         raise HTTPException(404, "No such place in this world.")
     is_district = reg.level == "district"
+    status = osm.ensure_districts(reg) if reg.level == "city" else "done"
     return templates.TemplateResponse(request, "region.html", {
         "seed": seed, "r": reg, "trail": gen.ancestors(seed, rid), "kids": gen.children(seed, rid),
-        "culture": gen.culture(seed, reg.culture_id),
+        "osm_status": status,
         "people": gen.locals_sample(seed, rid) if is_district else [],
         "clubs": gen.club_names(seed, rid) if is_district else [],
     })

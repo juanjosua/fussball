@@ -42,6 +42,8 @@
   td.n { text-align: right; font-variant-numeric: tabular-nums; }
   .chips span { display: inline-block; background: var(--green); color: #fff; border: 1px solid var(--gold); border-radius: 999px; padding: 3px 10px; margin: 0 6px 6px 0; font-size: .85rem; }
   .muted { color: var(--muted); font-size: .85rem; }
+  .note { background: #fdf3d6; border-left: 4px solid var(--gold); padding: 10px 12px; border-radius: 6px; }
+  footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); }
 </style>
 </head>
 <body>
@@ -61,7 +63,7 @@
     {% for a in trail %}<a href="/w/{{ seed }}/{{ a.id }}">{{ a.name }}</a> › {% endfor %}
   </nav>
   <h1>{{ r.name }}</h1>
-  <div class="level">{{ r.level }}{% if r.level != "world" %} · {{ culture.name }} culture{% endif %}</div>
+  <div class="level">{{ r.level }}{% if r.level == "world" %} · the real Earth, its own football{% endif %}</div>
 
   <section class="stats">
     <div class="stat"><span>Population</span><b>{{ r.population | num }}</b></div>
@@ -72,6 +74,12 @@
     {% if r.urban is not none %}<div class="stat"><span>Urban</span><b>{{ r.urban }}/100</b></div>{% endif %}
     {% if r.talent_bias %}<div class="stat"><span>Talent leans to</span><b>{{ r.talent_bias | join(", ") }}</b></div>{% endif %}
   </section>
+
+  {% if osm_status == "pending" %}
+  <p class="note">Fetching this city's real districts from OpenStreetMap. This can take up to a minute; refresh the page soon.</p>
+  {% elif osm_status == "failed" %}
+  <p class="note">Couldn't reach OpenStreetMap for districts just now. It will retry in a few minutes.</p>
+  {% endif %}
 
   {% if kids %}
   <h2>{{ kids[0].level | capitalize }}s ({{ kids | length }})</h2>
@@ -97,10 +105,11 @@
   <p class="muted">Football skills and scouting come next.</p>
   {% endif %}
 
-  {% if r.level != "world" %}
-  <h2>{{ culture.name }} culture</h2>
-  <p class="muted">Club words: {{ culture.club_words | join(", ") }} · Place endings: -{{ culture.place_suffixes | join(", -") }}</p>
-  {% endif %}
+  <footer class="muted">
+    Places: <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0) and
+    © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL).
+    Football stats, people and clubs are made up.
+  </footer>
 </main>
 </body>
 </html>

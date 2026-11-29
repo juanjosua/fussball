@@ -1,6 +1,11 @@
 # Football World — World Building v0.1
 
-A web football manager set in a fully fictional world. No real leagues, clubs, players or countries.
+A web football manager set in **Fusstopia**: the real Earth's geography (continents, nations, provinces,
+cities, districts from GeoNames + OpenStreetMap) with its own made-up football. No real leagues, clubs or players.
+
+> **Update 2026-11-29:** geography switched from generated to real. Sections 2, 4 and 10 below still describe the
+> original fully generated world; region traits (section 3) now mix real data (population, climate from latitude,
+> terrain from elevation) with generated football stats, and people get local-sounding names via Faker locales.
 Every new manager founds a club in a neighbourhood, scouts locals, and climbs the pyramid from
 district football to the World League.
 
