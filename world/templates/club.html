@@ -13,6 +13,15 @@
   </section>
 
   <div class="panel">
+    <h3>Football</h3>
+    {% if lg %}The club plays in the <a href="/w/{{ seed }}/league/{{ lg.id }}">{{ lg.name }}</a>.
+      {% if next_match %}Next match: {{ when(next_match.week, 6)[:-4] }} (Saturday),
+        {{ next_match.home_name }} v {{ next_match.away_name }}{% endif %}
+    {% elif wos <= 6 %}The club will be entered in its district league at the next daily tick (entries close after week 6).
+    {% else %}Entries for this season's leagues have closed. The club is entered when next season's pre-season starts.{% endif %}
+  </div>
+
+  <div class="panel">
     <h3>This week's bills</h3>
     {% if items %}
     <div class="scroll"><table>

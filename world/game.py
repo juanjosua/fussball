@@ -143,6 +143,17 @@ MIGRATIONS = [
     """CREATE TABLE world (seed TEXT PRIMARY KEY, week INTEGER NOT NULL, last_tick TEXT, ticking REAL);
     INSERT INTO world (seed, week) SELECT seed, MAX(week) FROM club GROUP BY seed;
     UPDATE club SET week = (SELECT week FROM world WHERE world.seed = club.seed);""",
+    """ALTER TABLE club ADD COLUMN ai INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE league (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, tier TEXT NOT NULL, area TEXT NOT NULL, name TEXT NOT NULL,
+        size INTEGER NOT NULL, UNIQUE (seed, tier, area));
+    CREATE TABLE league_club (league INTEGER NOT NULL, season INTEGER NOT NULL, club INTEGER NOT NULL,
+        PRIMARY KEY (league, season, club));
+    CREATE INDEX league_club_club ON league_club(club, season);
+    CREATE TABLE fixture (id INTEGER PRIMARY KEY, league INTEGER NOT NULL, season INTEGER NOT NULL, week INTEGER NOT NULL,
+        home INTEGER NOT NULL, away INTEGER NOT NULL, home_goals INTEGER, away_goals INTEGER, played INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX fixture_league ON fixture(league, season, week);
+    CREATE INDEX fixture_home ON fixture(home);
+    CREATE INDEX fixture_away ON fixture(away);""",
 ]
 
 _lock = threading.RLock()
@@ -225,7 +236,7 @@ def club(token: str | None) -> sqlite3.Row | None:
     me = person(token)
     if not me:
         return None
-    rows = run("SELECT * FROM club WHERE owner = ? OR manager = ? ORDER BY id LIMIT 1", (me["id"], me["id"]))
+    rows = run("SELECT * FROM club WHERE (owner = ? OR manager = ?) AND ai = 0 ORDER BY id LIMIT 1", (me["id"], me["id"]))
     return rows[0] if rows else None
 
 

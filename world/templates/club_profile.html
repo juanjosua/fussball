@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ k.name }}{% endblock %}
+{% block heading %}<h1>{{ k.name }}</h1><div class="level" style="text-transform:none">{{ r.name }} · {{ "run by the game" if k.ai else "managed by a player" }}</div>{% endblock %}
+{% block content %}
+  <section class="stats">
+    <div class="stat"><span>League</span><b style="text-transform:none">{% if lg %}<a href="/w/{{ seed }}/league/{{ lg.id }}">{{ lg.name }}</a>{% else %}none{% endif %}</b></div>
+    <div class="stat"><span>Reputation</span><b>{{ k.reputation }}/100</b></div>
+    <div class="stat"><span>Squad</span><b>{{ squad | length }}</b></div>
+  </section>
+  <h2>Squad</h2>
+  {% if squad %}
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th>From</th></tr></thead>
+    <tbody>{% for p in squad %}<tr><td>{{ p.name }}</td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td><td>{{ p.job }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="muted">Other clubs' players' abilities are only known through your own scouts.</p>
+  {% else %}<p class="muted">No players.</p>{% endif %}
+{% endblock %}

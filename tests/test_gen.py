@@ -30,6 +30,11 @@ con.commit()
 con.close()
 
 from world import build_db, finance, gen  # noqa: E402  (must import after the env vars are set)
+import itertools  # noqa: E402
+from world import game as _game  # noqa: E402
+
+_tokens = itertools.count(1)
+_game.secrets.token_urlsafe = lambda n=24: f"test-token-{next(_tokens)}"  # random-looking outcomes, same every run
 
 S = "test"
 
@@ -793,3 +798,46 @@ def test_world_clock():
     from fastapi.testclient import TestClient
     from world.web import app
     assert TestClient(app).post("/club/next-week").status_code == 404  # no manual weeks outside development
+
+
+def test_leagues_and_fixtures():
+    from world import game, league, tick
+    seed = "leagueworld"
+    tok = game.found_club(seed, "d1", "League Hopefuls")
+    c = game.club(tok)
+    assert league.club_league(c) is None
+    tick.tick(seed)  # pre-season tick: the club is entered
+    c = game.club(tok)
+    lg = league.club_league(c)
+    assert lg and lg["tier"] == "district" and lg["area"] == "d1"
+    clubs = league.members(lg["id"], 1)
+    assert len(clubs) == 10 and sum(1 for k in clubs if k["ai"]) == 9
+    names = [k["name"] for k in clubs]
+    assert len(set(names)) == 10
+    first_ai = next(k for k in clubs if k["ai"])
+    assert game.run("SELECT COUNT(*) FROM signed WHERE club = ?", (first_ai["id"],))[0][0] > 0
+    fx = league.fixtures(lg["id"], 1)
+    assert len(fx) == 90 and min(f["week"] for f in fx) == 7 and max(f["week"] for f in fx) <= 44
+    for k in clubs:  # everyone plays everyone home and away
+        assert sum(1 for f in fx if f["home"] == k["id"]) == 9 and sum(1 for f in fx if f["away"] == k["id"]) == 9
+    assert all(t["pts"] == 0 for t in league.table(lg["id"], 1))
+    assert league.next_fixture(c)["week"] == 7
+    # a second human club in the same district takes an AI club's place
+    tok2 = game.found_club(seed, "d1", "Second Hopefuls")
+    tick.tick(seed)
+    assert league.club_league(game.club(tok2))["id"] == lg["id"]
+    clubs = league.members(lg["id"], 1)
+    assert len(clubs) == 10 and sum(1 for k in clubs if not k["ai"]) == 2
+    assert len(league.fixtures(lg["id"], 1)) == 90
+    # entries close after pre-season
+    game.run("UPDATE world SET week = 10 WHERE seed = ?", (seed,))
+    late = game.club(game.found_club(seed, "d2", "Late Club"))
+    tick.tick(seed)
+    assert league.club_league(game.club_by_id(late["id"])) is None
+    from fastapi.testclient import TestClient
+    from world.web import app
+    web = TestClient(app, cookies={"club": tok})
+    assert web.get(f"/w/{seed}/league/{lg['id']}").status_code == 200
+    assert web.get(f"/w/{seed}/club/{first_ai['id']}").status_code == 200
+    assert lg["name"] in web.get(f"/w/{seed}/d1").text and lg["name"] in web.get("/club").text
+    assert game.club(tok)["ai"] == 0

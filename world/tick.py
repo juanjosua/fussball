@@ -13,7 +13,7 @@ import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
-from world import finance, game
+from world import finance, game, league
 
 TICK_HOUR_UTC = int(os.environ.get("FUSSBALL_TICK_HOUR", "12"))
 STALE_LOCK = 3600  # seconds after which a crashed tick's lock is ignored
@@ -51,10 +51,12 @@ def tick(seed: str) -> dict:
                     c = game.club_by_id(c["id"])
                 if c["week"] == week:
                     finance.next_week(c)
+                    league.after_tick(c)
                     done += 1
             except Exception:
                 failed += 1
                 log.error("club %s failed in week %s:\n%s", c["id"], week, traceback.format_exc())
+        game.run("UPDATE club SET week = ? WHERE seed = ? AND ai = 1", (week + 1, seed))  # AI clubs keep the calendar
         game.run("UPDATE world SET week = week + 1, last_tick = ? WHERE seed = ?",
                  (datetime.now(timezone.utc).isoformat(timespec="seconds"), seed))
     finally:

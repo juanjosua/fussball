@@ -24,6 +24,10 @@
   </table></div>
   {% endif %}
 
+  {% if leagues %}
+  <h2>Leagues</h2>
+  <p>{% for l in leagues %}<a href="/w/{{ seed }}/league/{{ l.id }}">{{ l.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>
+  {% endif %}
   {% if clubs %}
   <h2>Football here</h2>
   <p>About {{ players_total }} people play football in {{ r.name }}.</p>

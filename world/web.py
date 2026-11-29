@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import academy, bank, estate, facilities, finance, game, gen, market, players, sponsors, staff, tactics, tick, training
+from world import academy, bank, estate, facilities, finance, game, gen, league, market, players, sponsors, staff, tactics, tick, training
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 DEV = os.environ.get("FUSSBALL_DEV") == "1"  # local development: a button to run the daily tick now
@@ -78,11 +78,43 @@ def region_page(request: Request, seed: str, rid: str, error: str | None = None,
            "club": club, "error": error, "found_now": found_now, "clubs": [], "reports": []}
     if reg.level == "district":
         here = club if club and club["seed"] == seed else None
-        ctx.update(clubs=gen.club_names(seed, rid), players_total=len(gen.footballers(seed, rid)),
+        ctx.update(leagues=league.leagues_in(seed, rid), clubs=gen.club_names(seed, rid), players_total=len(gen.footballers(seed, rid)),
                    scoutable=bool(here and game.can_scout(here, rid)),
                    scouts=staff.available_here(here, rid) if here else [],
                    reports=game.reports(here, rid) if here else [])
     return templates.TemplateResponse(request, "region.html", ctx, status_code=400 if error else 200)
+
+
+@app.get("/w/{seed}/league/{lid}")
+def league_page(request: Request, seed: str, lid: int, season: int | None = None):
+    check_seed(seed)
+    try:
+        lg = league.league_by_id(lid)
+    except game.GameError:
+        raise HTTPException(404, "No such league.")
+    if lg["seed"] != seed:
+        raise HTTPException(404, "No such league.")
+    current = finance.season_of(tick.world_week(seed))
+    season = season or current
+    area_id = lg["area"]
+    return templates.TemplateResponse(request, "league.html", {
+        "seed": seed, "r": gen.region(seed, area_id), "trail": gen.ancestors(seed, area_id) + [gen.region(seed, area_id)],
+        "club": game.club(token(request)), "lg": lg, "season": season, "current": current,
+        "table": league.table(lid, season), "fixtures": league.fixtures(lid, season), "error": None})
+
+
+@app.get("/w/{seed}/club/{cid}")
+def club_profile(request: Request, seed: str, cid: int):
+    check_seed(seed)
+    rows = game.run("SELECT * FROM club WHERE id = ? AND seed = ?", (cid, seed))
+    if not rows:
+        raise HTTPException(404, "No such club.")
+    k = rows[0]
+    squad = [players.true_player(seed, s["player"]) for s in game.run("SELECT player FROM signed WHERE club = ?", (cid,))]
+    squad.sort(key=lambda p: ("GK DF MF FW".index(p["position"]), p["name"]))
+    return templates.TemplateResponse(request, "club_profile.html", {
+        "seed": seed, "r": gen.region(seed, k["district"]), "trail": gen.ancestors(seed, k["district"]) + [gen.region(seed, k["district"])],
+        "club": game.club(token(request)), "k": k, "squad": squad, "lg": league.club_league(k), "error": None})
 
 
 @app.get("/")
@@ -221,7 +253,8 @@ def overview(request: Request, error: str | None = None):
     left = nt - datetime.now(nt.tzinfo)
     ctx.update(diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
                squad_size=len(game.squad(c)), owner=finance._owner_cash(c), dev=DEV, tick_hour=tick.TICK_HOUR_UTC,
-               next_in=f"{left.seconds // 3600}h {left.seconds % 3600 // 60}m")
+               next_in=f"{left.seconds // 3600}h {left.seconds % 3600 // 60}m", lg=league.club_league(c),
+               next_match=league.next_fixture(c))
     return templates.TemplateResponse(request, "club.html", ctx, status_code=400 if error else 200)
 
 
