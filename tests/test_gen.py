@@ -345,3 +345,67 @@ def test_property_and_default():
     assert not estate.owned(c, prop["id"]) and c["credit"] == 300
     assert any("repossessed" in d["text"] for d in finance.diary_for(c, c["week"] - 1))
     assert sum(r["amount"] for r in finance.ledger(c, 10 ** 6)) == c["balance"]
+
+
+def test_facilities_and_businesses():
+    from world import estate, facilities, game
+    tok = rich_club("Builders FC")
+    c = game.club(tok)
+    sports = min((p for p in estate.market(c) if p["zone"] == "sports" and p["area"] >= 8500 and not p["holder"]),
+                 key=lambda p: p["lease"])
+    estate.lease(c, sports["id"])
+    prop = estate.holdings(game.club(tok))[0]["id"]
+    assert facilities.quote(game.club(tok), "floodlights", prop)["reason"].startswith("Needs an open main pitch")
+    assert any(i[1] == "ground_rent" for i in finance.weekly_items(game.club(tok)))
+    facilities.build(game.club(tok), "pitch", prop)
+    q = facilities.quote(game.club(tok), "pitch")
+    assert q["reason"] == "Work is already going on."
+    weeks = facilities.level_info("pitch", 1)["weeks"]
+    for _ in range(weeks):
+        finance.next_week(game.club(tok))
+    c = game.club(tok)
+    assert facilities.has_pitch(c) and facilities.get(c, "pitch")["paid"] == facilities.get(c, "pitch")["cost"]
+    items = {i[1] for i in finance.weekly_items(c)}
+    assert "ground_rent" not in items and {"maintenance", "utilities", "insurance"} <= items
+    with pytest.raises(game.GameError):
+        facilities.build(c, "training", prop)  # 7,500 m² pitch leaves too little room for 6,000 more
+    facilities.build(c, "clubhouse", prop)
+    for _ in range(facilities.level_info("clubhouse", 1)["weeks"]):
+        finance.next_week(game.club(tok))
+    facilities.build(game.club(tok), "bar", prop)
+    for _ in range(facilities.level_info("bar", 1)["weeks"]):
+        finance.next_week(game.club(tok))
+    c = game.club(tok)
+    bar = facilities.get(c, "bar")
+    facilities.set_business(c, bar["id"], "normal", 2)
+    finance.next_week(game.club(tok))
+    c = game.club(tok)
+    t = finance.totals(c, c["week"] - 1, c["week"] - 1)
+    assert t["business_revenue"] > 0 and t["business_costs"] < 0 and t["business_wages"] < 0
+    assert t["depreciation"] < 0  # non-cash, but in profit
+    assert game.run("SELECT customers FROM business_week WHERE facility = ?", (bar["id"],))[0][0] > 0
+    assert c["reputation"] > 10 and facilities.rep_target(c) > 10
+    with pytest.raises(game.GameError):
+        facilities.demolish(c, facilities.get(c, "clubhouse")["id"])  # the bar depends on it
+    facilities.demolish(c, bar["id"])
+    assert facilities.get(game.club(tok), "bar") is None
+    assert finance.totals(game.club(tok), 1, 10 ** 6)["writeoff"] < 0
+    with pytest.raises(game.GameError):
+        estate.give_up(game.club(tok), prop)  # facilities stand on it
+    c = game.club(tok)
+    assert sum(r["amount"] for r in finance.ledger(c, 10 ** 6)) == c["balance"]
+    assert bank_sheet_ok(c)
+    from fastapi.testclient import TestClient
+    from world.web import app
+    web = TestClient(app, cookies={"club": tok})
+    for page in ("", "/bank", "/property", "/facilities"):
+        r = web.get("/club/business" + page)
+        assert r.status_code == 200, page
+    assert "Natural grass pitch" in web.get("/club/business/facilities").text
+    assert web.post("/club/business/build", data={"kind": "shop", "prop": str(prop)}).status_code in (200, 303, 400)
+
+
+def bank_sheet_ok(c):
+    from world import bank, facilities
+    sheet = bank.balance_sheet(c)
+    return sheet["buildings"] == facilities.buildings_value(c) > 0

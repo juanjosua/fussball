@@ -242,10 +242,12 @@ def balance_sheet(c: sqlite3.Row) -> dict:
     from world import estate
     savings = sum(d["principal"] for d in deposits(c) if d["kind"] == "savings")
     term = sum(d["principal"] for d in deposits(c) if d["kind"] == "term")
+    from world import facilities
     land = sum(estate.value_of(c, p) for p in estate.holdings(c) if p["tenure"] == "own")
+    buildings = facilities.buildings_value(c)
     debt = sum(l["balance"] for l in loans(c))
-    assets = max(0, c["balance"]) + savings + term + land
+    assets = max(0, c["balance"]) + savings + term + land + buildings
     liabilities = debt + c["owner_debt"] + max(0, -c["balance"])
-    return {"cash": c["balance"], "savings": savings, "term": term, "land": land, "assets": assets,
+    return {"cash": c["balance"], "savings": savings, "term": term, "land": land, "buildings": buildings, "assets": assets,
             "loans": debt, "owner_debt": c["owner_debt"], "overdrawn": max(0, -c["balance"]),
             "liabilities": liabilities, "net": assets - liabilities}

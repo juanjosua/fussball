@@ -133,6 +133,8 @@ def give_up(c: sqlite3.Row, prop_id: int) -> None:
             raise GameError("The club doesn't hold that plot.")
         if game.run("SELECT 1 FROM loan WHERE security = ? AND closed IS NULL", (prop_id,)):
             raise GameError("That land is pledged to the bank. Repay the loan first.")
+        if game.run("SELECT 1 FROM facility WHERE prop = ? AND demolished IS NULL", (prop_id,)):
+            raise GameError("There are club facilities on that plot. Demolish them first.")
         game.run("UPDATE property SET sold = ? WHERE id = ?", (c["week"], prop_id))
         if p["tenure"] == "own":
             value = value_of(c, p)
@@ -145,6 +147,8 @@ def set_letting(c: sqlite3.Row, prop_id: int, on: bool) -> None:
     p = owned(c, prop_id)
     if not p or p["tenure"] != "own":
         raise GameError("You can only let out land the club owns.")
+    if on and game.run("SELECT 1 FROM facility WHERE prop = ? AND demolished IS NULL", (prop_id,)):
+        raise GameError("The club uses that plot for its facilities.")
     game.run("UPDATE property SET let_out = ?, tenant_rent = CASE WHEN ? THEN tenant_rent ELSE 0 END WHERE id = ?",
              (int(on), int(on), prop_id))
 

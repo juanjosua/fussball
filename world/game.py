@@ -66,6 +66,17 @@ MIGRATIONS = [
         tenure TEXT NOT NULL, price INTEGER NOT NULL, since INTEGER NOT NULL, let_out INTEGER NOT NULL DEFAULT 0,
         tenant_rent INTEGER NOT NULL DEFAULT 0, sold INTEGER);
     CREATE UNIQUE INDEX property_plot ON property(seed, plot) WHERE sold IS NULL;""",
+    """CREATE TABLE facility (id INTEGER PRIMARY KEY, club INTEGER NOT NULL, prop INTEGER NOT NULL, type TEXT NOT NULL,
+        level INTEGER NOT NULL DEFAULT 0, target INTEGER NOT NULL, status TEXT NOT NULL, started INTEGER NOT NULL,
+        ready_week INTEGER NOT NULL, cost INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0, payment INTEGER NOT NULL,
+        value INTEGER NOT NULL DEFAULT 0, dep INTEGER NOT NULL DEFAULT 0, price TEXT NOT NULL DEFAULT 'normal',
+        staff INTEGER NOT NULL DEFAULT 0, demolished INTEGER);
+    CREATE INDEX facility_club ON facility(club);
+    CREATE TABLE business_week (facility INTEGER NOT NULL, week INTEGER NOT NULL, customers INTEGER NOT NULL,
+        revenue INTEGER NOT NULL, cogs INTEGER NOT NULL, wanted INTEGER NOT NULL, PRIMARY KEY (facility, week));
+    CREATE TABLE noncash (id INTEGER PRIMARY KEY, club INTEGER NOT NULL, week INTEGER NOT NULL, category TEXT NOT NULL,
+        amount INTEGER NOT NULL, memo TEXT NOT NULL DEFAULT '');
+    CREATE INDEX noncash_club ON noncash(club, week);""",
 ]
 
 _lock = threading.RLock()
@@ -85,8 +96,8 @@ def db() -> sqlite3.Connection:
         version = _con.execute("PRAGMA user_version").fetchone()[0]
         for i, sql in enumerate(MIGRATIONS[version:], start=version + 1):
             _con.executescript(f"BEGIN; {sql}; PRAGMA user_version = {i}; COMMIT;")
-            if i == 1:
-                _settle_old_clubs(_con)
+        if version == 0:  # once every table exists
+            _settle_old_clubs(_con)
     return _con
 
 

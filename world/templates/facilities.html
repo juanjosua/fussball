@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading, biz_nav %}
+{% block title %}Facilities · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% block content %}
+  {{ club_nav("business", roles) }}
+  {{ biz_nav("facilities") }}
+  <section class="stats">
+    <div class="stat"><span>Club cash</span><b>{{ club.balance | money }}</b></div>
+    <div class="stat"><span>Buildings value</span><b>{{ sheet.buildings | money }}</b></div>
+    <div class="stat"><span>Reputation</span><b>{{ club.reputation }} → {{ rep_target }}</b></div>
+    <div class="stat"><span>Ground</span><b style="text-transform:none">{{ "own pitch" if fac[0].f and fac[0].f.level else "public pitch (rented)" }}</b></div>
+  </section>
+  <p class="muted">Facilities are built on land the club holds (owned or leased, see Property), need the right zoning and
+    enough room, and are built by a contractor: 30% deposit, the rest in weekly payments while work goes on. Unpaid
+    payments stop the work. Once open, each costs maintenance, utilities and insurance every week and loses value
+    over its life. Upgrades reuse half of what's there.</p>
+
+  <h2>The club's plots</h2>
+  {% if plots %}
+  <div class="scroll"><table>
+    <thead><tr><th>Plot</th><th>Zoning</th><th>Held</th><th class="n">Area m²</th><th class="n">Free m²</th></tr></thead>
+    <tbody>{% for p in plots %}<tr><td>#{{ p.num }}</td><td style="text-transform:capitalize">{{ p.zone }}</td><td>{{ p.tenure }}</td>
+      <td class="n">{{ p.area | int | num }}</td><td class="n">{{ p.free | int | num }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">The club holds no land, so it can't build anything yet. Buy or lease a plot on the Property page.</p>{% endif %}
+
+  <h2>Facilities</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Facility</th><th>Now</th><th>Next step</th><th class="n">Cost</th><th class="n">Weeks</th><th class="n">Area m²</th><th></th></tr></thead>
+    <tbody>{% for x in fac %}
+      <tr><td><b>{{ x.label }}</b><div class="muted" style="white-space:normal;max-width:260px">{{ x.effects }}</div></td>
+        <td style="white-space:normal">
+          {% if x.f and x.f.status == "building" %}{{ x.current or "nothing yet" }}<br><span class="muted">building level {{ x.f.target }}, opens {{ when(x.f.ready_week, 1) }}; paid {{ x.f.paid | money }} of {{ x.f.cost | money }}</span>
+          {% else %}{{ x.current or "—" }}{% endif %}</td>
+        <td style="white-space:normal">{{ x.next.name if x.next.name else "" }}{% if x.next.reason %}<div class="muted">{{ x.next.reason }}</div>{% endif %}</td>
+        <td class="n">{{ x.next.cost | money if x.next.cost else "" }}</td>
+        <td class="n">{{ x.next.weeks or "" }}</td>
+        <td class="n">{{ (x.next.area | int | num) if x.next.area is defined else "" }}</td>
+        <td>
+          {% if x.next.cost and (not x.next.reason or x.next.reason == "Choose a plot to build on.") and (plots or x.f) %}
+          <form method="post" action="/club/business/build" style="display:inline-flex">
+            <input type="hidden" name="kind" value="{{ x.kind }}">
+            {% if not x.f %}<select name="prop" aria-label="Plot for {{ x.label }}">{% for p in plots %}<option value="{{ p.id }}">plot #{{ p.num }} ({{ p.zone }}, {{ p.free | int | num }} m² free)</option>{% endfor %}</select>{% endif %}
+            <button {{ "disabled" if not plots }}>{{ "Upgrade" if x.f else "Build" }}</button>
+          </form>{% endif %}
+          {% if x.f and x.f.level and x.f.status == "ready" %}
+          <form method="post" action="/club/business/demolish" style="display:inline-flex" data-confirm="Demolish {{ x.current }}? It costs 10% of its build price and the building is written off." onsubmit="return confirm(this.dataset.confirm)">
+            <input type="hidden" name="id" value="{{ x.f.id }}"><button>Demolish</button></form>{% endif %}
+        </td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+
+  {% set biz = fac | selectattr("business") | selectattr("f") | list %}
+  {% if biz %}
+  <h2>Club businesses</h2>
+  <p class="muted">Each staff member costs {{ staff_wage | money }} a week (plus employer contributions). No staff means
+    closed. Cheaper prices bring more customers; premium prices fewer, each spending more.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Business</th><th>Last week</th><th class="n">Sales</th><th class="n">Goods</th><th>Run it</th></tr></thead>
+    <tbody>{% for x in biz %}
+      <tr><td>{{ x.current or x.label }}</td>
+        <td>{% if x.last %}{{ x.last.customers }} served of {{ x.last.wanted }} wanting{% else %}<span class="muted">not open yet</span>{% endif %}</td>
+        <td class="n">{{ x.last.revenue | money if x.last else "" }}</td><td class="n">{{ (-x.last.cogs) | money if x.last else "" }}</td>
+        <td><form method="post" action="/club/business/run-business" style="display:inline-flex">
+          <input type="hidden" name="id" value="{{ x.f.id }}">
+          <select name="price" aria-label="Prices">{% for p in prices %}<option value="{{ p }}" {{ "selected" if x.f.price == p }}>{{ p }} prices</option>{% endfor %}</select>
+          <input name="staff" type="number" min="0" max="20" value="{{ x.f.staff }}" style="width:4em" aria-label="Staff">
+          <span style="align-self:center">staff</span><button>Save</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+{% endblock %}

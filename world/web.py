@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import bank, estate, finance, game, gen
+from world import bank, estate, facilities, finance, game, gen
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 COOKIE = "club"  # holds the person's token (named before people existed)
@@ -217,10 +217,12 @@ def next_week(request: Request):
     return RedirectResponse("/club", status_code=303)
 
 
-BUSINESS_PAGES = {"finance": "business.html", "bank": "bank.html", "property": "property.html"}
+BUSINESS_PAGES = {"finance": "business.html", "bank": "bank.html", "property": "property.html",
+                  "facilities": "facilities.html"}
 ACTION_PAGE = {"money": "finance", "owner-rate": "finance", "budgets": "finance", "member-fee": "finance",
                "deposit": "bank", "withdraw": "bank", "loan": "bank", "repay-loan": "bank", "overdraft": "bank",
-               "quote": "bank", "buy": "property", "lease": "property", "give-up": "property", "let": "property"}
+               "quote": "bank", "buy": "property", "lease": "property", "give-up": "property", "let": "property",
+               "build": "facilities", "demolish": "facilities", "run-business": "facilities"}
 
 
 def business(request: Request, section: str = "finance", error: str | None = None, note: str | None = None,
@@ -239,6 +241,14 @@ def business(request: Request, section: str = "finance", error: str | None = Non
                    "lease": estate.lease_cost(c["seed"], p["plot"], c["week"]),
                    "rent": estate.market_rent(c["seed"], p["plot"], c["week"]), **estate.plot(c["seed"], p["plot"]),
                    "pid": p["id"]} for p in estate.holdings(c)])
+    if section == "facilities":
+        plots = []
+        for p in estate.holdings(c):
+            info = estate.plot(c["seed"], p["plot"])
+            plots.append({"id": p["id"], "num": p["plot"].partition("#")[2], "zone": info["zone"], "area": info["area"],
+                          "free": info["area"] - facilities.used_area(p["id"]), "tenure": p["tenure"]})
+        ctx.update(fac=facilities.overview(c), plots=plots, staff_wage=facilities.staff_wage(c),
+                   prices=list(facilities.PRICES), rep_target=facilities.rep_target(c))
     return templates.TemplateResponse(request, BUSINESS_PAGES[section], ctx, status_code=400 if error else 200)
 
 
@@ -301,6 +311,12 @@ async def business_action(request: Request, action: str):
             estate.give_up(c, int(form.get("id", "0")))
         elif action == "let":
             estate.set_letting(c, int(form.get("id", "0")), form.get("on") == "1")
+        elif action == "build":
+            facilities.build(c, form.get("kind", ""), int(form.get("prop") or 0) or None)
+        elif action == "demolish":
+            facilities.demolish(c, int(form.get("id", "0")))
+        elif action == "run-business":
+            facilities.set_business(c, int(form.get("id", "0")), form.get("price", ""), int(form.get("staff", "0")))
         else:
             raise HTTPException(404)
     except (game.GameError, ValueError) as e:

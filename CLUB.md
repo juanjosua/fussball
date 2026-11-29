@@ -194,7 +194,7 @@ visibility and (later) results.
    municipal grant, employer contributions, insurance. Business and team pages.
 2. **Done.** Bank (deposits, loans, overdraft, credit score, base rates) and property (plots, renting, buying, selling,
    renting out).
-3. Facilities and construction, club businesses.
+3. **Done.** Facilities and construction, club businesses.
 4. Companies and sponsorship.
 5. Stock market.
 6. Staff: adverts, applicants, interviews, contracts; scouts take over scouting.
