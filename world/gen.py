@@ -1,9 +1,9 @@
 """The world of Fusstopia: real geography, generated football.
 
 Places (continents, nations, provinces, cities, districts) are real and come from data/world.db
-(built from GeoNames by world/build_db.py) plus city districts fetched on demand from OpenStreetMap
-(world/osm.py). Football stats and people are generated deterministically from (seed, place id),
-so nothing about them is stored.
+(built by world/build_db.py from GeoNames, OpenStreetMap and World Bank GDP). Nation wealth follows
+real GDP per capita; football stats, people and clubs are generated deterministically from
+(seed, place id), so nothing about them is stored.
 """
 import hashlib
 import math
@@ -21,7 +21,6 @@ from faker.config import AVAILABLE_LOCALES
 
 ROOT = Path(__file__).resolve().parent.parent
 DB = Path(os.environ.get("FUSSBALL_DB", ROOT / "data" / "world.db"))
-CACHE = Path(os.environ.get("FUSSBALL_CACHE", ROOT / "data" / "osm_cache.db"))
 
 LEVELS = ["world", "continent", "nation", "province", "city", "district"]
 ATTRS = ["pace", "stamina", "strength", "agility", "technique", "passing", "vision", "aerial", "composure"]
@@ -63,11 +62,6 @@ def clamp(v: float) -> int:
 def connect() -> sqlite3.Connection:
     con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, check_same_thread=False)
     con.row_factory = sqlite3.Row
-    con.execute("ATTACH DATABASE ? AS cache", (str(CACHE),))
-    con.execute("""CREATE TABLE IF NOT EXISTS cache.district (id TEXT PRIMARY KEY, parent TEXT, name TEXT,
-                   population INTEGER, lat REAL, lon REAL)""")
-    con.execute("CREATE INDEX IF NOT EXISTS cache.district_parent ON district(parent)")
-    con.execute("CREATE TABLE IF NOT EXISTS cache.done (city TEXT PRIMARY KEY, fetched_at TEXT)")
     return con
 
 
@@ -82,18 +76,8 @@ def query(sql: str, args=()) -> list[sqlite3.Row]:
         return _con.execute(sql, args).fetchall()
 
 
-def write(sql: str, rows) -> None:
-    with _db_lock:
-        _con.executemany(sql, rows)
-        _con.commit()
-
-
-ROW = """SELECT id, parent, level, name, population, lat, lon, elevation, country, langs, 'geonames' AS src FROM main.region
-         UNION ALL SELECT id, parent, 'district', name, population, lat, lon, NULL, NULL, NULL, 'osm' FROM cache.district"""
-
-
 def raw(rid: str) -> sqlite3.Row:
-    rows = query(f"SELECT * FROM ({ROW}) WHERE id = ?", (rid,))
+    rows = query("SELECT * FROM region WHERE id = ?", (rid,))
     if not rows:
         raise KeyError(rid)
     return rows[0]
@@ -129,6 +113,11 @@ def terrain_at(elevation: int | None) -> str | None:
     return "mountain" if elevation > 1500 else "highland" if elevation > 600 else "hills" if elevation > 200 else "lowland"
 
 
+def wealth_for(gdp_per_capita: float) -> int:
+    """Log scale: ~$1k -> 15, $10k -> 45, $50k -> 66, $150k -> 80."""
+    return clamp(30 * math.log10(gdp_per_capita) - 75)
+
+
 def urban_for(population: int) -> int:
     return clamp(25 * math.log10(max(population, 1)) - 80)
 
@@ -138,7 +127,7 @@ def locale_for(country: str | None) -> str:
     """Faker locale for a nation: its own language first, then a neighbour's, then English."""
     if not country:
         return "en_US"
-    rows = query("SELECT langs FROM main.region WHERE id = ?", (country,))
+    rows = query("SELECT langs FROM region WHERE id = ?", (country,))
     langs, _, neighbours = (rows[0]["langs"] or "|").partition("|") if rows else ("", "", "")
     codes = [l.split("-")[0] for l in langs.split(",") if l]
     for lang in codes:
@@ -150,7 +139,7 @@ def locale_for(country: str | None) -> str:
             if loc.startswith(f"{lang}_"):
                 return loc
     for n in filter(None, neighbours.split(",")):
-        rows = query("SELECT langs FROM main.region WHERE id = ?", (n,))
+        rows = query("SELECT langs FROM region WHERE id = ?", (n,))
         for lang in [l.split("-")[0] for l in ((rows[0]["langs"] or "").split("|")[0].split(",") if rows else [])]:
             if f"{lang}_{n}" in AVAILABLE_LOCALES:
                 return f"{lang}_{n}"
@@ -166,10 +155,17 @@ def region(seed: str, rid: str) -> Region:
     level = row["level"]
     if parent is None or level == "continent":
         football, wealth = (50, 50) if parent is None else (r.uniform(30, 85), r.uniform(25, 80))
+        # population-weighted GDP of the nations below (the world: of all nations)
+        g = query("""SELECT SUM(population * gdp) / SUM(population) FROM region
+                     WHERE level = 'nation' AND gdp IS NOT NULL AND (? = 'w' OR parent = ?)""", (rid, rid))[0][0]
+        if g:
+            wealth = wealth_for(g)
     else:
         sd = SPREAD[level]  # drift from the parent, pulled slightly toward 50 so deep places don't pile up at the limits
         football = 50 + (parent.football_culture - 50) * 0.9 + r.gauss(0, sd)
         wealth = 50 + (parent.wealth - 50) * 0.9 + r.gauss(0, sd)
+        if level == "nation" and row["gdp"]:
+            wealth = wealth_for(row["gdp"])  # real; nations without World Bank data keep the generated value
 
     climate = climate_at(row["lat"]) if row["lat"] is not None else None
     terrain = terrain_at(row["elevation"]) if level in ("city", "district") else None
@@ -188,9 +184,7 @@ def region(seed: str, rid: str) -> Region:
 
 def children(seed: str, rid: str) -> list[Region]:
     region(seed, rid)  # raises KeyError for unknown ids
-    rows = query(f"SELECT id, src FROM ({ROW}) WHERE parent = ? ORDER BY population DESC, name", (rid,))
-    if any(x["src"] == "osm" for x in rows):  # real districts replace the whole-city placeholder district
-        rows = [x for x in rows if x["id"] != "d" + rid[1:]]
+    rows = query("SELECT id FROM region WHERE parent = ? ORDER BY population DESC, name", (rid,))
     return [region(seed, x["id"]) for x in rows]
 
 

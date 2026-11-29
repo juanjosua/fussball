@@ -8,12 +8,11 @@ import pytest
 
 TMP = Path(tempfile.mkdtemp())
 os.environ["FUSSBALL_DB"] = str(TMP / "world.db")
-os.environ["FUSSBALL_CACHE"] = str(TMP / "cache.db")
 
 ROWS = [
     ("w", None, "world", "Fusstopia", 3000000, None, None, None, None, None),
     ("as", "w", "continent", "Asia", 3000000, None, None, None, None, None),
-    ("ID", "as", "nation", "Indonesia", 3000000, None, None, None, "ID", "id,en|MY,PG"),
+    ("ID", "as", "nation", "Indonesia", 3000000, None, None, None, "ID", "id,en|MY,PG", 17660),
     ("ID.30", "ID", "province", "West Java", 2600000, None, None, None, "ID", None),
     ("c1", "ID.30", "city", "Bandung", 2500000, -6.92, 107.6, 768, "ID", None),
     ("d1", "c1", "district", "Bandung", 2500000, -6.92, 107.6, 768, "ID", None),
@@ -22,12 +21,13 @@ ROWS = [
 ]
 con = sqlite3.connect(os.environ["FUSSBALL_DB"])
 con.execute("""CREATE TABLE region (id TEXT PRIMARY KEY, parent TEXT, level TEXT, name TEXT, population INTEGER,
-               lat REAL, lon REAL, elevation INTEGER, country TEXT, langs TEXT)""")
-con.executemany("INSERT INTO region VALUES (?,?,?,?,?,?,?,?,?,?)", ROWS)
+               lat REAL, lon REAL, elevation INTEGER, country TEXT, langs TEXT, gdp REAL, src TEXT DEFAULT 'geonames')""")
+for row in ROWS:
+    con.execute(f"INSERT INTO region VALUES ({','.join('?' * len(row))}{',NULL' * (11 - len(row))},'geonames')", row)
 con.commit()
 con.close()
 
-from world import gen, osm  # noqa: E402  (must import after the env vars are set)
+from world import build_db, gen  # noqa: E402  (must import after the env vars are set)
 
 S = "test"
 
@@ -65,22 +65,38 @@ def test_unknown_ids_raise(bad):
         gen.region(S, bad)
 
 
-def test_osm_districts_replace_placeholder(monkeypatch):
-    nodes = [{"id": 10, "lat": -6.90, "lon": 107.61, "tags": {"name": "Coblong", "place": "suburb"}},
-             {"id": 11, "lat": -6.93, "lon": 107.60, "tags": {"name": "Sumur Bandung", "place": "quarter", "population": "36000"}},
-             {"id": 12, "lat": -6.875, "lon": 107.53, "tags": {"name": "Cimahi Tengah", "place": "suburb"}}]  # nearer Cimahi: skipped
-    monkeypatch.setattr(osm, "fetch", lambda *a: nodes)
-    osm._store(gen.region(S, "c1"))
-    names = [c.name for c in gen.children(S, "c1")]
-    assert "Coblong" in names and "Sumur Bandung" in names and "Lembang" in names
-    assert "Cimahi Tengah" not in names and "Bandung" not in names
-    assert osm.ensure_districts(gen.region(S, "c1")) == "done"
+def test_wealth_follows_gdp():
+    assert gen.region(S, "ID").wealth == gen.wealth_for(17660) == 52
+    assert gen.wealth_for(1000) < gen.wealth_for(10000) < gen.wealth_for(100000)
 
 
-def test_web_pages(monkeypatch):
+def test_osm_districts_assigned_to_nearest_city(tmp_path, monkeypatch):
+    lines = [
+        ("a10", -6.90, 107.61, "macrohood", "Coblong", ""),
+        ("a11", -6.93, 107.60, "neighborhood", "Sumur Bandung", "36000"),
+        ("a12", -6.875, 107.53, "neighborhood", "Cimahi Tengah", ""),  # nearer Cimahi
+        ("a13", -6.91, 107.62, "locality", "Desa Kecil", ""),     # only used when suburbs are scarce
+        ("a14", -6.91, 107.60, "neighborhood", "Lembang", ""),         # already a GeoNames district
+        ("a15", -8.50, 110.00, "neighborhood", "Far Away", ""),        # no city nearby
+    ]
+    csv = "\n".join(f"{i}\t{lat}\t{lon}\t{kind}\t{name}\t\t{pop}" for i, lat, lon, kind, name, pop in lines)
+    (tmp_path / "districts.csv").write_text(csv, encoding="utf-8")
+    monkeypatch.setattr(build_db, "RAW", tmp_path)
+    cities = [("1", "Bandung", -6.92, 107.6, "ID", "ID.30", 2500000, 768),
+              ("2", "Cimahi", -6.87, 107.54, "ID", "ID.30", 100000, 260)]
+    rows = build_db.osm_districts(cities, {"c1": {"lembang"}})
+    by_city = {}
+    for r in rows:
+        by_city.setdefault(r[1], []).append(r)
+    assert sorted(r[2] for r in by_city["c1"]) == ["Coblong", "Desa Kecil", "Sumur Bandung"]
+    assert [r[2] for r in by_city["c2"]] == ["Cimahi Tengah"]
+    pops = {r[2]: r[3] for r in rows}
+    assert pops["Sumur Bandung"] == 36000 and pops["Coblong"] == (2500000 - 36000) // 2
+
+
+def test_web_pages():
     from fastapi.testclient import TestClient
     from world.web import app
-    monkeypatch.setattr(osm, "ensure_districts", lambda city: "done")
     c = TestClient(app)
     assert "Fusstopia" in c.get("/w/demo").text
     assert c.get("/w/demo/d2").status_code == 200

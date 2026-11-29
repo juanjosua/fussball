@@ -10,12 +10,13 @@ Local League → City → Province → Nation → Continent → World League.
 Early prototype: the world browser. The design lives in [WORLD.md](WORLD.md); open questions are marked **[OPEN]**.
 Live at https://fussball.web.id.
 
-- `world/build_db.py` turns GeoNames dumps into `data/world.db`: 6 continents, ~210 nations, ~2,800 provinces,
-  ~32,000 cities (15,000+ people) and ~180,000 districts (smaller towns within 30 km of a city).
-- `world/osm.py` fetches a city's real suburbs/neighbourhoods from OpenStreetMap the first time someone opens it,
-  and caches them.
-- `world/gen.py` adds the football side: football culture, wealth, talent leanings, local-sounding people
-  (via Faker locales) and club names, all generated from `(seed, place id)`, so nothing is stored.
+- `world/build_db.py` builds `data/world.db`: 6 continents, ~210 nations, ~2,800 provinces (GeoNames),
+  ~32,000 cities (15,000+ people) and ~580,000 districts (nearby GeoNames towns plus real neighbourhoods,
+  wards and localities from Overture Maps, which is mostly OpenStreetMap). Nation wealth comes from
+  World Bank GDP per capita (PPP).
+- `world/fetch_districts.py` downloads the Overture districts (about 4.6 million places, 1-2 minutes).
+- `world/gen.py` adds the football side: football culture, sub-national wealth, talent leanings,
+  local-sounding people (via Faker locales) and club names, all generated from `(seed, place id)`.
 - `world/web.py` is a small FastAPI app to browse it.
 
 ## Run locally
@@ -25,12 +26,15 @@ Python 3.12+:
 ```
 python -m venv .venv
 .venv/Scripts/pip install -r requirements.txt pytest httpx   # Linux/macOS: .venv/bin/pip
+.venv/Scripts/pip install -r requirements-build.txt                 # only needed to build the data
 mkdir -p data/raw && cd data/raw
 curl -O https://download.geonames.org/export/dump/countryInfo.txt
 curl -O https://download.geonames.org/export/dump/admin1CodesASCII.txt
 curl -O https://download.geonames.org/export/dump/cities500.zip && python -m zipfile -e cities500.zip .
+curl -o gdp_ppp.json "https://api.worldbank.org/v2/country/all/indicator/NY.GDP.PCAP.PP.CD?format=json&mrnev=1&per_page=400"
 cd ../..
-.venv/Scripts/python -m world.build_db
+.venv/Scripts/python -m world.fetch_districts   # ~470 MB CSV
+.venv/Scripts/python -m world.build_db          # ~1 minute, ~95 MB database
 .venv/Scripts/python -m uvicorn world.web:app --reload --port 8001
 .venv/Scripts/python -m pytest      # tests use a tiny built-in world, no downloads needed
 ```
@@ -39,14 +43,16 @@ Open http://localhost:8001. Changing the seed in the top bar re-rolls the footba
 
 ## Deploy
 
-On the VPS: `bash /opt/fussball/deploy/setup.sh` (pulls, installs, builds the world DB on first run,
-restarts the `fussball` service on 127.0.0.1:8001; the Cloudflare Tunnel serves it as fussball.web.id).
-`REBUILD=1 bash /opt/fussball/deploy/setup.sh` refreshes the GeoNames data.
+Build `data/world.db` locally and copy it to `/opt/fussball/data/world.db` on the VPS (the build needs more
+memory and downloads than the small VPS should do). Then on the VPS: `bash /opt/fussball/deploy/setup.sh`
+(pulls, installs, restarts the `fussball` service on 127.0.0.1:8001; the Cloudflare Tunnel serves it as fussball.web.id).
 
 ## Data credits
 
 - Places: [GeoNames](https://www.geonames.org), CC BY 4.0.
-- City districts: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
+- Districts: [Overture Maps Foundation](https://overturemaps.org) divisions, built mostly from
+  © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
+- Nation wealth: [World Bank](https://data.worldbank.org/indicator/NY.GDP.PCAP.PP.CD) GDP per capita, PPP (CC BY 4.0).
 
 ## Contributing
 

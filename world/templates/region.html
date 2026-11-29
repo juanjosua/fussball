@@ -42,7 +42,6 @@
   td.n { text-align: right; font-variant-numeric: tabular-nums; }
   .chips span { display: inline-block; background: var(--green); color: #fff; border: 1px solid var(--gold); border-radius: 999px; padding: 3px 10px; margin: 0 6px 6px 0; font-size: .85rem; }
   .muted { color: var(--muted); font-size: .85rem; }
-  .note { background: #fdf3d6; border-left: 4px solid var(--gold); padding: 10px 12px; border-radius: 6px; }
   footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); }
 </style>
 </head>
@@ -75,12 +74,6 @@
     {% if r.talent_bias %}<div class="stat"><span>Talent leans to</span><b>{{ r.talent_bias | join(", ") }}</b></div>{% endif %}
   </section>
 
-  {% if osm_status == "pending" %}
-  <p class="note">Fetching this city's real districts from OpenStreetMap. This can take up to a minute; refresh the page soon.</p>
-  {% elif osm_status == "failed" %}
-  <p class="note">Couldn't reach OpenStreetMap for districts just now. It will retry in a few minutes.</p>
-  {% endif %}
-
   {% if kids %}
   <h2>{{ kids[0].level | capitalize }}s ({{ kids | length }})</h2>
   <div class="scroll"><table>
@@ -107,7 +100,8 @@
 
   <footer class="muted">
     Places: <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0) and
-    © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL).
+    <a href="https://overturemaps.org">Overture Maps</a> / © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL).
+    Nation wealth: <a href="https://data.worldbank.org/indicator/NY.GDP.PCAP.PP.CD">World Bank</a> GDP per capita, PPP (CC BY 4.0).
     Football stats, people and clubs are made up.
   </footer>
 </main>
