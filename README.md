@@ -7,7 +7,7 @@ Local League → City → Province → Nation → Continent → World League.
 
 ## Status
 
-Early prototype: the world browser. The design lives in [WORLD.md](WORLD.md); open questions are marked **[OPEN]**.
+Early prototype: the world browser, footballers and scouting. The design lives in [WORLD.md](WORLD.md); open questions are marked **[OPEN]**.
 Live at https://fussball.web.id.
 
 - `world/build_db.py` builds `data/world.db`: 6 continents, ~210 nations, ~2,800 provinces (GeoNames),
@@ -17,6 +17,10 @@ Live at https://fussball.web.id.
 - `world/fetch_districts.py` downloads the Overture districts (about 4.6 million places, 1-2 minutes).
 - `world/gen.py` adds the football side: football culture, sub-national wealth, talent leanings,
   local-sounding people (via Faker locales) and club names, all generated from `(seed, place id)`.
+- `world/gen.py` also generates every district's amateur footballers (true attributes, overall, hidden potential).
+- `world/game.py` keeps managers' state in `data/game.db` (env `FUSSBALL_GAME_DB`): a club tied to a browser
+  cookie (no accounts yet), 3 scout days a week, and what each club's scouts have found. Scouting a district finds
+  up to 10 footballers per day, only inside the club's home city; watching a player again narrows the estimate ranges.
 - `world/web.py` is a small FastAPI app to browse it.
 
 ## Run locally

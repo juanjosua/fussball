@@ -8,6 +8,7 @@ import pytest
 
 TMP = Path(tempfile.mkdtemp())
 os.environ["FUSSBALL_DB"] = str(TMP / "world.db")
+os.environ["FUSSBALL_GAME_DB"] = str(TMP / "game.db")
 
 ROWS = [
     ("w", None, "world", "Fusstopia", 3000000, None, None, None, None, None),
@@ -18,6 +19,7 @@ ROWS = [
     ("d1", "c1", "district", "Bandung", 2500000, -6.92, 107.6, 768, "ID", None),
     ("d2", "c1", "district", "Lembang", 90000, -6.81, 107.62, 1300, "ID", None),
     ("c2", "ID.30", "city", "Cimahi", 100000, -6.87, 107.54, 260, "ID", None),
+    ("d3", "c2", "district", "Cimahi", 100000, -6.87, 107.54, 260, "ID", None),
 ]
 con = sqlite3.connect(os.environ["FUSSBALL_DB"])
 con.execute("""CREATE TABLE region (id TEXT PRIMARY KEY, parent TEXT, level TEXT, name TEXT, population INTEGER,
@@ -52,10 +54,18 @@ def test_real_traits():
     assert gen.region(S, "c1").urban > gen.region(S, "c2").urban
 
 
-def test_people_and_clubs():
-    people = gen.locals_sample(S, "d2")
-    assert len(people) == 12 and all(" " in p["name"] for p in people)
-    assert people == gen.locals_sample(S, "d2")
+def test_footballers_and_clubs():
+    people = gen.footballers(S, "d1")
+    assert len(people) == 40 and all(" " in p["name"] for p in people)  # big district hits the cap
+    assert all(6 <= len(gen.footballers(S, d)) <= 40 for d in ("d2", "d3"))
+    gen.footballers.cache_clear()
+    assert gen.footballers(S, "d1") == people
+    p = gen.footballer(S, "d1~3")
+    assert p["position"] in gen.WEIGHTS and p["potential"] >= p["overall"] and 16 <= p["age"] <= 34
+    assert gen.footballers(S, "c1") == ()
+    for bad in ["d1~999", "d1~x", "d1"]:
+        with pytest.raises(KeyError):
+            gen.footballer(S, bad)
     assert all("Lembang" in c for c in gen.club_names(S, "d2"))
 
 
@@ -92,6 +102,49 @@ def test_osm_districts_assigned_to_nearest_city(tmp_path, monkeypatch):
     assert [r[2] for r in by_city["c2"]] == ["Cimahi Tengah"]
     pops = {r[2]: r[3] for r in rows}
     assert pops["Sumur Bandung"] == 36000 and pops["Coblong"] == (2500000 - 36000) // 2
+
+
+def test_estimates_contain_truth_and_narrow():
+    from world import game
+    for true in (1, 37, 99):
+        widths = []
+        for looks in range(1, game.MAX_LOOKS + 1):
+            lo, hi = game.estimate(true, looks, ("k", true))
+            assert lo <= true <= hi
+            widths.append(hi - lo)
+        assert widths[-1] < widths[0]
+
+
+def test_scouting_flow():
+    from fastapi.testclient import TestClient
+    from world import game
+    from world.web import app
+    c = TestClient(app)
+    assert c.post("/w/demo/d2/scout").status_code == 400  # no club yet
+    assert c.post("/w/demo/d2/found", data={"name": "x"}).status_code == 400  # name too short
+    r = c.post("/w/demo/d2/found", data={"name": "PS Lembang"}, follow_redirects=False)
+    assert r.status_code == 303 and "club" in r.cookies
+    assert "PS Lembang" in c.get("/club").text
+    total = len(gen.footballers("demo", "d2"))
+    c.post("/w/demo/d2/scout")
+    found = min(total, game.FOUND_PER_VISIT)
+    page = c.get("/w/demo/d2").text
+    assert f"Found {found} of {total}" in page
+    assert c.post("/w/demo/d3/scout").status_code == 400  # another city
+    pid = game.reports(game.club(c.cookies["club"]), "d2")[0]["id"]
+    assert c.get(f"/w/demo/p/{pid}").status_code == 200
+    unseen = next(p["id"] for p in gen.footballers("demo", "d1") if game.looks_at(game.club(c.cookies["club"]), p["id"]) == 0)
+    assert c.get(f"/w/demo/p/{unseen}").status_code == 404  # not scouted yet
+    c.post(f"/w/demo/p/{pid}/watch")
+    me = game.club(c.cookies["club"])
+    assert game.looks_at(me, pid) == 2 and me["scout_days"] == game.SCOUT_DAYS - 2
+    c.post("/w/demo/d1/scout")
+    assert c.post("/w/demo/d1/scout").status_code == 400  # out of days
+    c.post("/club/next-week")
+    me = game.club(c.cookies["club"])
+    assert me["week"] == 2 and me["scout_days"] == game.SCOUT_DAYS
+    other = TestClient(app)
+    assert other.get(f"/w/demo/p/{pid}").status_code == 404  # scouting knowledge is per club
 
 
 def test_web_pages():

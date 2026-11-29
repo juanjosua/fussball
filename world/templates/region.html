@@ -1,79 +1,6 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ r.name }} · Fussball</title>
-<link rel="icon" type="image/png" href="/static/favicon.png">
-<style>
-  /* colours taken from the logo: pitch green, deep green, gold */
-  :root { --green: #18462c; --deep: #123522; --gold: #efb226; --bg: #f6f3e8; --card: #ffffff; --fg: #14261b;
-          --muted: #5b6d61; --accent: #18462c; --line: #e2dcc6; }
-  * { box-sizing: border-box; }
-  /* faint mowed-pitch stripes */
-  body { margin: 0; background: repeating-linear-gradient(90deg, var(--bg) 0 120px, #f2eddd 120px 240px) fixed; color: var(--fg); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-  .bar { background: var(--green); }
-  .bar header { max-width: 960px; margin: 0 auto; padding: 10px 16px; }
-  main { max-width: 960px; margin: 0 auto; padding: 8px 16px 64px; }
-  a { color: var(--accent); text-decoration: none; font-weight: 500; }
-  a:hover { text-decoration: underline; text-decoration-color: var(--gold); text-decoration-thickness: 2px; }
-  header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
-  .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
-  .brand img { width: 52px; height: 52px; }
-  .brand small { display: block; color: var(--gold); font-weight: 600; letter-spacing: .04em; text-transform: none; font-size: .78rem; }
-  form { display: flex; gap: 6px; }
-  input, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--deep); background: #fff; color: var(--fg); }
-  button { cursor: pointer; background: var(--gold); border-color: var(--gold); color: var(--deep); font-weight: 700; }
-  button:hover { filter: brightness(1.05); }
-  .bar label { color: #d9e6dc !important; }
-  .hero { background-color: var(--deep); background-position: center bottom; background-size: cover; background-repeat: no-repeat; border-bottom: 4px solid var(--gold); }
-  .hero div.in { max-width: 960px; margin: 0 auto; padding: 18px 16px 150px; text-shadow: 0 2px 6px #0009; }
-  .trail { color: #d9e6dc; font-size: .9rem; margin: 0 0 4px; }
-  .trail a { color: var(--gold); }
-  h1 { margin: 0; font-size: 2.2rem; color: #fff; }
-  .level { color: #e6efe8; text-transform: capitalize; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 20px 0; }
-  .stat { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: 8px; padding: 10px 12px; }
-  .stat b { display: block; font-size: 1.1rem; text-transform: capitalize; color: var(--green); }
-  .stat span { color: var(--muted); font-size: .8rem; }
-  h2 { font-size: 1.1rem; margin: 28px 0 8px; color: var(--green); }
-  .scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  tbody tr:last-child td { border-bottom: 0; }
-  tbody tr:hover { background: #fbf6e4; }
-  th { color: #fff; background: var(--green); font-weight: 600; }
-  th.n, td.n { text-align: right; font-variant-numeric: tabular-nums; }
-  .chips span { display: inline-block; background: var(--green); color: #fff; border: 1px solid var(--gold); border-radius: 999px; padding: 3px 10px; margin: 0 6px 6px 0; font-size: .85rem; }
-  .muted { color: var(--muted); font-size: .85rem; }
-  footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); }
-</style>
-</head>
-<body>
-<div class="bar">
-  <header>
-    <a class="brand" href="/w/{{ seed }}"><img src="/static/logo.png" alt=""><span>Fussball<small>World “{{ seed }}”</small></span></a>
-    <form action="/" method="get">
-      <label for="seed" class="muted" style="align-self:center">Seed</label>
-      <input id="seed" name="seed" value="{{ seed }}" size="12" maxlength="40" pattern="[\w\-]+">
-      <button>Generate</button>
-    </form>
-  </header>
-</div>
-{# hero scene: sky and plants follow the climate, the land follows the terrain; layers listed top first #}
-{% set layers = ["linear-gradient(90deg, #0009, #0000 70%)", "url(/static/scene/stadium.svg)"] %}
-{% if r.climate %}{% set layers = layers + ["url(/static/scene/flora-" ~ r.climate ~ ".svg)"] %}{% endif %}
-{% if r.terrain %}{% set layers = layers + ["url(/static/scene/terrain-" ~ r.terrain ~ ".svg)"] %}{% endif %}
-{% set layers = layers + ["url(/static/scene/sky-" ~ (r.climate or "night") ~ ".svg)"] %}
-<div class="hero" style="background-image: {{ layers | join(', ') }}"><div class="in">
-  <nav class="trail" aria-label="Breadcrumb">
-    {% for a in trail %}<a href="/w/{{ seed }}/{{ a.id }}">{{ a.name }}</a> › {% endfor %}
-  </nav>
-  <h1>{{ r.name }}</h1>
-  <div class="level">{{ r.level }}{% if r.level == "world" %} · the real Earth, its own football{% endif %}</div>
-</div></div>
-<main>
-
+{% extends "base.html" %}
+{% from "_macros.html" import report_table %}
+{% block content %}
   <section class="stats">
     <div class="stat"><span>Population</span><b>{{ r.population | num }}</b></div>
     <div class="stat"><span>Football culture</span><b>{{ r.football_culture }}/100</b></div>
@@ -98,22 +25,29 @@
   {% endif %}
 
   {% if clubs %}
-  <h2>Club names you might see here</h2>
-  <div class="chips">{% for c in clubs %}<span>{{ c }}</span>{% endfor %}</div>
-  <h2>Some locals</h2>
-  <div class="scroll"><table>
-    <thead><tr><th>Name</th><th class="n">Age</th><th>Job</th></tr></thead>
-    <tbody>{% for p in people %}<tr><td>{{ p.name }}</td><td class="n">{{ p.age }}</td><td>{{ p.job }}</td></tr>{% endfor %}</tbody>
-  </table></div>
-  <p class="muted">Football skills and scouting come next.</p>
+  <h2>Football here</h2>
+  <p>About {{ players_total }} people play football in {{ r.name }}.</p>
+  {% if not club %}
+  <div class="panel">
+    <b>Found your club here.</b> Start with no players and scout the locals of {{ trail[-1].name }}.
+    <form method="post" action="/w/{{ seed }}/{{ r.id }}/found" style="margin-top:8px">
+      <input name="name" value="{{ clubs[0] }}" maxlength="40" minlength="3" required aria-label="Club name">
+      <button>Found club</button>
+    </form>
+    <div class="muted" style="margin-top:6px">Names you might see here: {{ clubs | join(", ") }}</div>
+  </div>
+  {% elif club.seed != seed %}
+  <div class="panel">Your club plays in world “{{ club.seed }}”. <a href="/club">Go to your club</a>.</div>
+  {% elif scoutable %}
+  <div class="panel">
+    {% if found_now is not none %}<b>Your scout found {{ found_now }} new footballer{{ "" if found_now == 1 else "s" }}.</b><br>{% endif %}
+    Found {{ reports | length }} of {{ players_total }}. Scout days left this week: <b>{{ club.scout_days }}</b>.
+    <form method="post" action="/w/{{ seed }}/{{ r.id }}/scout"><button {{ "disabled" if club.scout_days < 1 or reports | length >= players_total }}>Send a scout (1 day)</button></form>
+  </div>
+  {% else %}
+  <div class="panel">Your scouts only cover your home city. Scout around <a href="/club">your club</a>'s city first.</div>
   {% endif %}
-
-  <footer class="muted">
-    Places: <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0) and
-    <a href="https://overturemaps.org">Overture Maps</a> / © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL).
-    Nation wealth: <a href="https://data.worldbank.org/indicator/NY.GDP.PCAP.PP.CD">World Bank</a> GDP per capita, PPP (CC BY 4.0).
-    Football stats, people and clubs are made up.
-  </footer>
-</main>
-</body>
-</html>
+  {% if reports %}{{ report_table(seed, reports) }}
+  <p class="muted">Ranges are your scouts' estimates; the true value is somewhere inside. Watch a player again to narrow them.</p>{% endif %}
+  {% endif %}
+{% endblock %}

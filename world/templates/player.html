@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import est %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block heading %}<h1>{{ p.name }}</h1><div class="level" style="text-transform:none">{{ p.position }} · {{ p.age }} · {{ p.job }} in {{ r.name }}</div>{% endblock %}
+{% block content %}
+  <section class="stats">
+    <div class="stat"><span>Overall (est.)</span><b>{{ p.est_overall[0] }}–{{ p.est_overall[1] }}</b></div>
+    <div class="stat"><span>Potential (est.)</span><b>{{ p.est_potential[0] }}–{{ p.est_potential[1] }}</b></div>
+    <div class="stat"><span>Times watched</span><b>{{ p.looks }} / {{ max_looks }}</b></div>
+  </section>
+  <div class="panel">
+    Scout days left this week: <b>{{ club.scout_days }}</b>.
+    <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/watch"><button {{ "disabled" if club.scout_days < 1 or p.looks >= max_looks }}>Watch again (1 day)</button></form>
+  </div>
+  <h2>Attributes (scout estimates)</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Attribute</th><th>Estimate</th></tr></thead>
+    <tbody>{% for a, r in p.est_attrs.items() %}<tr><td style="text-transform:capitalize">{{ a }}</td><td>{{ est(r) }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+{% endblock %}

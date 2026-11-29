@@ -2,7 +2,7 @@
 
 Places (continents, nations, provinces, cities, districts) are real and come from data/world.db
 (built by world/build_db.py from GeoNames, OpenStreetMap and World Bank GDP). Nation wealth follows
-real GDP per capita; football stats, people and clubs are generated deterministically from
+real GDP per capita; football stats, footballers and clubs are generated deterministically from
 (seed, place id), so nothing about them is stored.
 """
 import hashlib
@@ -214,12 +214,62 @@ def person_name(r: random.Random, locale: str) -> str:
     return name if lang in NATIVE_SCRIPT else anyascii(name)
 
 
-def locals_sample(seed: str, rid: str, n: int = 12) -> list[dict]:
-    """A few residents of a district: names, age and job for now (no football attributes yet)."""
+POSITIONS = [("GK", 10), ("DF", 35), ("MF", 35), ("FW", 20)]
+# how much each attribute counts toward a position's overall rating
+WEIGHTS = {
+    "GK": {"agility": 3, "aerial": 2, "composure": 2, "strength": 1, "vision": 1},
+    "DF": {"strength": 2, "aerial": 2, "pace": 1, "composure": 1, "stamina": 1, "passing": 1},
+    "MF": {"passing": 3, "vision": 2, "stamina": 2, "technique": 2, "composure": 1},
+    "FW": {"pace": 2, "technique": 2, "composure": 2, "agility": 1, "strength": 1, "aerial": 1},
+}
+
+
+def overall(position: str, attrs: dict) -> int:
+    w = WEIGHTS[position]
+    return clamp(sum(attrs[a] * k for a, k in w.items()) / sum(w.values()))
+
+
+@lru_cache(maxsize=4096)
+def footballers(seed: str, rid: str) -> tuple:
+    """Every amateur footballer living in a district (true values; managers only see scouted estimates).
+    How many depends on population and football culture; skill on culture, wealth and the local talent bias."""
     reg = region(seed, rid)
-    r = rng(seed, rid, "people")
+    if reg.level != "district":
+        return ()
+    r = rng(seed, rid, "footballers")
+    n = round(min(40, max(6, reg.population / 1500 * reg.football_culture / 50)))
     jobs = URBAN_JOBS if (reg.urban or 0) >= 50 else RURAL_JOBS
-    return [{"name": person_name(r, reg.locale), "age": r.randint(15, 34), "job": r.choice(jobs)} for _ in range(n)]
+    base = 20 + reg.football_culture * 0.25
+    out = []
+    for i in range(n):
+        age = r.randint(16, 34)
+        roll = r.random()
+        gem = 35 if roll < 0.001 else 20 if roll < 0.011 else 0  # rare hidden talents
+        youth = max(0, 24 - age)
+        ability = base + gem + r.gauss(0, 8) - youth * 1.5
+        attrs = {}
+        for a in ATTRS:
+            v = ability + r.gauss(0, 9) + (8 if a in reg.talent_bias else 0)
+            if a in ("technique", "passing"):  # richer places have better pitches and coaching
+                v += (reg.wealth - 50) * 0.1
+            attrs[a] = clamp(v)
+        pos = r.choices([p for p, _ in POSITIONS], [w for _, w in POSITIONS])[0]
+        now = overall(pos, attrs)
+        out.append({
+            "id": f"{rid}~{i}", "district": rid, "name": person_name(r, reg.locale), "age": age,
+            "job": r.choice(jobs), "position": pos, "attrs": attrs, "overall": now,
+            "potential": clamp(max(now, now + youth * r.uniform(1, 3.5) + r.gauss(0, 4))),
+        })
+    return tuple(out)
+
+
+def footballer(seed: str, pid: str) -> dict:
+    """Raises KeyError for ids that do not exist."""
+    rid, _, i = pid.partition("~")
+    people = footballers(seed, rid)
+    if not i.isdigit() or int(i) >= len(people):
+        raise KeyError(pid)
+    return people[int(i)]
 
 
 def club_names(seed: str, rid: str, n: int = 4) -> list[str]:

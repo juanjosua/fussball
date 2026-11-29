@@ -6,6 +6,10 @@ cities, districts from GeoNames + OpenStreetMap) with its own made-up football. 
 > **Update 2026-11-29:** geography switched from generated to real. Sections 2, 4 and 10 below still describe the
 > original fully generated world; region traits (section 3) now mix real data (population, climate from latitude,
 > terrain from elevation) with generated football stats, and people get local-sounding names via Faker locales.
+> **Update 2026-11-29 (scouting v1):** footballers are men only for now (women's football later, as its own pyramid).
+> A club is tied to a browser cookie, no accounts yet; personal pace ("Start next week"). Scouts get 3 days a week,
+> cover only the home city, and report ranges that contain the true value and narrow with each look; potential is the vaguest.
+
 Every new manager founds a club in a neighbourhood, scouts locals, and climbs the pyramid from
 district football to the World League.
 

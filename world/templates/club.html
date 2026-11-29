@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import report_table %}
+{% block title %}{{ club.name }}{% endblock %}
+{% block heading %}<h1>{{ club.name }}</h1><div class="level" style="text-transform:none">Founded in {{ r.name }}, {{ trail[-1].name }}</div>{% endblock %}
+{% block content %}
+  <section class="stats">
+    <div class="stat"><span>Week</span><b>{{ club.week }}</b></div>
+    <div class="stat"><span>Scout days left</span><b>{{ club.scout_days }} / {{ scout_days }}</b></div>
+    <div class="stat"><span>Footballers found</span><b>{{ reports | length }}</b></div>
+  </section>
+  <div class="panel">
+    Your scouts cover <a href="/w/{{ seed }}/{{ trail[-1].id }}">{{ trail[-1].name }}</a>: open a district there and send a scout.
+    <form method="post" action="/club/next-week"><button>Start week {{ club.week + 1 }}</button></form>
+  </div>
+  <h2>Scouted footballers</h2>
+  {% if reports %}{{ report_table(seed, reports, show_district=True, names=names) }}
+  {% else %}<p class="muted">None yet. Start with your home district, <a href="/w/{{ seed }}/{{ r.id }}">{{ r.name }}</a>.</p>{% endif %}
+  <p class="muted">Signing players comes next.</p>
+{% endblock %}

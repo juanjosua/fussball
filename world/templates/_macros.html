@@ -1,0 +1,13 @@
+{% macro est(r) %}<span class="range">{{ r[0] }}–{{ r[1] }}</span><div class="bar-est" aria-hidden="true"><i style="left:{{ r[0] }}%;width:{{ [r[1] - r[0], 1] | max }}%"></i></div>{% endmacro %}
+
+{% macro report_table(seed, reports, show_district=False, names={}) %}
+<div class="scroll"><table>
+  <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th>{% if show_district %}<th>District</th>{% else %}<th>Job</th>{% endif %}
+    <th>Overall (est.)</th><th>Potential (est.)</th><th class="n">Looks</th></tr></thead>
+  <tbody>{% for p in reports %}
+    <tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td>
+      <td>{% if show_district %}<a href="/w/{{ seed }}/{{ p.district }}">{{ names[p.district] }}</a>{% else %}{{ p.job }}{% endif %}</td>
+      <td>{{ est(p.est_overall) }}</td><td>{{ est(p.est_potential) }}</td><td class="n">{{ p.looks }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% endmacro %}
