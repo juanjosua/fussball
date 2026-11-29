@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import academy, bank, estate, facilities, finance, game, gen, league, market, players, sponsors, staff, tactics, tick, training
+from world import academy, bank, engine, estate, facilities, finance, game, gen, league, market, players, sponsors, staff, tactics, tick, training
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 DEV = os.environ.get("FUSSBALL_DEV") == "1"  # local development: a button to run the daily tick now
@@ -101,6 +101,38 @@ def league_page(request: Request, seed: str, lid: int, season: int | None = None
         "seed": seed, "r": gen.region(seed, area_id), "trail": gen.ancestors(seed, area_id) + [gen.region(seed, area_id)],
         "club": game.club(token(request)), "lg": lg, "season": season, "current": current,
         "table": league.table(lid, season), "fixtures": league.fixtures(lid, season), "error": None})
+
+
+@app.get("/w/{seed}/match/{mid}")
+def match_page(request: Request, seed: str, mid: int):
+    check_seed(seed)
+    m = engine.load(mid)
+    if not m or m["seed"] != seed:
+        raise HTTPException(404, "No such match.")
+    home = game.club_by_id(m["home"])
+    return templates.TemplateResponse(request, "match.html", {
+        "seed": seed, "r": gen.region(seed, home["district"]), "trail": gen.ancestors(seed, home["district"])
+        + [gen.region(seed, home["district"])], "club": game.club(token(request)), "m": m, "d": m["data"], "error": None})
+
+
+@app.post("/club/test-match")
+def test_match(request: Request):
+    """Development only: play a friendly against the next league opponent (or any league club) right now."""
+    if not DEV:
+        raise HTTPException(404)
+    c = my_club(request)
+    if not c:
+        return no_club()
+    nf = league.next_fixture(c)
+    lg = league.club_league(c)
+    if nf:
+        other = game.club_by_id(nf["away"] if nf["home"] == c["id"] else nf["home"])
+    elif lg:
+        other = next(k for k in league.members(lg["id"], finance.season_of(c["week"])) if k["id"] != c["id"])
+    else:
+        return overview(request, error="The club needs a league before it can find a friendly.")
+    mid = engine.save(c["seed"], c["week"], "friendly", engine.simulate(c, other, f"test:{c['id']}:{datetime.now().timestamp()}"))
+    return RedirectResponse(f"/w/{c['seed']}/match/{mid}", status_code=303)
 
 
 @app.get("/w/{seed}/club/{cid}")
@@ -254,7 +286,7 @@ def overview(request: Request, error: str | None = None):
     ctx.update(diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
                squad_size=len(game.squad(c)), owner=finance._owner_cash(c), dev=DEV, tick_hour=tick.TICK_HOUR_UTC,
                next_in=f"{left.seconds // 3600}h {left.seconds % 3600 // 60}m", lg=league.club_league(c),
-               next_match=league.next_fixture(c))
+               next_match=league.next_fixture(c), matches=engine.recent(c["id"]))
     return templates.TemplateResponse(request, "club.html", ctx, status_code=400 if error else 200)
 
 

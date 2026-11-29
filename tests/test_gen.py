@@ -841,3 +841,33 @@ def test_leagues_and_fixtures():
     assert web.get(f"/w/{seed}/club/{first_ai['id']}").status_code == 200
     assert lg["name"] in web.get(f"/w/{seed}/d1").text and lg["name"] in web.get("/club").text
     assert game.club(tok)["ai"] == 0
+
+
+def test_match_engine():
+    from world import engine, game, league, tick
+    seed = "matchworld"
+    tok = game.found_club(seed, "d1", "Engine Testers")
+    tick.tick(seed)
+    lg = league.club_league(game.club(tok))
+    size = lambda k: game.run("SELECT COUNT(*) FROM signed WHERE club = ?", (k["id"],))[0][0]
+    ais = sorted((k for k in league.members(lg["id"], 1) if k["ai"]), key=size, reverse=True)  # the tiny test world runs short of players
+    home, away = ais[0], ais[1]
+    assert size(home) >= 11 and size(away) >= 11
+    m1 = engine.simulate(home, away, "t:1")
+    assert m1 == engine.simulate(home, away, "t:1")  # the same key replays the same match
+    for side in ("home", "away"):
+        s = m1[side]
+        assert s["goals"] == sum(1 for e in m1["events"] if e["type"] == "goal" and e["side"] == (0 if side == "home" else 1))
+        assert s["stats"]["on_target"] <= s["stats"]["shots"] and 0 <= s["stats"]["possession"] <= 100
+        assert sum(p["goals"] for p in s["players"]) == s["goals"]
+        assert all(3.0 <= p["rating"] <= 10.0 for p in s["players"])
+        assert sum(1 for p in s["players"] if p["started"]) <= 11
+    assert m1["home"]["stats"]["possession"] + m1["away"]["stats"]["possession"] in (99, 100, 101)
+    goals = [engine.simulate(home, away, f"t:{i}")["home"]["goals"] + engine.simulate(home, away, f"t:{i}")["away"]["goals"]
+             for i in range(40)]
+    assert 1.0 < sum(goals) / len(goals) < 5.0
+    mid = engine.save(seed, 5, "friendly", m1)
+    assert engine.load(mid)["data"]["home"]["goals"] == m1["home"]["goals"] and engine.recent(home["id"])
+    from fastapi.testclient import TestClient
+    from world.web import app
+    assert TestClient(app).get(f"/w/{seed}/match/{mid}").status_code == 200

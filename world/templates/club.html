@@ -33,8 +33,17 @@
     {% endif %}
     <p class="muted" style="margin:10px 0 0">The world moves on every day at {{ "%02d" % tick_hour }}:00 UTC, for every club at
       once: next week starts in {{ next_in }}. Plan before then.</p>
-    {% if dev %}<form method="post" action="/club/next-week" style="margin-top:6px"><button>Run the daily tick now (dev)</button></form>{% endif %}
+    {% if dev %}<form method="post" action="/club/next-week" style="margin-top:6px"><button>Run the daily tick now (dev)</button></form>
+    <form method="post" action="/club/test-match" style="margin-top:6px"><button>Play a test friendly now (dev)</button></form>{% endif %}
   </div>
+
+  {% if matches %}
+  <h2>Matches</h2>
+  <div class="scroll"><table><tbody>{% for x in matches %}
+    <tr><td>{{ when(x.week, 6)[:-4] }}</td><td>{{ x.kind }}</td><td style="text-align:right">{{ x.home_name }}</td>
+      <td class="n" style="text-align:center"><a href="/w/{{ seed }}/match/{{ x.id }}"><b>{{ x.home_goals }} - {{ x.away_goals }}</b></a></td><td>{{ x.away_name }}</td></tr>
+  {% endfor %}</tbody></table></div>
+  {% endif %}
 
   <h2>Last week's diary</h2>
   {% if diary %}

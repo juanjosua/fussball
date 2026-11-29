@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ d.home.name }} {{ d.home.goals }}-{{ d.away.goals }} {{ d.away.name }}{% endblock %}
+{% block heading %}<h1 style="font-size:1.6rem">{{ d.home.name }} {{ d.home.goals }} - {{ d.away.goals }} {{ d.away.name }}</h1>
+<div class="level" style="text-transform:none">{{ m.kind | capitalize }} · {{ when(m.week, 6)[:-4] }} · {{ d.weather }} · {{ d.minutes }} minutes</div>{% endblock %}
+{% block content %}
+  {% set icons = {"goal": "⚽", "yellow": "🟨", "red": "🟥", "sub": "🔁", "injury": "✚", "penalty": "!", "pen_miss": "✗", "save": "🧤", "post": "|", "chance": "»"} %}
+  <div class="grid2">
+    <div>
+      <h2>Match</h2>
+      <div class="scroll"><table><tbody>
+        {% for e in d.events %}
+        <tr><td class="n" style="width:3em">{{ e.minute }}'</td>
+          <td style="white-space:normal; {{ 'font-weight:700' if e.type in ('goal', 'red', 'penalty') }}; text-align:{{ 'left' if e.side == 0 else 'right' }}">
+            {{ icons.get(e.type, "") }} {{ e.text }}{% if e.score %} ({{ e.score[0] }}-{{ e.score[1] }}){% endif %}</td></tr>
+        {% endfor %}
+      </tbody></table></div>
+    </div>
+    <div>
+      <h2>Stats</h2>
+      <div class="scroll"><table>
+        <thead><tr><th class="n">{{ d.home.name }}</th><th style="text-align:center"></th><th>{{ d.away.name }}</th></tr></thead>
+        <tbody>{% for k, label in [("possession", "Possession %"), ("shots", "Shots"), ("on_target", "On target"), ("xg", "Expected goals"),
+          ("corners", "Corners"), ("fouls", "Fouls"), ("yellow", "Yellow cards"), ("red", "Red cards"), ("offsides", "Offsides"), ("saves", "Saves")] %}
+          <tr><td class="n">{{ d.home.stats[k] }}</td><td style="text-align:center" class="muted">{{ label }}</td><td>{{ d.away.stats[k] }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <h2>Players</h2>
+  <div class="grid2">
+    {% for side in (d.home, d.away) %}
+    <div class="scroll"><table>
+      <thead><tr><th>{{ side.name }} ({{ side.formation }})</th><th>Pos</th><th class="n">Min</th><th class="n">Rating</th><th></th></tr></thead>
+      <tbody>{% for p in side.players %}
+        <tr><td>{{ p.name }}{% if p.id == d.motm %}<span class="tag">man of the match</span>{% endif %}{% if not p.started %} <span class="muted">(sub)</span>{% endif %}</td>
+          <td>{{ p.position }}</td><td class="n">{{ p.minutes }}</td><td class="n"><b>{{ p.rating }}</b></td>
+          <td>{{ "⚽" * p.goals }}{{ " 🅰" * p.assists }}{{ " 🟨" if p.yellow }}{{ " 🟥" if p.red }}{{ " ✚" if p.injured }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% endfor %}
+  </div>
+{% endblock %}

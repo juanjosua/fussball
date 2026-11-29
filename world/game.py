@@ -154,6 +154,10 @@ MIGRATIONS = [
     CREATE INDEX fixture_league ON fixture(league, season, week);
     CREATE INDEX fixture_home ON fixture(home);
     CREATE INDEX fixture_away ON fixture(away);""",
+    """CREATE TABLE match (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, week INTEGER NOT NULL, kind TEXT NOT NULL, fixture INTEGER,
+        home INTEGER NOT NULL, away INTEGER NOT NULL, home_goals INTEGER NOT NULL, away_goals INTEGER NOT NULL, data TEXT NOT NULL);
+    CREATE INDEX match_home ON match(home);
+    CREATE INDEX match_away ON match(away);""",
 ]
 
 _lock = threading.RLock()

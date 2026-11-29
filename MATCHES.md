@@ -80,7 +80,7 @@ rises, new fixtures, players' contracts running out, youth intake.
 
 1. **Done.** **World clock**: shared week per world, daily tick for every club, systemd timer, no more "Start week" (dev button).
 2. **Done.** **AI clubs and leagues**: AI club generation and squads, league structure, seasons, fixtures, tables, league pages.
-3. **Match engine**: minute-by-minute simulation, commentary, stats, ratings; match pages.
+3. **Done.** **Match engine**: minute-by-minute simulation, commentary, stats, ratings; match pages.
 4. **Matchday**: playing fixtures on the tick, attendance and ticket prices, bonuses, cards and suspensions, injuries,
    player season stats.
 5. **Qualifiers, promotion and relegation**: pre-season qualifier, play-offs, lazy higher leagues, prize money,
