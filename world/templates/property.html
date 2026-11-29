@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading, biz_nav %}
+{% block title %}Property · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% block content %}
+  {{ club_nav("business", roles) }}
+  {{ biz_nav("property") }}
+  <section class="stats">
+    <div class="stat"><span>Club cash</span><b>{{ club.balance | money }}</b></div>
+    <div class="stat"><span>Land owned (value)</span><b>{{ sheet.land | money }}</b></div>
+    <div class="stat"><span>Plots held</span><b>{{ holdings | length }}</b></div>
+  </section>
+  <p class="muted">The club trains on a rented public pitch. Land of its own (bought or leased) is where facilities will be
+    built. Buying costs 4% in transfer tax and legal fees, selling 3% in agent fees. Prices move with the city's land market.</p>
+
+  <h2>The club's land</h2>
+  {% if holdings %}
+  <div class="scroll"><table>
+    <thead><tr><th>Plot</th><th>Zoning</th><th class="n">Area m²</th><th>Held</th><th class="n">Value</th><th>Letting</th><th></th></tr></thead>
+    <tbody>{% for h in holdings %}
+      <tr><td>#{{ h.plot.partition('#')[2] }}</td><td style="text-transform:capitalize">{{ h.zone }}</td><td class="n">{{ h.area | int | num }}</td>
+        <td>{% if h.tenure == "own" %}owned, paid {{ h.price | money }}{% else %}leased, {{ h.lease | money }}/week{% endif %}</td>
+        <td class="n">{{ h.value | money }}</td>
+        <td>{% if h.tenure == "own" %}
+          {% if h.let_out %}{{ ("tenant pays " ~ (h.tenant_rent | money) ~ "/week") if h.tenant_rent else "looking for a tenant" }}{% else %}not let{% endif %}
+          <form method="post" action="/club/business/let" style="display:inline-flex"><input type="hidden" name="id" value="{{ h.pid }}">
+            <input type="hidden" name="on" value="{{ 0 if h.let_out else 1 }}"><button>{{ "Stop letting" if h.let_out else "Let out (about " ~ (h.rent | money) ~ "/week)" }}</button></form>
+        {% endif %}</td>
+        <td><form method="post" action="/club/business/give-up" data-confirm="{{ 'Sell this plot?' if h.tenure == 'own' else 'End this lease?' }}" onsubmit="return confirm(this.dataset.confirm)">
+          <input type="hidden" name="id" value="{{ h.pid }}"><button>{{ "Sell" if h.tenure == "own" else "End lease" }}</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">The club holds no land yet.</p>{% endif %}
+
+  <h2>Land in {{ trail[-1].name }}</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Plot</th><th>District</th><th>Zoning</th><th class="n">Area m²</th><th class="n">Price</th><th class="n">Lease/week</th><th></th></tr></thead>
+    <tbody>{% for p in market %}
+      <tr><td>#{{ p.id.partition('#')[2] }}</td><td>{{ p.name }}</td><td style="text-transform:capitalize">{{ p.zone }}</td>
+        <td class="n">{{ p.area | int | num }}</td><td class="n">{{ p.value | money }}</td><td class="n">{{ p.lease | money }}</td>
+        <td>{% if p.holder %}<span class="muted">{{ "yours" if p.mine else "held by " ~ p.holder }}</span>{% else %}
+          <form method="post" action="/club/business/buy" style="display:inline-flex"><input type="hidden" name="plot" value="{{ p.id }}"><button>Buy</button></form>
+          <form method="post" action="/club/business/lease" style="display:inline-flex"><input type="hidden" name="plot" value="{{ p.id }}"><button>Lease</button></form>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+{% endblock %}

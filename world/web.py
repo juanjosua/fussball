@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import finance, game, gen
+from world import bank, estate, finance, game, gen
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 COOKIE = "club"  # holds the person's token (named before people existed)
@@ -217,18 +217,41 @@ def next_week(request: Request):
     return RedirectResponse("/club", status_code=303)
 
 
-def business(request: Request, error: str | None = None, note: str | None = None):
+BUSINESS_PAGES = {"finance": "business.html", "bank": "bank.html", "property": "property.html"}
+ACTION_PAGE = {"money": "finance", "owner-rate": "finance", "budgets": "finance", "member-fee": "finance",
+               "deposit": "bank", "withdraw": "bank", "loan": "bank", "repay-loan": "bank", "overdraft": "bank",
+               "quote": "bank", "buy": "property", "lease": "property", "give-up": "property", "let": "property"}
+
+
+def business(request: Request, section: str = "finance", error: str | None = None, note: str | None = None,
+             extra: dict | None = None):
     c = my_club(request, need="owner")
     if not c:
         return no_club()
     ctx = club_ctx(request, c, error, note)
-    ctx.update(finance.summary(c), squad_max=game.SQUAD_MAX)
-    return templates.TemplateResponse(request, "business.html", ctx, status_code=400 if error else 200)
+    ctx.update(finance.summary(c), section=section, sheet=bank.balance_sheet(c), rates=bank.rates(c),
+               loan_terms=bank.LOAN_TERMS, term_weeks=list(bank.TERM_DEPOSITS), **(extra or {}))
+    if section == "bank":
+        ctx.update(deposits=bank.deposits(c), loans=bank.loans(c), income=bank.avg_weekly_income(c),
+                   pledgeable=[p for p in estate.holdings(c) if p["tenure"] == "own"])
+    if section == "property":
+        ctx.update(market=estate.market(c), holdings=[{**dict(p), "value": estate.value_of(c, p),
+                   "lease": estate.lease_cost(c["seed"], p["plot"], c["week"]),
+                   "rent": estate.market_rent(c["seed"], p["plot"], c["week"]), **estate.plot(c["seed"], p["plot"]),
+                   "pid": p["id"]} for p in estate.holdings(c)])
+    return templates.TemplateResponse(request, BUSINESS_PAGES[section], ctx, status_code=400 if error else 200)
 
 
 @app.get("/club/business")
 def business_page(request: Request):
     return business(request)
+
+
+@app.get("/club/business/{section}")
+def business_section(request: Request, section: str):
+    if section not in BUSINESS_PAGES:
+        raise HTTPException(404)
+    return business(request, section)
 
 
 @app.post("/club/business/{action}")
@@ -253,11 +276,38 @@ async def business_action(request: Request, action: str):
             finance.set_budgets(c, cents(form.get("wage_budget", "")), cents(form.get("transfer_budget", "")))
         elif action == "member-fee":
             finance.set_member_fee(c, cents(form.get("fee", "")))
+        elif action == "deposit":
+            bank.open_deposit(c, cents(form.get("amount", "")), int(form.get("weeks", "0")))
+        elif action == "withdraw":
+            amount = form.get("amount", "").strip()
+            bank.withdraw(c, int(form.get("id", "0")), cents(amount) if amount else None)
+        elif action in ("loan", "quote"):
+            security = int(form.get("security") or 0) or None
+            principal, weeks = cents(form.get("amount", "")), int(form.get("weeks", "0"))
+            if action == "quote":
+                q = bank.quote(c, principal, weeks, security)
+                return business(request, "bank", extra={"quote": q, "asked": {"amount": principal, "weeks": weeks,
+                                                                               "security": security}})
+            bank.take_loan(c, principal, weeks, security)
+        elif action == "repay-loan":
+            bank.repay_early(c, int(form.get("id", "0")))
+        elif action == "overdraft":
+            bank.set_overdraft(c, cents(form.get("limit", "")))
+        elif action == "buy":
+            estate.buy(c, form.get("plot", ""))
+        elif action == "lease":
+            estate.lease(c, form.get("plot", ""))
+        elif action == "give-up":
+            estate.give_up(c, int(form.get("id", "0")))
+        elif action == "let":
+            estate.set_letting(c, int(form.get("id", "0")), form.get("on") == "1")
         else:
             raise HTTPException(404)
     except (game.GameError, ValueError) as e:
-        return business(request, error=str(e) if isinstance(e, game.GameError) else "Enter a number.")
-    return RedirectResponse("/club/business", status_code=303)
+        return business(request, ACTION_PAGE.get(action, "finance"),
+                        error=str(e) if isinstance(e, game.GameError) else "Enter a number.")
+    page = ACTION_PAGE[action]
+    return RedirectResponse("/club/business" + ("" if page == "finance" else f"/{page}"), status_code=303)
 
 
 @app.get("/club/team")

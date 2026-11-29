@@ -190,9 +190,9 @@ visibility and (later) results.
 
 ## Build phases
 
-1. Calendar, people with personal cash, owner/manager roles, ledger, finance page, budgets, membership dues,
+1. **Done.** Calendar, people with personal cash, owner/manager roles, ledger, finance page, budgets, membership dues,
    municipal grant, employer contributions, insurance. Business and team pages.
-2. Bank (deposits, loans, overdraft, credit score, base rates) and property (plots, renting, buying, selling,
+2. **Done.** Bank (deposits, loans, overdraft, credit score, base rates) and property (plots, renting, buying, selling,
    renting out).
 3. Facilities and construction, club businesses.
 4. Companies and sponsorship.

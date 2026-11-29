@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading, biz_nav %}
+{% block title %}Bank · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% macro pct(bp) %}{{ '%.2f' % (bp / 100) }}%{% endmacro %}
+{% block content %}
+  {{ club_nav("business", roles) }}
+  {{ biz_nav("bank") }}
+  <section class="stats">
+    <div class="stat"><span>Club cash</span><b>{{ club.balance | money }}</b></div>
+    <div class="stat"><span>Credit score</span><b>{{ club.credit }}</b></div>
+    <div class="stat"><span>Overdraft limit</span><b>{{ club.overdraft | money }}</b></div>
+    <div class="stat"><span>Bank loans</span><b>{{ sheet.loans | money }}</b></div>
+    <div class="stat"><span>Central bank rate</span><b>{{ pct(rates.base) }}</b></div>
+  </section>
+  <p class="muted">The bank judges the club on its average income over the last 4 weeks ({{ income | money }} a week)
+    and its credit score (300-850). Clean weeks raise the score; bounced payments and missed loan payments lower it.</p>
+
+  <div class="grid2">
+    <div class="panel">
+      <h3>Savings and term deposits</h3>
+      <p class="muted">Savings pay {{ pct(rates.savings) }} a year (follows the base rate), paid every Sunday.
+        Term deposits lock a fixed rate: {% for w in term_weeks %}{{ w }} weeks {{ pct(rates.term[w]) }}{{ ", " if not loop.last }}{% endfor %}.
+        Breaking one early forfeits the interest.</p>
+      <form method="post" action="/club/business/deposit">
+        <input name="amount" inputmode="decimal" placeholder="F$" size="8" required aria-label="Amount in F$">
+        <select name="weeks" aria-label="Account"><option value="0">Savings</option>
+          {% for w in term_weeks %}<option value="{{ w }}">{{ w }}-week term</option>{% endfor %}</select>
+        <button>Deposit</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h3>Overdraft</h3>
+      <p class="muted">Lets payments go through when cash runs out, at {{ pct(rates.overdraft) }} a year on what's used.
+        Up to four weeks of income; 1% arrangement fee on increases. Without one, payments bounce.</p>
+      <form method="post" action="/club/business/overdraft">
+        <input name="limit" value="{{ club.overdraft / 100 }}" inputmode="decimal" size="8" aria-label="Overdraft limit in F$">
+        <button>Set limit</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h3>Borrow</h3>
+      <p class="muted">Unsecured loans at {{ pct(rates.loan) }}, secured on club land at {{ pct(rates.loan_secured) }}
+        (up to 70% of its value). Fixed weekly repayments, collected on Mondays.</p>
+      <form method="post" action="/club/business/quote">
+        <input name="amount" inputmode="decimal" placeholder="F$" size="8" required aria-label="Loan amount in F$"
+               value="{{ (asked.amount / 100) if asked else '' }}">
+        <select name="weeks" aria-label="Term">{% for w in loan_terms %}<option value="{{ w }}" {{ "selected" if asked and asked.weeks == w }}>{{ w }} weeks</option>{% endfor %}</select>
+        <select name="security" aria-label="Security"><option value="">Unsecured</option>
+          {% for p in pledgeable %}<option value="{{ p.id }}" {{ "selected" if asked and asked.security == p.id }}>Secured on plot {{ p.plot.partition('#')[2] }}</option>{% endfor %}</select>
+        <button>Get a quote</button>
+      </form>
+      {% if quote %}
+      <div style="margin-top:8px">
+        {% if quote.payment %}{{ quote.payment | money }} a week at {{ pct(quote.rate) }}; {{ quote.total | money }} repaid in total.{% endif %}
+        {% if quote.approved %}
+        <form method="post" action="/club/business/loan" style="margin-top:6px">
+          <input type="hidden" name="amount" value="{{ asked.amount / 100 }}"><input type="hidden" name="weeks" value="{{ asked.weeks }}">
+          <input type="hidden" name="security" value="{{ asked.security or '' }}">
+          <button>Take the loan</button>
+        </form>
+        {% else %}<div class="muted"><b>The bank says no:</b> {{ quote.reason }}</div>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <h2>Deposits</h2>
+  {% if deposits %}
+  <div class="scroll"><table>
+    <thead><tr><th>Account</th><th class="n">Balance</th><th class="n">Rate</th><th>Matures</th><th></th></tr></thead>
+    <tbody>{% for d in deposits %}
+      <tr><td>{{ "Savings" if d.kind == "savings" else d.weeks ~ "-week term" }} #{{ d.id }}</td><td class="n">{{ d.principal | money }}</td>
+        <td class="n">{{ pct(rates.savings if d.kind == "savings" else d.rate) }}</td>
+        <td>{{ when(d.opened + d.weeks, 1) if d.kind == "term" else "any time" }}</td>
+        <td><form method="post" action="/club/business/withdraw"><input type="hidden" name="id" value="{{ d.id }}">
+          {% if d.kind == "savings" %}<input name="amount" inputmode="decimal" placeholder="all" size="6" aria-label="Amount to withdraw">{% endif %}
+          <button>{{ "Withdraw" if d.kind == "savings" else "Break early" }}</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No deposits.</p>{% endif %}
+
+  <h2>Loans</h2>
+  {% if loans %}
+  <div class="scroll"><table>
+    <thead><tr><th>Loan</th><th class="n">Owed</th><th class="n">Rate</th><th class="n">Weekly</th><th class="n">Paid</th><th class="n">Missed</th><th>Security</th><th></th></tr></thead>
+    <tbody>{% for l in loans %}
+      <tr><td>#{{ l.id }} ({{ l.principal | money }}, {{ l.weeks }} wk)</td><td class="n">{{ l.balance | money }}</td><td class="n">{{ pct(l.rate) }}</td>
+        <td class="n">{{ l.payment | money }}</td><td class="n">{{ l.paid }}/{{ l.weeks }}</td><td class="n {{ 'neg' if l.missed }}">{{ l.missed }}</td>
+        <td>{{ "land #" ~ l.security if l.security else "none" }}</td>
+        <td><form method="post" action="/club/business/repay-loan"><input type="hidden" name="id" value="{{ l.id }}"><button>Pay off (1% fee)</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No loans.</p>{% endif %}
+{% endblock %}

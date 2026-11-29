@@ -140,9 +140,9 @@ def test_scouting_flow():
     assert game.looks_at(me, pid) == 2 and me["scout_days"] == game.SCOUT_DAYS - 2
     c.post("/w/demo/d1/scout")
     assert c.post("/w/demo/d1/scout").status_code == 400  # out of days
-    assert c.post("/club/next-week").status_code == 400  # a new club has no money for the bills
-    c.post("/club/business/money", data={"kind": "equity", "amount": "1000"})
-    c.post("/club/next-week")
+    assert c.post("/club/next-week", follow_redirects=False).status_code == 303  # a new club has no money...
+    me = game.club(c.cookies["club"])
+    assert me["credit"] < 600 and any("BOUNCED" in d["text"] for d in finance.diary_for(me, 1))  # ...so bills bounce
     me = game.club(c.cookies["club"])
     assert me["week"] == 2 and me["scout_days"] == game.SCOUT_DAYS
     other = TestClient(app)
@@ -270,3 +270,78 @@ def test_migrates_clubs_from_before_finance(tmp_path):
     finally:
         game._con.close()
         game._con, game.GAME_DB = saved
+
+
+def rich_club(name: str, district: str = "d1"):
+    """A club whose owner has put a lot of money in (owner cash topped up first, so the ledger still adds up)."""
+    from world import game
+    tok = game.found_club("demo", district, name)
+    game.run("UPDATE person SET cash = cash + 500000000 WHERE token = ?", (tok,))
+    finance.put_in(game.club(tok), 500000000, as_loan=False)
+    return tok
+
+
+def test_bank_deposits_loans_overdraft():
+    from world import bank, game
+    tok = rich_club("Bank Test")
+    c = game.club(tok)
+    bank.open_deposit(c, 100000, 0)
+    bank.open_deposit(c, 200000, 4)
+    with pytest.raises(game.GameError):
+        bank.open_deposit(game.club(tok), 100, 5)  # not a term the bank offers
+    assert game.club(tok)["balance"] == 500000000 - 300000
+    q = bank.quote(game.club(tok), 10 ** 12, 52, None)
+    assert not q["approved"] and "income" in q["reason"]
+    small = max(10000, bank.avg_weekly_income(game.club(tok)) * 2)
+    q = bank.quote(game.club(tok), small, 52, None)
+    assert q["approved"] and q["payment"] * 52 >= small
+    bank.take_loan(game.club(tok), small, 52)
+    for _ in range(5):  # opened in week 1, the 4-week term matures on Monday of week 5
+        finance.next_week(game.club(tok))
+    c = game.club(tok)
+    loan = bank.loans(c)[0]
+    assert loan["paid"] == 5 and loan["balance"] < small
+    assert [d["kind"] for d in bank.deposits(c)] == ["savings"]  # the term deposit matured
+    t = finance.totals(c, 1, c["week"])
+    assert t["interest_received"] > 0 and t["interest_paid"] < 0 and t["deposit_out"] == 200000
+    bank.withdraw(c, bank.deposits(c)[0]["id"])
+    bank.repay_early(game.club(tok), loan["id"])
+    assert not bank.loans(game.club(tok)) and not bank.deposits(game.club(tok))
+    with pytest.raises(game.GameError):
+        bank.set_overdraft(game.club(tok), 10 ** 12)
+    bank.set_overdraft(game.club(tok), 10000)
+    c = game.club(tok)
+    assert c["overdraft"] == 10000 and c["credit"] > 600
+    assert sum(r["amount"] for r in finance.ledger(c, 10 ** 6)) == c["balance"]
+
+
+def test_property_and_default():
+    from world import bank, estate, game
+    tok = rich_club("Land Test")
+    c = game.club(tok)
+    market = estate.market(c)
+    assert len(market) == estate.PLOTS_PER_CITY and all(p["value"] > 0 for p in market)
+    cheap = min(market, key=lambda p: p["value"])
+    estate.buy(c, cheap["id"])
+    with pytest.raises(game.GameError):
+        estate.buy(game.club(rich_club("Rival", "d2")), cheap["id"])  # already held
+    prop = estate.holdings(game.club(tok))[0]
+    estate.set_letting(game.club(tok), prop["id"], True)
+    for _ in range(12):
+        finance.next_week(game.club(tok))
+    c = game.club(tok)
+    assert estate.owned(c, prop["id"])["tenant_rent"] > 0 and finance.totals(c, 1, c["week"])["rent_received"] > 0
+    lease = next(p for p in estate.market(c) if not p["holder"])
+    estate.lease(c, lease["id"])
+    assert any(i[1] == "lease_rent" for i in finance.weekly_items(game.club(tok)))
+    estate.give_up(game.club(tok), estate.holdings(game.club(tok))[1]["id"])
+    # a secured loan that goes unpaid: the bank takes the land
+    c = game.club(tok)
+    game.run("""INSERT INTO loan (club, principal, balance, rate, weeks, payment, opened, missed, security)
+                VALUES (?, 10000000000, 10000000000, 1000, 52, 1000000000, ?, 3, ?)""", (c["id"], c["week"], prop["id"]))
+    bank.open_deposit(c, c["balance"], 52)  # lock all the cash away so the payment bounces
+    finance.next_week(game.club(tok))
+    c = game.club(tok)
+    assert not estate.owned(c, prop["id"]) and c["credit"] == 300
+    assert any("repossessed" in d["text"] for d in finance.diary_for(c, c["week"] - 1))
+    assert sum(r["amount"] for r in finance.ledger(c, 10 ** 6)) == c["balance"]

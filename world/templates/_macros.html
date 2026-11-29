@@ -23,3 +23,11 @@
 {% macro club_heading(club, r, trail, season, wos, phase) %}
 <h1>{{ club.name }}</h1><div class="level" style="text-transform:none">{{ r.name }}, {{ trail[-1].name }} · Season {{ season }}, week {{ wos }} ({{ phase }})</div>
 {% endmacro %}
+
+{% macro biz_nav(section) %}
+<nav class="subtabs" aria-label="Business">
+  {% for key, label in [("finance", "Finance"), ("bank", "Bank"), ("property", "Property")] %}
+  <a href="/club/business{{ '' if key == 'finance' else '/' ~ key }}" {% if section == key %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endmacro %}

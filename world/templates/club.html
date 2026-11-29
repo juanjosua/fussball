@@ -17,7 +17,7 @@
     {% if items %}
     <div class="scroll"><table>
       <thead><tr><th>Day</th><th>What</th><th>Details</th><th class="n">Amount</th></tr></thead>
-      <tbody>{% for day, cat, amount, memo in items | sort %}
+      <tbody>{% for day, cat, amount, memo, _ in items %}
         <tr><td>{{ days[day - 1] }}</td><td>{{ categories[cat][0] }}</td><td>{{ memo }}</td>
           <td class="n {{ 'pos' if amount > 0 else 'neg' }}">{{ amount | money(true) }}</td></tr>{% endfor %}</tbody>
     </table></div>

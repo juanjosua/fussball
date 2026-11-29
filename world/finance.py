@@ -25,6 +25,19 @@ CATEGORIES = {
     "owner_repayment": ("Owner loan repayment", "financing"),
     "dividend": ("Dividends paid", "financing"),
     "opening": ("Opening balance", "financing"),
+    "interest_received": ("Interest received", "income"),
+    "rent_received": ("Rent received", "income"),
+    "property_gain": ("Property gains and losses", "income"),
+    "lease_rent": ("Land lease", "expense"),
+    "property_fees": ("Property taxes and fees", "expense"),
+    "bank_fees": ("Bank fees", "expense"),
+    "bank_loan": ("Bank loans taken", "financing"),
+    "loan_principal": ("Loan repayments (principal)", "financing"),
+    "loan_payment": ("Loan repayment", "financing"),  # forecast line only; posted as interest + principal
+    "deposit_in": ("Into deposits", "asset"),
+    "deposit_out": ("Out of deposits", "asset"),
+    "property_buy": ("Property bought", "asset"),
+    "property_sell": ("Property sold (book value)", "asset"),
 }
 PROFIT_KINDS = ("income", "expense")
 
@@ -81,6 +94,13 @@ def member_target(c: sqlite3.Row) -> int:
 # ---- recurring bills: (day, category, amount, memo); amount signed from the club's view ----
 
 def weekly_items(c: sqlite3.Row, week: int | None = None) -> list[tuple]:
+    """Everything due this week: (day, category, amount, memo, effect); effect tells bank/estate what to update."""
+    from world import bank, estate
+    week = week or c["week"]
+    return sorted(base_items(c, week) + bank.items(c, week) + estate.items(c, week), key=lambda i: i[0])
+
+
+def base_items(c: sqlite3.Row, week: int | None = None) -> list[tuple]:
     week = week or c["week"]
     wi = week_income(c)
     wages = game.wage_bill(c)
@@ -100,7 +120,7 @@ def weekly_items(c: sqlite3.Row, week: int | None = None) -> list[tuple]:
     if c["owner_debt"] and c["owner_rate"]:
         items.append((7, "interest_paid", -round(c["owner_debt"] * c["owner_rate"] / 10000 / 52),
                       f"owner loan at {c['owner_rate'] / 100:.2f}%"))
-    return [i for i in items if i[2]]
+    return [(*i, None) for i in items if i[2]]
 
 
 # ---- the ledger ----
@@ -212,22 +232,29 @@ def set_member_fee(c: sqlite3.Row, cents: int) -> None:
 # ---- the week ----
 
 def next_week(c: sqlite3.Row) -> None:
-    """Play the week day by day: bills on their days, members come and go, then the calendar moves on.
-    Refuses if the club can't cover the week's bills (an overdraft comes with the bank)."""
-    items = weekly_items(c)
-    balance, low = c["balance"], c["balance"]
-    for _, _, amount, _ in sorted(items):
-        balance += amount
-        low = min(low, balance)
-    if low < 0:
-        raise GameError(f"The club can't pay this week's bills: short by F$ {-low / 100:,.2f}. "
-                        "As owner, put money in on the Business page, or cut costs.")
+    """Play the week day by day. Each bill is paid on its day if the club has the cash (or overdraft room);
+    otherwise it bounces, which costs credit score (missed loan payments cost more). Then Sunday: overdraft
+    interest, tenants, members come and go, and the calendar moves on."""
+    from world import bank, estate
     with game.transaction():
-        week = c["week"]
-        for day, category, amount, memo in sorted(items):
-            post(c["id"], category, amount, memo, day)
-            diary(c["id"], week, day, f"{CATEGORIES[category][0]}: {'+' if amount > 0 else '−'}F$ "
-                                      f"{abs(amount) / 100:,.2f} ({memo})")
+        week, bounced = c["week"], 0
+        for item in weekly_items(c):
+            day, category, amount, memo, effect = item
+            now = game.club_by_id(c["id"])
+            label = CATEGORIES[category][0]
+            if amount < 0 and now["balance"] + amount < -now["overdraft"]:
+                bounced += 1
+                diary(c["id"], week, day, f"BOUNCED: {label} of F$ {-amount / 100:,.2f} ({memo}): not enough money.")
+                bank.bounce(now, item, day)
+                continue
+            if effect:
+                bank.apply(now, item, day)
+            else:
+                post(c["id"], category, amount, memo, day)
+            diary(c["id"], week, day, f"{label}: {'+' if amount > 0 else '−'}F$ {abs(amount) / 100:,.2f} ({memo})")
+        bank.end_of_week(c, bounced)
+        estate.end_of_week(c)
+        c = game.club_by_id(c["id"])
         target = member_target(c)
         drift = round((target - c["members"]) * 0.1 + gen.rng(c["token"], week, "members").gauss(0, 1))
         members = max(0, c["members"] + drift)
@@ -248,7 +275,7 @@ def summary(c: sqlite3.Row) -> dict:
     season_start = (season_of(c["week"]) - 1) * SEASON_WEEKS + 1
     lw, sn, al = totals(c, last, last) if last else {}, totals(c, season_start, c["week"]), totals(c, 1, 10 ** 9)
     return {
-        "owner": _owner_cash(c), "items": weekly_items(c), "last_week": lw, "season": sn, "all": al,
+        "owner": _owner_cash(c), "items": weekly_items(c), "last_week": lw, "season_totals": sn, "all": al,
         "last_profit": profit(lw), "season_profit": profit(sn), "all_profit": profit(al),
         "forecast": forecast(c), "distributable": distributable(c), "member_target": member_target(c),
         "typical_fee": default_member_fee(c["seed"], c["district"]), "payroll_rate": payroll_rate(c["seed"], nation_of(c)),

@@ -1,14 +1,16 @@
 {% extends "base.html" %}
-{% from "_macros.html" import club_nav, club_heading %}
+{% from "_macros.html" import club_nav, club_heading, biz_nav %}
 {% block title %}Business · {{ club.name }}{% endblock %}
 {% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
 {% block content %}
   {{ club_nav("business", roles) }}
+  {{ biz_nav("finance") }}
   <section class="stats">
     <div class="stat"><span>Club balance</span><b>{{ club.balance | money }}</b></div>
     <div class="stat"><span>Your personal cash</span><b>{{ owner.cash | money }}</b></div>
     <div class="stat"><span>Club owes you</span><b>{{ club.owner_debt | money }}</b></div>
     <div class="stat"><span>Profit this season</span><b>{{ season_profit | money(true) }}</b></div>
+    <div class="stat"><span>Club net worth</span><b>{{ sheet.net | money }}</b></div>
   </section>
 
   <div class="grid2">
@@ -65,15 +67,35 @@
     </div>
   </div>
 
+  <h2>Balance sheet</h2>
+  <div class="grid2">
+    <div class="scroll"><table>
+      <thead><tr><th>Assets</th><th class="n"></th></tr></thead>
+      <tbody><tr><td>Cash</td><td class="n">{{ [sheet.cash, 0] | max | money }}</td></tr>
+        <tr><td>Savings</td><td class="n">{{ sheet.savings | money }}</td></tr>
+        <tr><td>Term deposits</td><td class="n">{{ sheet.term | money }}</td></tr>
+        <tr><td>Land (market value)</td><td class="n">{{ sheet.land | money }}</td></tr>
+        <tr><td><b>Total</b></td><td class="n"><b>{{ sheet.assets | money }}</b></td></tr></tbody>
+    </table></div>
+    <div class="scroll"><table>
+      <thead><tr><th>Liabilities</th><th class="n"></th></tr></thead>
+      <tbody><tr><td>Bank loans</td><td class="n">{{ sheet.loans | money }}</td></tr>
+        <tr><td>Owed to the owner</td><td class="n">{{ sheet.owner_debt | money }}</td></tr>
+        <tr><td>Overdraft used</td><td class="n">{{ sheet.overdrawn | money }}</td></tr>
+        <tr><td><b>Total</b></td><td class="n"><b>{{ sheet.liabilities | money }}</b></td></tr>
+        <tr><td><b>Net worth</b></td><td class="n"><b>{{ sheet.net | money }}</b></td></tr></tbody>
+    </table></div>
+  </div>
+
   <h2>Profit and loss</h2>
   <div class="scroll"><table>
     <thead><tr><th>Category</th><th class="n">Last week</th><th class="n">This season</th><th class="n">All time</th></tr></thead>
     <tbody>
-    {% for kind, title in [("income", "Income"), ("expense", "Expenses"), ("financing", "Owner and financing (not profit)")] %}
+    {% for kind, title in [("income", "Income"), ("expense", "Expenses"), ("financing", "Owner and loans (not profit)"), ("asset", "Cash moved into or out of other assets (not profit)")] %}
       <tr><td colspan="4"><b>{{ title }}</b></td></tr>
-      {% for key, (label, k) in categories.items() if k == kind and (all.get(key) or season.get(key)) %}
+      {% for key, (label, k) in categories.items() if k == kind and (all.get(key) or season_totals.get(key)) %}
       <tr><td>{{ label }}</td><td class="n">{{ last_week.get(key, 0) | money(true) }}</td>
-        <td class="n">{{ season.get(key, 0) | money(true) }}</td><td class="n">{{ all.get(key, 0) | money(true) }}</td></tr>
+        <td class="n">{{ season_totals.get(key, 0) | money(true) }}</td><td class="n">{{ all.get(key, 0) | money(true) }}</td></tr>
       {% endfor %}
     {% endfor %}
     <tr><td><b>Profit</b></td><td class="n"><b>{{ last_profit | money(true) }}</b></td><td class="n"><b>{{ season_profit | money(true) }}</b></td>
