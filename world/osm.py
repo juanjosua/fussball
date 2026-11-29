@@ -29,15 +29,18 @@ def fetch(lat: float, lon: float, radius: int, kinds: str) -> list[dict]:
     bbox = f"{lat - dlat},{lon - dlon},{lat + dlat},{lon + dlon}"
     # a union of exact tag matches in a bounding box is much cheaper for Overpass than regex + around
     q = "[out:json][timeout:150];(" + "".join(f"node[place={k}]({bbox});" for k in kinds.split("|")) + ");out;"
-    for i, url in enumerate(OVERPASS):  # public servers are often busy: try the next one
-        req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": q}).encode(),
-                                     headers={"User-Agent": USER_AGENT})
-        try:
-            with urllib.request.urlopen(req, timeout=170) as resp:
-                return json.load(resp)["elements"]
-        except OSError:
-            if i == len(OVERPASS) - 1:
-                raise
+    # public servers are often at capacity: back off (as Overpass asks) and try the next server
+    for wait in (0, 15, 30, 60):
+        time.sleep(wait)
+        for url in OVERPASS:
+            req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": q}).encode(),
+                                         headers={"User-Agent": USER_AGENT})
+            try:
+                with urllib.request.urlopen(req, timeout=170) as resp:
+                    return json.load(resp)["elements"]
+            except OSError as e:
+                last = e
+    raise last
 
 
 def latin_name(tags: dict) -> str | None:
@@ -61,7 +64,8 @@ def ensure_districts(city: "gen.Region") -> str:
 def _fetch_city(city: "gen.Region") -> None:
     try:
         _store(city)
-    except Exception:  # Overpass busy or offline: show what we have, retry later
+    except Exception as e:  # Overpass busy or offline: show what we have, retry later
+        print(f"osm: districts for {city.name} ({city.id}) failed: {e!r}", flush=True)
         _failed[city.id] = time.time()
     finally:
         with _lock:

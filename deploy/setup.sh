@@ -18,5 +18,5 @@ cp deploy/fussball.service /etc/systemd/system/fussball.service
 systemctl daemon-reload
 systemctl enable -q fussball
 systemctl restart fussball
-sleep 2
+sleep 6
 curl -fsS -o /dev/null http://127.0.0.1:8001/w/fussball && echo "fussball up"
