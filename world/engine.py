@@ -40,7 +40,7 @@ class Side:
         self.ins = self.t["instructions"]
         squad = {pid: players.true_player(club["seed"], pid)
                  for pid in [s["player"] for s in game.run("SELECT player FROM signed WHERE club = ?", (club["id"],))]}
-        fit_now = {pid: p for pid, p in squad.items() if not p.get("injury_weeks")}
+        fit_now = {pid: p for pid, p in squad.items() if not p.get("injury_weeks") and not p.get("banned")}
         self.on, used = {}, set()  # slot -> player dict
         groups = {k: g for k, g, _, _ in tactics.FORMATIONS[self.t["formation"]]}
         self.groups = groups

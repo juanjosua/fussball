@@ -145,6 +145,8 @@ def run_week(c: sqlite3.Row) -> None:
         for k, s in squad:
             game.run("UPDATE player_state SET age = age + 1 WHERE seed = ? AND player = ?", (c["seed"], k["player"]))
     familiarity = 0.0
+    from world import matchday
+    match_week = matchday.has_match(c, week)
     for k, _ in squad:
         pid = k["player"]
         s = players.state(c["seed"], pid)
@@ -160,7 +162,7 @@ def run_week(c: sqlite3.Row) -> None:
         for d in range(7):
             for sl in range(3):
                 session, intensity = p_plan[(d, sl)]
-                if session == "none":
+                if session == "none" or (match_week and d == 5):  # Saturday is matchday
                     continue
                 label, weights, coach_attr, need, fat, shp, fitn, mor = SESSIONS[session]
                 r = gen.rng(c["token"], pid, week, d, sl)

@@ -61,7 +61,7 @@ def true_player(seed: str, pid: str) -> dict:
         p["overall"] = gen.overall(p["position"], p["attrs"])
         p["potential"] = max(p["potential"], p["overall"])
         p.update({k: s[k] for k in ("fitness", "fatigue", "sharpness", "morale", "happiness", "form", "injury",
-                                    "injury_weeks", "focus", "last_sessions")})
+                                    "injury_weeks", "focus", "last_sessions", "banned", "yellows")})
     return p
 
 

@@ -13,7 +13,7 @@ import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
-from world import finance, game, league
+from world import finance, game, league, matchday
 
 TICK_HOUR_UTC = int(os.environ.get("FUSSBALL_TICK_HOUR", "12"))
 STALE_LOCK = 3600  # seconds after which a crashed tick's lock is ignored
@@ -44,6 +44,10 @@ def tick(seed: str) -> dict:
         return {"seed": seed, "skipped": "another tick is running"}
     week, done, failed = got[0]["week"], 0, 0
     try:
+        try:
+            matchday.play_week(seed, week)  # Saturday's matches, before the clubs' weeks are run
+        except Exception:
+            log.error("matchday failed in week %s:\n%s", week, traceback.format_exc())
         for c in game.run("SELECT * FROM club WHERE seed = ? AND owner IS NOT NULL ORDER BY id", (seed,)):
             try:
                 if c["week"] < week:  # joined before the clock, or missed a tick: bring it up to date

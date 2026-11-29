@@ -26,7 +26,7 @@
     <tbody>{% for f in fixtures %}
       {% if f.week != ns.week %}{% set ns.week = f.week %}<tr><th colspan="3">{{ when(f.week, 6)[:-4] }}, Saturday</th></tr>{% endif %}
       <tr><td style="text-align:right"><a href="/w/{{ seed }}/club/{{ f.home }}">{{ f.home_name }}</a></td>
-        <td class="n" style="text-align:center"><b>{{ (f.home_goals ~ " - " ~ f.away_goals) if f.played else "v" }}</b></td>
+        <td class="n" style="text-align:center"><b>{% if f.played and f.match %}<a href="/w/{{ seed }}/match/{{ f.match }}">{{ f.home_goals }} - {{ f.away_goals }}</a>{% elif f.played %}{{ f.home_goals }} - {{ f.away_goals }}{% else %}v{% endif %}</b></td>
         <td><a href="/w/{{ seed }}/club/{{ f.away }}">{{ f.away_name }}</a></td></tr>
     {% endfor %}</tbody>
   </table></div>

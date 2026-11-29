@@ -871,3 +871,61 @@ def test_match_engine():
     from fastapi.testclient import TestClient
     from world.web import app
     assert TestClient(app).get(f"/w/{seed}/match/{mid}").status_code == 200
+
+
+def test_matchday_on_the_tick():
+    from world import game, league, matchday, players, tick
+    seed = "seasonworld"
+    tok = game.found_club(seed, "d1", "Matchday FC")
+    game.run("UPDATE person SET cash = cash + 500000000 WHERE token = ?", (tok,))
+    finance.put_in(game.club(tok), 500000000, as_loan=False)
+    tick.tick(seed)
+    c = game.club(tok)
+    lg = league.club_league(c)
+    # give the human club a squad (free players of the area), with match bonuses
+    free = [p for d in ("d1", "d2", "d3") for p in gen.footballers(seed, d) if not game.signed_by(seed, p["id"])][:16]
+    for p in free:
+        game.run("""INSERT INTO signed (seed, player, club, wage, since, type, end_week, app_bonus) VALUES (?,?,?,0,?, 'amateur', ?, 500)""",
+                 (seed, p["id"], c["id"], c["week"], c["week"] + 300))
+        players.ensure_state(seed, p["id"])
+    while game.club(tok)["week"] < 20:
+        tick.tick(seed)
+    c = game.club(tok)
+    played = [f for f in league.fixtures(lg["id"], 1) if f["played"]]
+    assert played and all(f["week"] < 20 for f in played)
+    t = league.table(lg["id"], 1)
+    assert sum(x["p"] for x in t) == 2 * len(played)
+    assert sum(x["pts"] for x in t) == sum(3 if f["home_goals"] != f["away_goals"] else 2 for f in played)
+    mine = [f for f in played if c["id"] in (f["home"], f["away"])]
+    assert mine and all(f["match"] for f in mine)
+    tot = finance.totals(c, 1, c["week"])
+    assert tot.get("player_bonuses", 0) < 0 and tot.get("match_costs", 0) < 0
+    if any(f["home"] == c["id"] for f in mine):
+        assert tot.get("matchday", 0) > 0
+    stats = [matchday.season_stats(seed, p["id"], 1) for p in free]
+    assert any(s and s["apps"] for s in stats)
+    assert matchday.form(c) and set(matchday.form(c)) <= {"W", "D", "L"}
+    assert sum(r["amount"] for r in finance.ledger(c, 10 ** 6)) == c["balance"]
+
+
+def test_suspensions_and_forfeits():
+    import random as _r
+    from world import game, matchday, players
+    tok = rich_club("Discipline FC")
+    c = game.club(tok)
+    pool = [p for d in ("d3", "d2", "d1") for p in gen.footballers("demo", d) if not game.signed_by("demo", p["id"])][:6]
+    for p in pool:
+        sign_direct(tok, p["id"], "amateur")
+    assert len(matchday.available(c)) == 6 < matchday.MIN_PLAYERS  # would forfeit
+    pid = pool[0]["id"]
+    side = {"players": [{"id": pid, "name": "X", "position": "DF", "minutes": 90, "rating": 5.0, "goals": 0, "assists": 0,
+                         "yellow": 2, "red": True, "injured": False, "energy": 40, "started": True}]}
+    matchday.apply_player_effects(c, side, -1, _r.Random(1), c["week"])
+    st = players.state("demo", pid)
+    assert st["banned"] == 1 and st["fatigue"] >= 36 and st["sharpness"] > 50
+    matchday.apply_player_effects(c, {"players": []}, 0, _r.Random(2), c["week"])  # he sits one out
+    assert players.state("demo", pid)["banned"] == 0
+    game.run("UPDATE player_state SET yellows = 4 WHERE seed = 'demo' AND player = ?", (pid,))
+    side["players"][0].update(yellow=1, red=False)
+    matchday.apply_player_effects(c, side, 1, _r.Random(3), c["week"])
+    assert players.state("demo", pid)["banned"] == 1 and players.state("demo", pid)["yellows"] == 0

@@ -158,6 +158,14 @@ MIGRATIONS = [
         home INTEGER NOT NULL, away INTEGER NOT NULL, home_goals INTEGER NOT NULL, away_goals INTEGER NOT NULL, data TEXT NOT NULL);
     CREATE INDEX match_home ON match(home);
     CREATE INDEX match_away ON match(away);""",
+    """ALTER TABLE player_state ADD COLUMN banned INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE player_state ADD COLUMN yellows INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE fixture ADD COLUMN match INTEGER;
+    ALTER TABLE club ADD COLUMN ticket_price INTEGER;
+    CREATE TABLE player_season (seed TEXT NOT NULL, player TEXT NOT NULL, season INTEGER NOT NULL, club INTEGER NOT NULL,
+        apps INTEGER NOT NULL DEFAULT 0, starts INTEGER NOT NULL DEFAULT 0, minutes INTEGER NOT NULL DEFAULT 0,
+        goals INTEGER NOT NULL DEFAULT 0, assists INTEGER NOT NULL DEFAULT 0, yellow INTEGER NOT NULL DEFAULT 0,
+        red INTEGER NOT NULL DEFAULT 0, rating_sum REAL NOT NULL DEFAULT 0, PRIMARY KEY (seed, player, season, club));""",
 ]
 
 _lock = threading.RLock()

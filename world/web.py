@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import academy, bank, engine, estate, facilities, finance, game, gen, league, market, players, sponsors, staff, tactics, tick, training
+from world import academy, bank, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 DEV = os.environ.get("FUSSBALL_DEV") == "1"  # local development: a button to run the daily tick now
@@ -207,7 +207,8 @@ def player_page(request: Request, seed: str, pid: str, error: str | None = None,
         "scouts": staff.available_here(c, p["district"]), "types": players.TYPES, "lengths": players.LENGTHS,
         "contract_hint": players.scout_hint(c, pid, looks), "release_cost": players.release_cost(c, pid) if mine else 0,
         "pstate": players.state(seed, pid) if mine else None, "traits": {t: raw[t] for t in players.TRAITS} if mine else None,
-        "living": game.round5(game.local_income(c["seed"], c["district"]) / 52 * 100)},
+        "living": game.round5(game.local_income(c["seed"], c["district"]) / 52 * 100),
+        "stats": matchday.season_stats(seed, pid, finance.season_of(c["week"]))},
         status_code=400 if error else 200)
 
 
@@ -286,7 +287,7 @@ def overview(request: Request, error: str | None = None):
     ctx.update(diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
                squad_size=len(game.squad(c)), owner=finance._owner_cash(c), dev=DEV, tick_hour=tick.TICK_HOUR_UTC,
                next_in=f"{left.seconds // 3600}h {left.seconds % 3600 // 60}m", lg=league.club_league(c),
-               next_match=league.next_fixture(c), matches=engine.recent(c["id"]))
+               next_match=league.next_fixture(c), matches=engine.recent(c["id"]), form=matchday.form(c))
     return templates.TemplateResponse(request, "club.html", ctx, status_code=400 if error else 200)
 
 
@@ -309,7 +310,7 @@ def next_week(request: Request):
 
 BUSINESS_PAGES = {"finance": "business.html", "bank": "bank.html", "property": "property.html",
                   "facilities": "facilities.html", "sponsors": "sponsors.html", "market": "market.html"}
-ACTION_PAGE = {"money": "finance", "owner-rate": "finance", "budgets": "finance", "member-fee": "finance",
+ACTION_PAGE = {"money": "finance", "owner-rate": "finance", "budgets": "finance", "member-fee": "finance", "ticket-price": "finance",
                "deposit": "bank", "withdraw": "bank", "loan": "bank", "repay-loan": "bank", "overdraft": "bank",
                "quote": "bank", "buy": "property", "lease": "property", "give-up": "property", "let": "property",
                "build": "facilities", "demolish": "facilities", "run-business": "facilities",
@@ -323,6 +324,7 @@ def business(request: Request, section: str = "finance", error: str | None = Non
         return no_club()
     ctx = club_ctx(request, c, error, note)
     ctx.update(finance.summary(c), section=section, sheet=bank.balance_sheet(c), rates=bank.rates(c),
+               ticket=matchday.ticket_price(c), typical_ticket=matchday.typical_price(c), capacity=matchday.capacity(c),
                loan_terms=bank.LOAN_TERMS, term_weeks=list(bank.TERM_DEPOSITS), **(extra or {}))
     if section == "bank":
         ctx.update(deposits=bank.deposits(c), loans=bank.loans(c), income=bank.avg_weekly_income(c),
@@ -384,6 +386,11 @@ async def business_action(request: Request, action: str):
             finance.set_budgets(c, cents(form.get("wage_budget", "")), cents(form.get("transfer_budget", "")))
         elif action == "member-fee":
             finance.set_member_fee(c, cents(form.get("fee", "")))
+        elif action == "ticket-price":
+            price = cents(form.get("price", ""))
+            if not 0 <= price <= 100_000_00:
+                raise game.GameError("Ticket price: F$ 0 to 100,000.")
+            game.run("UPDATE club SET ticket_price = ? WHERE id = ?", (price, c["id"]))
         elif action == "deposit":
             bank.open_deposit(c, cents(form.get("amount", "")), int(form.get("weeks", "0")))
         elif action == "withdraw":
@@ -623,6 +630,9 @@ def team_page(request: Request):
     reports = [p for p in game.reports(c) if not p["mine"]]
     squad = game.squad(c)
     ctx = club_ctx(request, c)
+    season = finance.season_of(c["week"])
+    for p in squad:
+        p["stats"] = matchday.season_stats(c["seed"], p["id"], season)
     ctx.update(reports=reports, squad=squad, scout_days=game.SCOUT_DAYS, squad_max=game.SQUAD_MAX,
                scouts=staff.scouts(c), staff_count=len(staff.team(c)), staff_limit=staff.limit(c),
                city_name=lambda cid: gen.region(c["seed"], cid).name,

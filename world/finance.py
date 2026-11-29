@@ -63,6 +63,9 @@ CATEGORIES = {
     "player_compensation": ("Player contract payouts", "expense"),
     "training": ("Training equipment", "expense"),
     "academy": ("Academy players", "expense"),
+    "matchday": ("Matchday income", "income"),
+    "match_costs": ("Match costs (officials, travel)", "expense"),
+    "player_bonuses": ("Player match bonuses", "expense"),
 }
 PROFIT_KINDS = ("income", "expense")
 

@@ -80,6 +80,16 @@
   </div>
   {% endif %}
 
+  {% if stats %}
+  <h2>This season</h2>
+  <section class="stats">
+    <div class="stat"><span>Appearances</span><b>{{ stats.apps }} ({{ stats.starts }} starts)</b></div>
+    <div class="stat"><span>Goals / assists</span><b>{{ stats.goals }} / {{ stats.assists }}</b></div>
+    <div class="stat"><span>Average rating</span><b>{{ stats.rating }}</b></div>
+    <div class="stat"><span>Cards</span><b>{{ stats.yellow }} yellow, {{ stats.red }} red</b></div>
+  </section>
+  {% endif %}
+
   <h2>Attributes{% if not mine %} (scout estimates){% endif %}</h2>
   <div class="scroll"><table>
     <thead><tr><th>Attribute</th><th>{{ "Value" if mine else "Estimate" }}</th></tr></thead>

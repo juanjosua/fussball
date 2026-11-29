@@ -58,6 +58,16 @@
     </div>
 
     <div class="panel">
+      <h3>Tickets</h3>
+      <p class="muted">Home matches only. A typical price here is {{ typical_ticket | money }}; cheaper tickets bring bigger
+        crowds (up to the ground's {{ capacity | num }}: stands plus people along the touchline). Rain keeps people away.</p>
+      <form method="post" action="/club/business/ticket-price">
+        <label for="tp" style="align-self:center">Ticket price F$</label>
+        <input id="tp" name="price" value="{{ ticket / 100 }}" size="6" inputmode="decimal"><button>Set</button>
+      </form>
+    </div>
+
+    <div class="panel">
       <h3>Next 4 weeks if nothing changes</h3>
       <div class="scroll"><table>
         <thead><tr><th>Week</th><th class="n">Net</th><th class="n">Balance after</th></tr></thead>
