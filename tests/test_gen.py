@@ -152,7 +152,7 @@ def test_scouting_flow():
 
 def test_signing():
     from fastapi.testclient import TestClient
-    from world import game
+    from world import game, players
     from world.web import app
     a, b = TestClient(app), TestClient(app)
     a.post("/w/demo/d1/found", data={"name": "Bandung Utama"})
@@ -164,34 +164,84 @@ def test_signing():
     seen_a = {p["id"] for p in game.reports(ca)}
     both = [pid for pid in seen_a if game.looks_at(cb, pid)]
     pid = max(both or seen_a, key=lambda x: gen.footballer("demo", x)["overall"])
-    p = gen.footballer("demo", pid)
+    p = players.true_player("demo", pid)
     ask = game.wage_ask(ca, p)
     lo, hi = game.ask_hint(ca, p, 1)
     assert lo <= ask <= hi and ask % 500 == 0
+    kind = players.wanted_type(ca, p)
+    living = game.round5(game.local_income("demo", "d1") / 52 * 100)
+    wage = 0 if kind == "amateur" else max(ask, living if kind == "pro" else 500)
+    terms = lambda w: {"type": kind, "wage": w / 100, "weeks": "52"}
     a.post("/club/business/budgets", data={"wage_budget": "0", "transfer_budget": "0"})
-    if ask:
-        assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask / 100}).status_code == 400  # over budget
-    a.post("/club/business/budgets", data={"wage_budget": str(ask / 100 + 50), "transfer_budget": "0"})
-    if ask:  # low offer is refused, and he won't talk again this week
-        assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": (ask - 500) / 100}).status_code == 400
-        assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask / 100}).status_code == 400
+    if wage:
+        assert a.post(f"/w/demo/p/{pid}/offer", data=terms(wage)).status_code == 400  # over budget
+    a.post("/club/business/budgets", data={"wage_budget": str(wage / 100 + 50), "transfer_budget": "0"})
+    if ask and kind != "pro":  # low offer is refused, and he won't talk again this week
+        assert a.post(f"/w/demo/p/{pid}/offer", data=terms(max(500, ask - 1500))).status_code == 400
+        assert a.post(f"/w/demo/p/{pid}/offer", data=terms(wage)).status_code == 400
         a.post("/club/next-week")
         ca = game.club(a.cookies["club"])
-    r = a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask / 100}, follow_redirects=False)
+    r = a.post(f"/w/demo/p/{pid}/offer", data=terms(wage), follow_redirects=False)
     assert r.status_code == 303 and game.signed_by("demo", pid)["club"] == ca["id"]
+    assert game.signed_by("demo", pid)["type"] == kind and players.state("demo", pid)
     assert p["name"] in a.get("/club/team").text and str(p["overall"]) in a.get(f"/w/demo/p/{pid}").text
     if game.looks_at(cb, pid):  # the other manager can't sign him now
-        assert b.post(f"/w/demo/p/{pid}/offer", data={"wage": "1000"}).status_code == 400
+        assert b.post(f"/w/demo/p/{pid}/offer", data={"type": "pro", "wage": "1000", "weeks": "52"}).status_code == 400
     ca = game.club(a.cookies["club"])
     expected = ca["balance"] + sum(i[2] for i in finance.weekly_items(ca))
     a.post("/club/next-week")
     ca = game.club(a.cookies["club"])
     assert ca["balance"] == expected
-    wages = finance.totals(ca, ca["week"] - 1, ca["week"] - 1).get("player_wages", 0)
-    assert wages == -ask
+    assert finance.totals(ca, ca["week"] - 1, ca["week"] - 1).get("player_wages", 0) == -wage
+    cost = players.release_cost(ca, pid)
     a.post(f"/w/demo/p/{pid}/release")
     assert game.signed_by("demo", pid) is None
-    assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": "10000000"}).status_code == 400  # out of range
+    if cost:
+        assert finance.totals(game.club(a.cookies["club"]), 1, 10 ** 6)["player_compensation"] == -cost
+
+
+def test_contract_terms_and_mood():
+    from world import game, players
+    tok = rich_club("Contracts FC")
+    finance.set_budgets(game.club(tok), 10 ** 9, 0)
+    game.visit(game.club(tok), "d2")
+    c = game.club(tok)
+    pid = max((r["id"] for r in game.reports(c)), key=lambda x: players.true_player("demo", x)["overall"])
+    p = players.true_player("demo", pid)
+    living = game.round5(game.local_income("demo", "d1") / 52 * 100)
+    base = {"type": "semi-pro", "wage": 0, "weeks": 52, "signing_fee": 0, "app_bonus": 0, "goal_bonus": 0, "cs_bonus": 0,
+            "win_bonus": 0, "release_clause": None, "promo_rise": 0}
+    for bad in ({"type": "amateur", "wage": 500}, {"type": "semi-pro", "wage": 0}, {"type": "pro", "wage": living - 500},
+                {"weeks": 30}):
+        with pytest.raises(game.GameError):
+            players.offer(c, pid, {**base, "wage": 500, **bad})
+    # a big signing-on fee can stand in for wages
+    ask = game.wage_ask(c, p)
+    t = {**base, "type": "pro", "wage": living, "signing_fee": int(ask * 52 * 2)}
+    assert players.offer(c, pid, t)
+    c = game.club(tok)
+    assert finance.totals(c, 1, c["week"])["signing_fees"] == -t["signing_fee"]
+    k = game.signed_by("demo", pid)
+    assert k["end_week"] == c["week"] + 52 and k["type"] == "pro"
+    # renewal on the same player
+    assert players.offer(c, pid, {**t, "weeks": 104, "signing_fee": 0, "wage": living * 3})
+    assert game.signed_by("demo", pid)["end_week"] == c["week"] + 104
+    # unpaid wages make players unhappy
+    s0 = players.state("demo", pid)["happiness"]
+    players.end_of_week(game.club(tok), wages_bounced=True)
+    assert players.state("demo", pid)["happiness"] == max(1, s0 - 4)
+    # injuries heal
+    game.run("UPDATE player_state SET injury = 'sprained ankle', injury_weeks = 1 WHERE seed = 'demo' AND player = ?", (pid,))
+    finance.next_week(game.club(tok))
+    st = players.state("demo", pid)
+    assert st["injury"] is None and st["injury_weeks"] == 0
+    # contracts run out and the player becomes a free agent
+    game.run("UPDATE signed SET end_week = ? WHERE seed = 'demo' AND player = ?", (game.club(tok)["week"] + 1, pid))
+    finance.next_week(game.club(tok))
+    assert game.signed_by("demo", pid) is None and players.state("demo", pid)  # his state stays with him
+    from fastapi.testclient import TestClient
+    from world.web import app
+    assert TestClient(app, cookies={"club": tok}).get(f"/w/demo/p/{pid}").status_code == 200
 
 
 def test_owner_money_and_ledger():

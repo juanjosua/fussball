@@ -59,6 +59,8 @@ CATEGORIES = {
     "staff_compensation": ("Staff compensation", "expense"),
     "recruitment": ("Recruitment", "expense"),
     "scouting": ("Scouting and travel", "expense"),
+    "signing_fees": ("Signing-on fees", "expense"),
+    "player_compensation": ("Player contract payouts", "expense"),
 }
 PROFIT_KINDS = ("income", "expense")
 
@@ -281,13 +283,14 @@ def next_week(c: sqlite3.Row) -> None:
     interest, tenants, members come and go, and the calendar moves on."""
     from world import bank, estate, facilities
     with game.transaction():
-        week, bounced = c["week"], 0
+        week, bounced, bounced_cats = c["week"], 0, set()
         for item in weekly_items(c):
             day, category, amount, memo, effect = item
             now = game.club_by_id(c["id"])
             label = CATEGORIES[category][0]
             if amount < 0 and now["balance"] + amount < -now["overdraft"]:
                 bounced += 1
+                bounced_cats.add(category)
                 diary(c["id"], week, day, f"BOUNCED: {label} of F$ {-amount / 100:,.2f} ({memo}): not enough money.")
                 bank.bounce(now, item, day)
                 facilities.bounce(now, item, day)
@@ -302,10 +305,11 @@ def next_week(c: sqlite3.Row) -> None:
         bank.end_of_week(c, bounced)
         estate.end_of_week(c)
         facilities.end_of_week(c)
-        from world import market, sponsors, staff
+        from world import market, players, sponsors, staff
         sponsors.end_of_week(c)
         market.end_of_week(c)
         staff.end_of_week(c)
+        players.end_of_week(c, "player_wages" in bounced_cats)
         c = game.club_by_id(c["id"])
         target = member_target(c)
         drift = round((target - c["members"]) * 0.1 + gen.rng(c["token"], week, "members").gauss(0, 1))

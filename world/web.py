@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import bank, estate, facilities, finance, game, gen, market, sponsors, staff
+from world import bank, estate, facilities, finance, game, gen, market, players, sponsors, staff
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 COOKIE = "club"  # holds the person's token (named before people existed)
@@ -126,7 +126,7 @@ def player_page(request: Request, seed: str, pid: str, error: str | None = None,
     looks = game.looks_at(c, pid) if c else 0
     if not looks:  # unscouted players stay hidden, so ids can't be used to peek
         raise HTTPException(404, "Your scouts haven't found this player.")
-    raw = gen.footballer(seed, pid)
+    raw = players.true_player(seed, pid)
     owner = game.signed_by(seed, pid)
     mine = bool(owner and owner["club"] == c["id"])
     s = game.seen_row(c, pid)
@@ -138,13 +138,16 @@ def player_page(request: Request, seed: str, pid: str, error: str | None = None,
         + [gen.region(seed, p["district"])], "club": c, "error": error, "note": note, "max_looks": game.MAX_LOOKS,
         "owner": owner, "mine": mine, "hint": game.ask_hint(c, raw, looks), "refused": refused,
         "manager": "manager" in game.roles(c, token(request)), "wage_room": c["wage_budget"] - game.wage_bill(c),
-        "scouts": staff.available_here(c, p["district"])},
+        "scouts": staff.available_here(c, p["district"]), "types": players.TYPES, "lengths": players.LENGTHS,
+        "contract_hint": players.scout_hint(c, pid, looks), "release_cost": players.release_cost(c, pid) if mine else 0,
+        "pstate": players.state(seed, pid) if mine else None, "traits": {t: raw[t] for t in players.TRAITS} if mine else None,
+        "living": game.round5(game.local_income(c["seed"], c["district"]) / 52 * 100)},
         status_code=400 if error else 200)
 
 
 @app.get("/w/{seed}/p/{pid}")
 def player(request: Request, seed: str, pid: str, signed: int = 0):
-    return player_page(request, seed, pid, note="He signed! Welcome to the squad." if signed else None)
+    return player_page(request, seed, pid, note={1: "He signed! Welcome to the squad.", 2: "He signed a new contract."}.get(signed))
 
 
 @app.post("/w/{seed}/p/{pid}/watch")
@@ -160,24 +163,37 @@ def watch(request: Request, seed: str, pid: str, scout_id: int = Form(0)):
 
 
 @app.post("/w/{seed}/p/{pid}/offer")
-def offer(request: Request, seed: str, pid: str, wage: str = Form(...)):
+async def offer(request: Request, seed: str, pid: str):
     c = my_club(request, seed, need="manager")
     if not c:
         raise HTTPException(404, "Your scouts haven't found this player.")
+    f = await request.form()
     try:
-        ok = game.offer(c, pid, cents(wage))
+        clause = (f.get("release_clause") or "").strip()
+        terms = {"type": f.get("type", ""), "wage": cents(f.get("wage") or "0"), "weeks": int(f.get("weeks") or 0),
+                 "signing_fee": cents(f.get("signing_fee") or "0"), "app_bonus": cents(f.get("app_bonus") or "0"),
+                 "goal_bonus": cents(f.get("goal_bonus") or "0"), "cs_bonus": cents(f.get("cs_bonus") or "0"),
+                 "win_bonus": cents(f.get("win_bonus") or "0"), "release_clause": cents(clause) if clause else None,
+                 "promo_rise": int(float(f.get("promo_rise") or 0))}
+        renewal = bool(game.signed_by(seed, pid))
+        ok = players.offer(c, pid, terms)
     except game.GameError as e:
         return player_page(request, seed, pid, error=str(e))
+    except ValueError:
+        return player_page(request, seed, pid, error="Enter numbers in the contract form.")
     if not ok:
         return player_page(request, seed, pid, error="He turned your offer down. He won't talk again until next week.")
-    return RedirectResponse(f"/w/{seed}/p/{pid}?signed=1", status_code=303)
+    return RedirectResponse(f"/w/{seed}/p/{pid}?signed={2 if renewal else 1}", status_code=303)
 
 
 @app.post("/w/{seed}/p/{pid}/release")
 def release(request: Request, seed: str, pid: str):
     c = my_club(request, seed, need="manager")
     if c:
-        game.release(c, pid)
+        try:
+            players.release(c, pid)
+        except game.GameError as e:
+            return player_page(request, seed, pid, error=str(e))
     return RedirectResponse("/club/team", status_code=303)
 
 

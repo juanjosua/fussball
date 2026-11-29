@@ -22,11 +22,15 @@
   <h2>Squad</h2>
   {% if squad %}
   <div class="scroll"><table>
-    <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th>District</th><th class="n">Overall</th><th>Potential (est.)</th><th class="n">Wage/week</th></tr></thead>
+    <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th>District</th><th class="n">Overall</th><th>Potential (est.)</th>
+      <th>Contract</th><th class="n">Wage/week</th><th>Ends</th><th class="n">Morale</th><th class="n">Happy</th><th class="n">Fit</th><th>Injury</th></tr></thead>
     <tbody>{% for p in squad %}
       <tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td>
         <td><a href="/w/{{ seed }}/{{ p.district }}">{{ names[p.district] }}</a></td><td class="n">{{ p.overall }}</td>
-        <td>{{ est(p.est_potential) }}</td><td class="n">{{ p.wage | money }}</td></tr>
+        <td>{{ est(p.est_potential) }}</td><td>{{ p.contract.type }}</td><td class="n">{{ p.wage | money }}</td>
+        <td>{{ when(p.contract.end_week, 1)[:-4] }}</td><td class="n">{{ p.morale }}</td>
+        <td class="n {{ 'neg' if p.happiness <= 5 }}">{{ p.happiness }}</td><td class="n">{{ p.fitness }}%</td>
+        <td>{{ (p.injury ~ " (" ~ p.injury_weeks ~ " wk)") if p.injury else "" }}</td></tr>
     {% endfor %}</tbody>
   </table></div>
   {% else %}<p class="muted">No players yet. Open a scouted footballer and offer him a contract; weak amateurs often play for free.</p>{% endif %}

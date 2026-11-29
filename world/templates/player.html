@@ -1,13 +1,32 @@
 {% extends "base.html" %}
 {% from "_macros.html" import est %}
 {% block title %}{{ p.name }}{% endblock %}
-{% block heading %}<h1>{{ p.name }}</h1><div class="level" style="text-transform:none">{{ p.position }} · {{ p.age }} · {{ p.job }} in {{ r.name }}</div>{% endblock %}
+{% block heading %}<h1>{{ p.name }}</h1><div class="level" style="text-transform:none">{{ p.position }} · {{ p.age }} · {{ "footballer" if mine and owner.type == "pro" else p.job }} in {{ r.name }}</div>{% endblock %}
+{% macro contract_form(action_label, defaults) %}
+  <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/offer" class="contract" style="margin-top:8px; display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:8px">
+    <label>Type<br><select name="type">{% for t in types %}<option value="{{ t }}" {{ "selected" if t == defaults.type }}>{{ t }}</option>{% endfor %}</select></label>
+    <label>Wage F$ / week<br><input name="wage" inputmode="decimal" value="{{ defaults.wage }}" size="8"></label>
+    <label>Length<br><select name="weeks">{% for w in lengths %}<option value="{{ w }}" {{ "selected" if w == defaults.weeks }}>{{ w }} weeks</option>{% endfor %}</select></label>
+    <label>Signing-on fee F$<br><input name="signing_fee" inputmode="decimal" value="{{ defaults.signing_fee }}" size="8"></label>
+    <label>Appearance bonus F$<br><input name="app_bonus" inputmode="decimal" value="{{ defaults.app_bonus }}" size="8"></label>
+    <label>Win bonus F$<br><input name="win_bonus" inputmode="decimal" value="{{ defaults.win_bonus }}" size="8"></label>
+    <label>Goal bonus F$<br><input name="goal_bonus" inputmode="decimal" value="{{ defaults.goal_bonus }}" size="8"></label>
+    <label>Clean-sheet bonus F$<br><input name="cs_bonus" inputmode="decimal" value="{{ defaults.cs_bonus }}" size="8"></label>
+    <label>Release clause F$ (blank: none)<br><input name="release_clause" inputmode="decimal" value="{{ defaults.release_clause }}" size="8"></label>
+    <label>Rise on promotion %<br><input name="promo_rise" inputmode="decimal" value="{{ defaults.promo_rise }}" size="4"></label>
+    <div style="align-self:end"><button>{{ action_label }}</button></div>
+  </form>
+{% endmacro %}
 {% block content %}
   <section class="stats">
     {% if mine %}
     <div class="stat"><span>Overall</span><b>{{ p.overall }}</b></div>
     <div class="stat"><span>Potential (est.)</span><b>{{ p.est_potential[0] }}–{{ p.est_potential[1] }}</b></div>
-    <div class="stat"><span>Wage</span><b style="text-transform:none">{{ owner.wage | money }}/week</b></div>
+    <div class="stat"><span>Contract</span><b style="text-transform:none">{{ owner.type }}, {{ owner.wage | money }}/week</b></div>
+    <div class="stat"><span>Morale / happiness</span><b>{{ pstate.morale }} / {{ pstate.happiness }}</b></div>
+    <div class="stat"><span>Fitness / sharpness</span><b>{{ pstate.fitness }}% / {{ pstate.sharpness }}%</b></div>
+    <div class="stat"><span>Fatigue</span><b>{{ pstate.fatigue }}%</b></div>
+    <div class="stat"><span>Injury</span><b style="text-transform:none">{{ (pstate.injury ~ ", " ~ pstate.injury_weeks ~ " wk") if pstate.injury else "none" }}</b></div>
     {% else %}
     <div class="stat"><span>Overall (est.)</span><b>{{ p.est_overall[0] }}–{{ p.est_overall[1] }}</b></div>
     <div class="stat"><span>Potential (est.)</span><b>{{ p.est_potential[0] }}–{{ p.est_potential[1] }}</b></div>
@@ -17,11 +36,26 @@
 
   {% if mine %}
   <div class="panel">
-    In your squad since week {{ owner.since }}.
-    {% if manager %}<form method="post" action="/w/{{ seed }}/p/{{ p.id }}/release" onsubmit="return confirm('Release this player? He becomes a free agent.')"><button>Release</button></form>{% endif %}
+    <h3>Contract</h3>
+    {{ owner.type | capitalize }} since {{ when(owner.since, 1)[:-4] }}, ends {{ when(owner.end_week, 1)[:-4] }}. Wage {{ owner.wage | money }} a week.
+    Bonuses: appearance {{ owner.app_bonus | money }}, win {{ owner.win_bonus | money }}, goal {{ owner.goal_bonus | money }},
+    clean sheet {{ owner.cs_bonus | money }}. Release clause: {{ owner.release_clause | money if owner.release_clause else "none" }}.
+    Rise on promotion: {{ owner.promo_rise }}%.
+    <div class="muted">Personality: {% for t, v in traits.items() %}{{ t }} {{ v }}{{ ", " if not loop.last }}{% endfor %}.</div>
+    {% if manager %}
+    <details style="margin-top:8px"><summary><b>Offer a new contract</b></summary>
+      {% if refused %}<div class="muted">He turned you down this week.</div>{% else %}
+      {{ contract_form("Offer new contract", {"type": owner.type, "wage": owner.wage / 100, "weeks": 52, "signing_fee": 0,
+          "app_bonus": owner.app_bonus / 100, "win_bonus": owner.win_bonus / 100, "goal_bonus": owner.goal_bonus / 100,
+          "cs_bonus": owner.cs_bonus / 100, "release_clause": (owner.release_clause / 100) if owner.release_clause else "",
+          "promo_rise": owner.promo_rise}) }}{% endif %}
+    </details>
+    <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/release" style="margin-top:8px" data-confirm="Release him? The club pays up {{ release_cost | money }} and he becomes a free agent." onsubmit="return confirm(this.dataset.confirm)">
+      <button>Release (pay up {{ release_cost | money }})</button></form>
+    {% endif %}
   </div>
   {% elif owner %}
-  <div class="panel">Plays for <b>{{ owner.club_name }}</b>.</div>
+  <div class="panel">Plays for <b>{{ owner.club_name }}</b> ({{ owner.type }}){% if owner.release_clause %}, release clause {{ owner.release_clause | money }}{% endif %}.</div>
   {% elif manager %}
   <div class="panel">
     {% if scouts %}<form method="post" action="/w/{{ seed }}/p/{{ p.id }}/watch">
@@ -30,17 +64,18 @@
     {% else %}Nobody at the club covers this player's city right now.{% endif %}
   </div>
   <div class="panel">
-    <b>Offer a contract.</b>
-    Your scouts think he'd want {% if hint[0] == 0 %}little or nothing, up to {{ hint[1] | money }}{% else %}{{ hint[0] | money }}–{{ hint[1] | money }}{% endif %} a week.
-    Room left in the wage budget: {{ wage_room | money }} a week. If he says no, he won't talk again until next week.
+    <h3>Offer a contract</h3>
+    Your scouts think he'd want {% if hint[0] == 0 %}little or nothing, up to {{ hint[1] | money }}{% else %}{{ hint[0] | money }}–{{ hint[1] | money }}{% endif %} a week
+    in total. {{ contract_hint or "Watch him again to learn what kind of contract he's after." }}
+    <div class="muted">Amateurs get no wage and keep their day job; semi-pros keep a part-time job; a pro gives up his job, so
+      the wage must be at least {{ living | money }} a week. He weighs everything: wage, signing-on fee (spread over the
+      contract), bonuses (by how likely they are), length, a release clause and a promotion rise. Room left in the wage
+      budget: {{ wage_room | money }} a week. If he says no, he won't talk again until next week.</div>
     {% if refused %}<div class="muted">He turned you down this week.</div>
     {% else %}
-    <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/offer" style="margin-top:8px">
-      <label for="wage" style="align-self:center">F$</label>
-      <input id="wage" name="wage" type="number" min="0" step="any" value="{{ ((hint[0] + hint[1]) / 2 / 500) | round | int * 5 }}" required>
-      <span style="align-self:center">/ week</span>
-      <button>Make offer</button>
-    </form>
+    {% set mid = ((hint[0] + hint[1]) / 2 / 500) | round | int * 5 %}
+    {{ contract_form("Make offer", {"type": "amateur" if mid == 0 else "semi-pro", "wage": mid, "weeks": 52, "signing_fee": 0,
+        "app_bonus": 0, "win_bonus": 0, "goal_bonus": 0, "cs_bonus": 0, "release_clause": "", "promo_rise": 0}) }}
     {% endif %}
   </div>
   {% endif %}

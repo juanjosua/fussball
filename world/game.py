@@ -108,6 +108,20 @@ MIGRATIONS = [
     ALTER TABLE seen ADD COLUMN judging_ability INTEGER NOT NULL DEFAULT 10;
     ALTER TABLE seen ADD COLUMN judging_potential INTEGER NOT NULL DEFAULT 10;
     UPDATE club SET scout_days = 5;""",
+    """CREATE TABLE player_state (seed TEXT NOT NULL, player TEXT NOT NULL, attrs TEXT NOT NULL,
+        fitness INTEGER NOT NULL DEFAULT 90, fatigue INTEGER NOT NULL DEFAULT 0, sharpness INTEGER NOT NULL DEFAULT 50,
+        morale INTEGER NOT NULL DEFAULT 12, happiness INTEGER NOT NULL DEFAULT 12, form REAL NOT NULL DEFAULT 6.0,
+        injury TEXT, injury_weeks INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (seed, player));
+    ALTER TABLE signed ADD COLUMN type TEXT NOT NULL DEFAULT 'semi-pro';
+    ALTER TABLE signed ADD COLUMN end_week INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE signed ADD COLUMN signing_fee INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE signed ADD COLUMN app_bonus INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE signed ADD COLUMN goal_bonus INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE signed ADD COLUMN cs_bonus INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE signed ADD COLUMN win_bonus INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE signed ADD COLUMN release_clause INTEGER;
+    ALTER TABLE signed ADD COLUMN promo_rise INTEGER NOT NULL DEFAULT 0;
+    UPDATE signed SET type = CASE WHEN wage > 0 THEN 'semi-pro' ELSE 'amateur' END, end_week = since + 52;""",
 ]
 
 _lock = threading.RLock()
@@ -240,9 +254,10 @@ def found_club(seed: str, district: str, name: str, token: str | None = None) ->
 def wage_ask(c: sqlite3.Row, p: dict) -> int:
     """Weekly wage (cents) a footballer wants from this club, relative to local weekly income: weak amateurs play
     for free, the best locals want around half a week's income; ambition varies; locals take less."""
+    from world import players
     week = local_income(c["seed"], p["district"]) / 52 * 100
     base = max(0, (p["overall"] - 30) / 35) ** 2 * 0.6 * week
-    ambition = gen.rng(c["seed"], p["id"], "ambition").uniform(0.8, 1.5)
+    ambition = 0.8 + (p.get("ambition") or players.personality(c["seed"], p["id"])["ambition"]) / 20 * 0.7
     home = 0.6 if p["district"] == c["district"] else 0.85 if same_city(c, p["district"]) else 1.0
     return round5(base * ambition * home)
 
@@ -265,11 +280,13 @@ def signed_by(seed: str, pid: str) -> sqlite3.Row | None:
 
 def squad(c: sqlite3.Row) -> list[dict]:
     """The club's own players: it knows their attributes exactly (potential stays a best-scouted estimate)."""
+    from world import players, staff
     out = []
-    for r in run("SELECT player, wage, since FROM signed WHERE club = ?", (c["id"],)):
-        p = gen.footballer(c["seed"], r["player"])
-        from world import staff
-        out.append({**report(c, p, MAX_LOOKS, 20, staff.potential_judge(c)), "wage": r["wage"], "since": r["since"]})
+    for r in run("SELECT * FROM signed WHERE club = ?", (c["id"],)):
+        players.ensure_state(c["seed"], r["player"])
+        p = players.true_player(c["seed"], r["player"])
+        out.append({**report(c, p, MAX_LOOKS, 20, staff.potential_judge(c)), "contract": dict(r), "wage": r["wage"],
+                    "since": r["since"]})
     return sorted(out, key=lambda x: ("GK DF MF FW".index(x["position"]), -x["overall"]))
 
 
@@ -283,7 +300,7 @@ def wage_bill(c: sqlite3.Row) -> int:
     return player_wages(c) + staff.wage_bill(c)
 
 
-def offer(c: sqlite3.Row, pid: str, wage: int) -> bool:
+def _old_offer(c: sqlite3.Row, pid: str, wage: int) -> bool:  # replaced by players.offer
     """Offer a weekly wage (cents). True if the player signs; a refused player won't talk again until next week."""
     if not looks_at(c, pid):
         raise GameError("Your scouts haven't found this player yet.")
@@ -393,7 +410,8 @@ def reports(c: sqlite3.Row, district: str | None = None) -> list[dict]:
     if district:
         sql, args = sql + " AND district = ?", args + [district]
     mine = {r["player"] for r in run("SELECT player FROM signed WHERE club = ?", (c["id"],))}
-    out = [{**report(c, gen.footballer(c["seed"], r["player"]), r["looks"], r["judging_ability"], r["judging_potential"]),
+    from world import players
+    out = [{**report(c, players.true_player(c["seed"], r["player"]), r["looks"], r["judging_ability"], r["judging_potential"]),
             "mine": r["player"] in mine} for r in run(sql, args)]
     return sorted(out, key=lambda x: -sum(x["est_overall"]))
 
