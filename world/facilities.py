@@ -244,6 +244,7 @@ def demand(c: sqlite3.Row, f: sqlite3.Row, week: int, noise: bool) -> dict:
 # ---- the week ----
 
 def items(c: sqlite3.Row, week: int, forecast: bool = False) -> list[tuple]:
+    from world import staff as staff_mod
     out, rate = [], finance.payroll_rate(c["seed"], finance.nation_of(c))
     wage, staff = staff_wage(c), 0
     for f in facilities(c):
@@ -255,7 +256,8 @@ def items(c: sqlite3.Row, week: int, forecast: bool = False) -> list[tuple]:
         if f["level"]:
             info = level_info(f["type"], f["level"])
             built = build_cost(c, f["type"], f["level"])
-            out.append((1, "maintenance", -round(built * MAINTENANCE_RATE / 52), info["name"], None))
+            saving = staff_mod.groundsman_saving(c) if f["type"] in ("pitch", "training") else 0
+            out.append((1, "maintenance", -round(built * MAINTENANCE_RATE / 52 * (1 - saving)), info["name"], None))
             out.append((1, "utilities", -round(yearly(c) * info["utilities"] / 52), info["name"], None))
             out.append((1, "insurance", -round(built * INSURANCE_RATE / 52), info["name"], None))
             if f["type"] in BUSINESS and f["staff"]:

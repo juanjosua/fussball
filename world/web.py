@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import bank, estate, facilities, finance, game, gen, market, sponsors
+from world import bank, estate, facilities, finance, game, gen, market, sponsors, staff
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 COOKIE = "club"  # holds the person's token (named before people existed)
@@ -78,6 +78,7 @@ def region_page(request: Request, seed: str, rid: str, error: str | None = None,
         here = club if club and club["seed"] == seed else None
         ctx.update(clubs=gen.club_names(seed, rid), players_total=len(gen.footballers(seed, rid)),
                    scoutable=bool(here and game.can_scout(here, rid)),
+                   scouts=staff.available_here(here, rid) if here else [],
                    reports=game.reports(here, rid) if here else [])
     return templates.TemplateResponse(request, "region.html", ctx, status_code=400 if error else 200)
 
@@ -107,13 +108,13 @@ def found(request: Request, seed: str, rid: str, name: str = Form("")):
 
 
 @app.post("/w/{seed}/{rid}/scout")
-def scout(request: Request, seed: str, rid: str):
+def scout(request: Request, seed: str, rid: str, scout_id: int = Form(0)):
     place(seed, rid)
     c = my_club(request, seed, need="manager")
     if not c:
         return region_page(request, seed, rid, error="Only a club's manager can send scouts. Found a club first.")
     try:
-        n = game.visit(c, rid)
+        n = game.visit(c, rid, scout_id)
     except game.GameError as e:
         return region_page(request, seed, rid, error=str(e))
     return RedirectResponse(f"/w/{seed}/{rid}?found={n}", status_code=303)
@@ -128,13 +129,16 @@ def player_page(request: Request, seed: str, pid: str, error: str | None = None,
     raw = gen.footballer(seed, pid)
     owner = game.signed_by(seed, pid)
     mine = bool(owner and owner["club"] == c["id"])
-    p = game.report(c, raw, game.MAX_LOOKS if mine else looks)
+    s = game.seen_row(c, pid)
+    p = game.report(c, raw, game.MAX_LOOKS, 20, staff.potential_judge(c)) if mine else \
+        game.report(c, raw, looks, s["judging_ability"], s["judging_potential"])
     refused = bool(game.run("SELECT 1 FROM refused WHERE club = ? AND player = ? AND week = ?", (c["id"], pid, c["week"])))
     return templates.TemplateResponse(request, "player.html", {
         "seed": seed, "p": p, "r": gen.region(seed, p["district"]), "trail": gen.ancestors(seed, p["district"])
         + [gen.region(seed, p["district"])], "club": c, "error": error, "note": note, "max_looks": game.MAX_LOOKS,
         "owner": owner, "mine": mine, "hint": game.ask_hint(c, raw, looks), "refused": refused,
-        "manager": "manager" in game.roles(c, token(request)), "wage_room": c["wage_budget"] - game.wage_bill(c)},
+        "manager": "manager" in game.roles(c, token(request)), "wage_room": c["wage_budget"] - game.wage_bill(c),
+        "scouts": staff.available_here(c, p["district"])},
         status_code=400 if error else 200)
 
 
@@ -144,12 +148,12 @@ def player(request: Request, seed: str, pid: str, signed: int = 0):
 
 
 @app.post("/w/{seed}/p/{pid}/watch")
-def watch(request: Request, seed: str, pid: str):
+def watch(request: Request, seed: str, pid: str, scout_id: int = Form(0)):
     c = my_club(request, seed, need="manager")
     if not c:
         raise HTTPException(404, "Your scouts haven't found this player.")
     try:
-        game.watch(c, pid)
+        game.watch(c, pid, scout_id)
     except game.GameError as e:
         return player_page(request, seed, pid, error=str(e))
     return RedirectResponse(f"/w/{seed}/p/{pid}", status_code=303)
@@ -348,6 +352,63 @@ async def business_action(request: Request, action: str):
     return RedirectResponse("/club/business" + ("" if page == "finance" else f"/{page}"), status_code=303)
 
 
+def staff_view(request: Request, error: str | None = None, note: str | None = None):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    ctx = club_ctx(request, c, error, note)
+    ctx.update(team=staff.team(c), limit=staff.limit(c), roles_list=staff.ROLES, licences=staff.LICENCES,
+               lengths=staff.LENGTHS, attr_labels=staff.ATTR_LABELS, scouts=staff.scouts(c),
+               adverts=[{**dict(a), "applicants": staff.applicants(c, a["id"]), "label": staff.ROLES[a["role"]][0]}
+                        for a in staff.adverts(c)],
+               market_wage=staff.market_wage(c, 10), wage_bill=game.wage_bill(c), staff_wages=staff.wage_bill(c),
+               cities=staff.scout_cities(c),
+               home_city=game.city_of(c["seed"], c["district"]), city_name=lambda cid: gen.region(c["seed"], cid).name)
+    return templates.TemplateResponse(request, "staff.html", ctx, status_code=400 if error else 200)
+
+
+@app.get("/club/team/staff")
+def staff_page(request: Request):
+    return staff_view(request)
+
+
+@app.post("/club/team/{action}")
+async def team_action(request: Request, action: str):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    form = await request.form()
+    note = None
+    try:
+        sid = int(form.get("id", "0") or 0)
+        if action == "advert":
+            staff.post_advert(c, form.get("role", ""), cents(form.get("max_wage", "0") or "0"), form.get("licence", "none"))
+        elif action == "withdraw":
+            staff.withdraw_advert(c, sid)
+        elif action == "interview":
+            staff.interview(c, sid)
+        elif action == "hire":
+            ok = staff.offer(c, sid, cents(form.get("wage", "")), int(form.get("weeks", "0")))
+            if not ok:
+                return staff_view(request, error="They turned the offer down. They won't talk again this week.")
+            note = "Signed! Welcome to the staff."
+        elif action == "renew":
+            if not staff.renew(c, sid, cents(form.get("wage", "")), int(form.get("weeks", "0"))):
+                return staff_view(request, error="They won't stay for that.")
+            note = "Contract renewed."
+        elif action == "fire":
+            staff.fire(c, sid)
+        elif action == "post-city":
+            staff.assign_city(c, sid, form.get("city", ""))
+        else:
+            raise HTTPException(404)
+    except (game.GameError, ValueError) as e:
+        return staff_view(request, error=str(e) if isinstance(e, game.GameError) else "Enter a number.")
+    if note:
+        return staff_view(request, note=note)
+    return RedirectResponse("/club/team/staff", status_code=303)
+
+
 @app.get("/club/team")
 def team_page(request: Request):
     c = my_club(request, need="manager")
@@ -357,6 +418,8 @@ def team_page(request: Request):
     squad = game.squad(c)
     ctx = club_ctx(request, c)
     ctx.update(reports=reports, squad=squad, scout_days=game.SCOUT_DAYS, squad_max=game.SQUAD_MAX,
+               scouts=staff.scouts(c), staff_count=len(staff.team(c)), staff_limit=staff.limit(c),
+               city_name=lambda cid: gen.region(c["seed"], cid).name,
                wage_bill=game.wage_bill(c), names={d: gen.region(c["seed"], d).name
                                                     for d in {p["district"] for p in reports + squad}})
     return templates.TemplateResponse(request, "team.html", ctx)

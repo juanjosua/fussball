@@ -24,8 +24,10 @@
   <div class="panel">Plays for <b>{{ owner.club_name }}</b>.</div>
   {% elif manager %}
   <div class="panel">
-    Scout days left this week: <b>{{ club.scout_days }}</b>.
-    <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/watch"><button {{ "disabled" if club.scout_days < 1 or p.looks >= max_looks }}>Watch again (1 day)</button></form>
+    {% if scouts %}<form method="post" action="/w/{{ seed }}/p/{{ p.id }}/watch">
+      <select name="scout_id" aria-label="Who watches">{% for s in scouts %}<option value="{{ s.id }}" {{ "disabled" if s.days_left < 1 }}>{{ s.name }} (judging {{ s.judging_ability }}, {{ s.days_left }} day{{ "" if s.days_left == 1 else "s" }} left)</option>{% endfor %}</select>
+      <button {{ "disabled" if p.looks >= max_looks }}>Watch again (1 day)</button></form>
+    {% else %}Nobody at the club covers this player's city right now.{% endif %}
   </div>
   <div class="panel">
     <b>Offer a contract.</b>

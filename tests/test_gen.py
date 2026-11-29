@@ -107,12 +107,12 @@ def test_osm_districts_assigned_to_nearest_city(tmp_path, monkeypatch):
 def test_estimates_contain_truth_and_narrow():
     from world import game
     for true in (1, 37, 99):
-        widths = []
         for looks in range(1, game.MAX_LOOKS + 1):
-            lo, hi = game.estimate(true, looks, ("k", true))
-            assert lo <= true <= hi
-            widths.append(hi - lo)
-        assert widths[-1] < widths[0]
+            for judging in (1, 10, 20):
+                lo, hi = game.estimate(true, looks, ("k", true), judging=judging)
+                assert lo <= true <= hi
+    width = lambda looks, j: (lambda r: r[1] - r[0])(game.estimate(50, looks, ("k",), judging=j))
+    assert width(4, 10) < width(1, 10) and width(1, 20) < width(1, 1)
 
 
 def test_scouting_flow():
@@ -138,7 +138,8 @@ def test_scouting_flow():
     c.post(f"/w/demo/p/{pid}/watch")
     me = game.club(c.cookies["club"])
     assert game.looks_at(me, pid) == 2 and me["scout_days"] == game.SCOUT_DAYS - 2
-    c.post("/w/demo/d1/scout")
+    for _ in range(game.SCOUT_DAYS - 2):  # the manager's other days
+        c.post("/w/demo/d1/scout")
     assert c.post("/w/demo/d1/scout").status_code == 400  # out of days
     assert c.post("/club/next-week", follow_redirects=False).status_code == 303  # a new club has no money...
     me = game.club(c.cookies["club"])
@@ -504,3 +505,58 @@ def test_stock_market():
     from fastapi.testclient import TestClient
     from world.web import app
     assert TestClient(app, cookies={"club": tok}).get("/club/business/market").status_code == 200
+
+
+def test_staff_hiring_and_scouts():
+    from world import game, staff
+    tok = rich_club("Staffed FC")
+    finance.set_budgets(game.club(tok), 10 ** 9, 0)
+    c = game.club(tok)
+    assert staff.limit(c) == staff.BASE_STAFF
+    staff.post_advert(c, "scout", staff.market_wage(c, 14), "none")
+    with pytest.raises(game.GameError):
+        staff.post_advert(game.club(tok), "scout", 0, "none")  # one advert per role
+    for _ in range(2):
+        finance.next_week(game.club(tok))
+    c = game.club(tok)
+    advert = staff.adverts(c)[0]
+    apps = staff.applicants(c, advert["id"])
+    assert apps, "a city of 2.5 million should bring applicants"
+    a = apps[0]
+    lo, hi = a["shown_rating"]
+    staff.interview(c, a["id"])
+    a2 = next(x for x in staff.applicants(game.club(tok), advert["id"]) if x["id"] == a["id"])
+    assert a2["interviewed"] and a2["shown_rating"][1] - a2["shown_rating"][0] <= hi - lo
+    assert game.club(tok)["scout_days"] == game.SCOUT_DAYS - 1  # the interview took a day
+    hired = None
+    for s in staff.applicants(game.club(tok), advert["id"]):
+        if not staff.too_big(game.club(tok), s) and staff.offer(game.club(tok), s["id"], staff.ask(game.club(tok), s) + 100, 52):
+            hired = s
+            break
+    assert hired, "someone should take an offer at their asking wage"
+    c = game.club(tok)
+    team = staff.team(c)
+    assert len(team) == 1 and team[0]["days_left"] == staff.SCOUT_DAYS["scout"]
+    assert not staff.adverts(c)  # filled
+    # the scout scouts: their judging is recorded on what they find
+    game.visit(c, "d2", team[0]["id"])
+    rows = game.run("SELECT judging_ability FROM seen WHERE club = ? AND district = 'd2'", (c["id"],))
+    assert rows and all(r[0] == max(10, team[0]["attrs"]["judging_ability"]) for r in rows)
+    assert staff.team(game.club(tok))[0]["days_left"] == staff.SCOUT_DAYS["scout"] - 1
+    staff.assign_city(game.club(tok), team[0]["id"], "c2")
+    with pytest.raises(game.GameError):
+        game.visit(game.club(tok), "d1", team[0]["id"])  # now posted to Cimahi
+    game.visit(game.club(tok), "d3", team[0]["id"])  # away trip: travel costs
+    assert finance.totals(game.club(tok), 1, 10 ** 6)["scouting"] < 0
+    finance.next_week(game.club(tok))
+    c = game.club(tok)
+    assert finance.totals(c, c["week"] - 1, c["week"] - 1).get("staff_wages", 0) == -team[0]["wage"]
+    assert staff.team(c)[0]["days_left"] == staff.SCOUT_DAYS["scout"]
+    staff.fire(c, team[0]["id"])
+    assert not staff.team(game.club(tok))
+    assert finance.totals(game.club(tok), 1, 10 ** 6)["staff_compensation"] < 0
+    from fastapi.testclient import TestClient
+    from world.web import app
+    web = TestClient(app, cookies={"club": tok})
+    assert web.get("/club/team/staff").status_code == 200 and web.get("/club/team").status_code == 200
+    assert sum(r["amount"] for r in finance.ledger(game.club(tok), 10 ** 6)) == game.club(tok)["balance"]

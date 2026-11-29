@@ -41,11 +41,13 @@
   {% elif scoutable %}
   <div class="panel">
     {% if found_now is not none %}<b>Your scout found {{ found_now }} new footballer{{ "" if found_now == 1 else "s" }}.</b><br>{% endif %}
-    Found {{ reports | length }} of {{ players_total }}. Scout days left this week: <b>{{ club.scout_days }}</b>.
-    <form method="post" action="/w/{{ seed }}/{{ r.id }}/scout"><button {{ "disabled" if club.scout_days < 1 or reports | length >= players_total }}>Send a scout (1 day)</button></form>
+    Found {{ reports | length }} of {{ players_total }}.
+    <form method="post" action="/w/{{ seed }}/{{ r.id }}/scout">
+      <select name="scout_id" aria-label="Who goes">{% for s in scouts %}<option value="{{ s.id }}" {{ "disabled" if s.days_left < 1 }}>{{ s.name }} ({{ s.days_left }} day{{ "" if s.days_left == 1 else "s" }} left)</option>{% endfor %}</select>
+      <button {{ "disabled" if reports | length >= players_total }}>Scout here (1 day)</button></form>
   </div>
   {% else %}
-  <div class="panel">Your scouts only cover your home city. Scout around <a href="/club">your club</a>'s city first.</div>
+  <div class="panel">Nobody at your club covers this city. You scout your home city; post a scout here from the <a href="/club/team/staff">Staff</a> page.</div>
   {% endif %}
   {% if reports %}{{ report_table(seed, reports) }}
   <p class="muted">Ranges are your scouts' estimates; the true value is somewhere inside. Watch a player again to narrow them.</p>{% endif %}

@@ -8,11 +8,15 @@
     <div class="stat"><span>Squad</span><b>{{ squad | length }} / {{ squad_max }}</b></div>
     <div class="stat"><span>Wages / week</span><b>{{ wage_bill | money }}</b></div>
     <div class="stat"><span>Wage budget</span><b>{{ club.wage_budget | money }}</b></div>
-    <div class="stat"><span>Scout days left</span><b>{{ club.scout_days }} / {{ scout_days }}</b></div>
+    <div class="stat"><span>Your days left</span><b>{{ club.scout_days }} / {{ scout_days }}</b></div>
+    <div class="stat"><span>Staff</span><b>{{ staff_count }} / {{ staff_limit }}</b></div>
   </section>
   <div class="panel">
-    Your scouts cover <a href="/w/{{ seed }}/{{ trail[-1].id }}">{{ trail[-1].name }}</a>: open a district there and send a scout.
-    The owner sets the wage budget.
+    <h3>Scouting</h3>
+    {% for s in scouts %}{{ s.name }} ({{ s.label | lower }}): {{ s.days_left }} day{{ "" if s.days_left == 1 else "s" }} left,
+      covers <a href="/w/{{ seed }}/{{ s.city }}">{{ city_name(s.city) }}</a>, judging {{ s.judging_ability }}/20.<br>{% endfor %}
+    <span class="muted">Open a district in a covered city and send someone. Better judges give narrower estimates.
+      Hire scouts on the <a href="/club/team/staff">Staff</a> page. The owner sets the wage budget, which covers players and staff.</span>
   </div>
 
   <h2>Squad</h2>

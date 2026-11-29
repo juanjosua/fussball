@@ -13,7 +13,7 @@ from pathlib import Path
 from world import gen
 
 GAME_DB = Path(os.environ.get("FUSSBALL_GAME_DB", gen.ROOT / "data" / "game.db"))
-SCOUT_DAYS = 3          # per week
+SCOUT_DAYS = 5          # the manager's working days a week (scouting, interviews); column club.scout_days
 FOUND_PER_VISIT = 10    # footballers a scout finds in one day in a district
 MAX_LOOKS = 4           # after this many looks the estimate stops narrowing
 SQUAD_MAX = 25
@@ -95,6 +95,19 @@ MIGRATIONS = [
     CREATE TABLE person_ledger (id INTEGER PRIMARY KEY, person INTEGER NOT NULL, week INTEGER NOT NULL, kind TEXT NOT NULL,
         amount INTEGER NOT NULL, memo TEXT NOT NULL);
     CREATE INDEX person_ledger_person ON person_ledger(person);""",
+    """CREATE TABLE staff (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, club INTEGER, role TEXT NOT NULL, name TEXT NOT NULL,
+        age INTEGER NOT NULL, attrs TEXT NOT NULL, licence TEXT NOT NULL, ambition INTEGER NOT NULL, loyalty INTEGER NOT NULL,
+        wage INTEGER NOT NULL, contract_end INTEGER NOT NULL, joined INTEGER NOT NULL, city TEXT, days_left INTEGER NOT NULL,
+        advert INTEGER);
+    CREATE INDEX staff_club ON staff(club);
+    CREATE INDEX staff_advert ON staff(advert);
+    CREATE TABLE advert (id INTEGER PRIMARY KEY, club INTEGER NOT NULL, role TEXT NOT NULL, max_wage INTEGER NOT NULL,
+        licence TEXT NOT NULL, posted INTEGER NOT NULL, closes INTEGER NOT NULL, status TEXT NOT NULL);
+    CREATE TABLE applicant (advert INTEGER NOT NULL, staff INTEGER PRIMARY KEY, interviewed INTEGER NOT NULL DEFAULT 0,
+        refused INTEGER);
+    ALTER TABLE seen ADD COLUMN judging_ability INTEGER NOT NULL DEFAULT 10;
+    ALTER TABLE seen ADD COLUMN judging_potential INTEGER NOT NULL DEFAULT 10;
+    UPDATE club SET scout_days = 5;""",
 ]
 
 _lock = threading.RLock()
@@ -230,7 +243,7 @@ def wage_ask(c: sqlite3.Row, p: dict) -> int:
     week = local_income(c["seed"], p["district"]) / 52 * 100
     base = max(0, (p["overall"] - 30) / 35) ** 2 * 0.6 * week
     ambition = gen.rng(c["seed"], p["id"], "ambition").uniform(0.8, 1.5)
-    home = 0.6 if p["district"] == c["district"] else 0.85 if can_scout(c, p["district"]) else 1.0
+    home = 0.6 if p["district"] == c["district"] else 0.85 if same_city(c, p["district"]) else 1.0
     return round5(base * ambition * home)
 
 
@@ -255,13 +268,19 @@ def squad(c: sqlite3.Row) -> list[dict]:
     out = []
     for r in run("SELECT player, wage, since FROM signed WHERE club = ?", (c["id"],)):
         p = gen.footballer(c["seed"], r["player"])
-        out.append({**report(c, p, MAX_LOOKS), "wage": r["wage"], "since": r["since"]})
+        from world import staff
+        out.append({**report(c, p, MAX_LOOKS, 20, staff.potential_judge(c)), "wage": r["wage"], "since": r["since"]})
     return sorted(out, key=lambda x: ("GK DF MF FW".index(x["position"]), -x["overall"]))
 
 
-def wage_bill(c: sqlite3.Row) -> int:
-    """Weekly player wages in cents (staff wages join this later)."""
+def player_wages(c: sqlite3.Row) -> int:
     return run("SELECT COALESCE(SUM(wage), 0) FROM signed WHERE club = ?", (c["id"],))[0][0]
+
+
+def wage_bill(c: sqlite3.Row) -> int:
+    """Weekly wages in cents, players and staff: what the owner's wage budget covers."""
+    from world import staff
+    return player_wages(c) + staff.wage_bill(c)
 
 
 def offer(c: sqlite3.Row, pid: str, wage: int) -> bool:
@@ -292,69 +311,90 @@ def release(c: sqlite3.Row, pid: str) -> None:
     run("DELETE FROM signed WHERE club = ? AND player = ?", (c["id"], pid))
 
 
-def _spend_day(c: sqlite3.Row) -> None:
-    if c["scout_days"] < 1:
-        raise GameError("No scout days left this week. Start the next week.")
+def spend_manager_day(c: sqlite3.Row) -> None:
+    if club_by_id(c["id"])["scout_days"] < 1:
+        raise GameError("You have no days left this week. Start the next week.")
     run("UPDATE club SET scout_days = scout_days - 1 WHERE id = ?", (c["id"],))
 
 
-def can_scout(c: sqlite3.Row, district: str) -> bool:
-    """Scouts only cover the club's home city for now."""
+def same_city(c: sqlite3.Row, district: str) -> bool:
     return city_of(c["seed"], district) == city_of(c["seed"], c["district"])
 
 
-def visit(c: sqlite3.Row, district: str) -> int:
-    """Spend a scout day in a district; returns how many new footballers were found."""
-    if not can_scout(c, district):
-        raise GameError("Your scouts only cover your home city.")
+def can_scout(c: sqlite3.Row, district: str) -> bool:
+    """Someone at the club covers this district's city (you in the home city, scouts where they're posted)."""
+    from world import staff
+    return bool(staff.available_here(c, district))
+
+
+def _note_judges(c: sqlite3.Row, pid: str, s: dict) -> None:
+    """A report is only as good as the best judge who has watched the player."""
+    run("""UPDATE seen SET judging_ability = MAX(judging_ability, ?), judging_potential = MAX(judging_potential, ?)
+           WHERE club = ? AND player = ?""", (s["judging_ability"], s["judging_potential"], c["id"], pid))
+
+
+def visit(c: sqlite3.Row, district: str, scout_id: int = 0) -> int:
+    """Spend a scouting day in a district; returns how many new footballers were found."""
+    from world import staff
+    s = staff.scout_for(c, scout_id, district)
     seen = {r["player"] for r in run("SELECT player FROM seen WHERE club = ? AND district = ?", (c["id"], district))}
     people = [p["id"] for p in gen.footballers(c["seed"], district) if p["id"] not in seen]
     if not people:
         raise GameError("Your scouts have already found everyone who plays here.")
-    _spend_day(c)
+    staff.use_day(c, s, district)
     gen.rng(c["token"], district, "order").shuffle(people)  # each club stumbles on people in its own order
     found = people[:FOUND_PER_VISIT]
     for pid in found:
         run("INSERT INTO seen (club, player, district) VALUES (?,?,?)", (c["id"], pid, district))
+        _note_judges(c, pid, s)
     return len(found)
 
 
-def watch(c: sqlite3.Row, pid: str) -> None:
-    """Spend a scout day watching one footballer again, narrowing the estimates."""
+def watch(c: sqlite3.Row, pid: str, scout_id: int = 0) -> None:
+    """Spend a scouting day watching one footballer again, narrowing the estimates."""
+    from world import staff
     rows = run("SELECT looks FROM seen WHERE club = ? AND player = ?", (c["id"], pid))
     if not rows:
         raise GameError("Your scouts haven't found this player yet.")
     if rows[0]["looks"] >= MAX_LOOKS:
         raise GameError("Your scouts already know this player as well as they can.")
-    _spend_day(c)
+    district = pid.partition("~")[0]
+    s = staff.scout_for(c, scout_id, district)
+    staff.use_day(c, s, district)
     run("UPDATE seen SET looks = looks + 1 WHERE club = ? AND player = ?", (c["id"], pid))
+    _note_judges(c, pid, s)
 
 
-def estimate(true: int, looks: int, key: tuple, spread: float = 1.0) -> tuple[int, int]:
-    """A range that always contains the true value; narrower with more looks, placed off-centre at random
-    so the middle of the range isn't the answer."""
-    width = round(spread * 36 / (1 + looks))  # 18, 12, 9, 7 for 1-4 looks
-    below = gen.rng(*map(str, key), looks).randint(0, width)
+def estimate(true: int, looks: int, key: tuple, spread: float = 1.0, judging: int = 10) -> tuple[int, int]:
+    """A range that always contains the true value; narrower with more looks and a better judge (1-20; 10 is
+    average), placed off-centre at random so the middle of the range isn't the answer."""
+    width = round(spread * 36 / (1 + looks) * (1.5 - judging / 20))  # average judge: 18, 12, 9, 7 for 1-4 looks
+    below = gen.rng(*map(str, key), looks, judging).randint(0, width)
     return max(1, true - below), min(99, true - below + width)
 
 
-def report(c: sqlite3.Row, p: dict, looks: int) -> dict:
+def report(c: sqlite3.Row, p: dict, looks: int, ja: int = 10, jp: int = 10) -> dict:
     key = (c["token"], p["id"])
-    ovr = estimate(p["overall"], looks, key + ("overall",))
-    pot = estimate(p["potential"], looks, key + ("potential",), spread=1.6)  # hardest to judge
+    ovr = estimate(p["overall"], looks, key + ("overall",), judging=ja)
+    pot = estimate(p["potential"], looks, key + ("potential",), spread=1.6, judging=jp)  # hardest to judge
     return {**p, "looks": looks, "est_overall": ovr,
             "est_potential": (max(pot[0], ovr[0]), max(pot[1], ovr[1])),  # potential is never below current ability
-            "est_attrs": {a: estimate(v, looks, key + (a,)) for a, v in p["attrs"].items()}}
+            "est_attrs": {a: estimate(v, looks, key + (a,), judging=ja) for a, v in p["attrs"].items()}}
+
+
+def seen_row(c: sqlite3.Row, pid: str) -> sqlite3.Row | None:
+    rows = run("SELECT * FROM seen WHERE club = ? AND player = ?", (c["id"], pid))
+    return rows[0] if rows else None
 
 
 def reports(c: sqlite3.Row, district: str | None = None) -> list[dict]:
     """What the club knows, best estimated players first."""
-    sql, args = "SELECT player, looks FROM seen WHERE club = ?", [c["id"]]
+    sql, args = "SELECT * FROM seen WHERE club = ?", [c["id"]]
     if district:
         sql, args = sql + " AND district = ?", args + [district]
     mine = {r["player"] for r in run("SELECT player FROM signed WHERE club = ?", (c["id"],))}
-    out = [{**report(c, gen.footballer(c["seed"], r["player"]), r["looks"]), "mine": r["player"] in mine}
-           for r in run(sql, args)]
+    out = [{**report(c, gen.footballer(c["seed"], r["player"]), r["looks"], r["judging_ability"], r["judging_potential"]),
+            "mine": r["player"] in mine} for r in run(sql, args)]
     return sorted(out, key=lambda x: -sum(x["est_overall"]))
 
 

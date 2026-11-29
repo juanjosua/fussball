@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading %}
+{% block title %}Staff · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% macro rng(x) %}{{ x[0] }}{% if x[1] != x[0] %}–{{ x[1] }}{% endif %}{% endmacro %}
+{% block content %}
+  {{ club_nav("staff", roles) }}
+  <section class="stats">
+    <div class="stat"><span>Staff</span><b>{{ team | length }} / {{ limit }}</b></div>
+    <div class="stat"><span>Staff wages / week</span><b>{{ staff_wages | money }}</b></div>
+    <div class="stat"><span>All wages / budget</span><b>{{ wage_bill | money }} / {{ club.wage_budget | money }}</b></div>
+    <div class="stat"><span>Your days left</span><b>{{ club.scout_days }}</b></div>
+  </section>
+  <p class="muted">Post a job advert; applicants arrive at the end of each week it runs (2 weeks) and wait 2 more weeks for an
+    answer. More and better people apply to a club with reputation, a good wage and a big city. A CV gives a rough idea
+    (ranges); an interview costs a day of your week and shows them almost exactly. Good, ambitious people won't join a small
+    club. An average member of staff here earns about {{ market_wage | money }} a week. The club has room for {{ limit }} staff
+    (2 plus offices). Dismissing someone costs the rest of their contract, up to 26 weeks.</p>
+
+  <div class="panel">
+    <h3>Post a job advert</h3>
+    <form method="post" action="/club/team/advert">
+      <select name="role" aria-label="Role">{% for key, (label, keys, what) in roles_list.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+      <label for="mw" style="align-self:center">up to F$</label><input id="mw" name="max_wage" inputmode="decimal" size="6" value="{{ (market_wage / 100) | round | int }}">
+      <span style="align-self:center">/ week, licence</span>
+      <select name="licence" aria-label="Licence at least">{% for l in licences %}<option value="{{ l }}">{{ l }}</option>{% endfor %}</select>
+      <button>Post (advert fee)</button>
+    </form>
+  </div>
+
+  {% for a in adverts %}
+  <h2>{{ a.label }}: advert #{{ a.id }}</h2>
+  <p class="muted">Up to {{ a.max_wage | money }} a week, licence {{ a.licence }} or better. {% if club.week < a.closes %}Running until {{ when(a.closes, 1) }}.{% else %}Closed; applicants wait until {{ when(a.closes + 2, 1) }}.{% endif %}
+    <form method="post" action="/club/team/withdraw" style="display:inline-flex"><input type="hidden" name="id" value="{{ a.id }}"><button>Withdraw advert</button></form></p>
+  {% if a.applicants %}
+  <div class="scroll"><table>
+    <thead><tr><th>Applicant</th><th class="n">Age</th><th>Licence</th><th class="n">Rating</th><th>Key attributes</th><th></th></tr></thead>
+    <tbody>{% for s in a.applicants %}
+      <tr><td>{{ s.name }}{% if s.interviewed %}<span class="tag">interviewed</span>{% endif %}</td><td class="n">{{ s.age }}</td><td>{{ s.licence }}</td>
+        <td class="n">{{ rng(s.shown_rating) }}</td>
+        <td style="white-space:normal">{% for k in roles_list[s.role][1] %}{{ attr_labels[k] }} {{ rng(s.shown[k]) }}{{ ", " if not loop.last }}{% endfor %}
+          <details><summary class="muted">all attributes</summary>{% for k, v in s.shown.items() %}{{ attr_labels[k] }} {{ rng(v) }}{{ ", " if not loop.last }}{% endfor %}</details></td>
+        <td>{% if s.refused == club.week %}<span class="muted">turned you down this week</span>{% else %}
+          {% if not s.interviewed %}<form method="post" action="/club/team/interview" style="display:inline-flex"><input type="hidden" name="id" value="{{ s.id }}"><button>Interview (1 day)</button></form>{% endif %}
+          <form method="post" action="/club/team/hire" style="display:inline-flex"><input type="hidden" name="id" value="{{ s.id }}">
+            <input name="wage" inputmode="decimal" size="5" value="{{ (a.max_wage / 100) | round | int }}" aria-label="Wage per week in F$">
+            <select name="weeks" aria-label="Length">{% for w in lengths %}<option value="{{ w }}" {{ "selected" if w == 52 }}>{{ w }} wk</option>{% endfor %}</select>
+            <button>Offer</button></form>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No applicants yet: they arrive at the end of the week.</p>{% endif %}
+  {% endfor %}
+
+  <h2>Your staff</h2>
+  {% if team %}
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Role</th><th class="n">Age</th><th>Licence</th><th class="n">Rating</th><th class="n">Wage</th><th>Contract ends</th><th></th></tr></thead>
+    <tbody>{% for s in team %}
+      <tr><td>{{ s.name }}<details><summary class="muted">attributes</summary>{% for k, v in s.attrs.items() %}{{ attr_labels[k] }} {{ v }}{{ ", " if not loop.last }}{% endfor %}</details></td>
+        <td style="white-space:normal">{{ s.label }}<div class="muted">{{ roles_list[s.role][2] }}</div></td><td class="n">{{ s.age }}</td><td>{{ s.licence }}</td>
+        <td class="n">{{ s.rating }}</td><td class="n">{{ s.wage | money }}</td><td>{{ when(s.contract_end, 1) }}</td>
+        <td>
+          <form method="post" action="/club/team/renew" style="display:inline-flex"><input type="hidden" name="id" value="{{ s.id }}">
+            <input name="wage" inputmode="decimal" size="5" value="{{ (s.wage / 100) | round | int }}" aria-label="New wage per week in F$">
+            <select name="weeks" aria-label="Length">{% for w in lengths %}<option value="{{ w }}" {{ "selected" if w == 52 }}>{{ w }} wk</option>{% endfor %}</select>
+            <button>Renew</button></form>
+          {% if s.role in ("scout", "chief_scout") %}
+          <form method="post" action="/club/team/post-city" style="display:inline-flex"><input type="hidden" name="id" value="{{ s.id }}">
+            <select name="city" aria-label="Post to city">{% for x in cities %}<option value="{{ x.id }}" {{ "selected" if x.id == s.city }}>{{ x.name }}{{ " (home)" if x.id == home_city }}</option>{% endfor %}</select>
+            <button>Post</button></form>{% endif %}
+          <form method="post" action="/club/team/fire" style="display:inline-flex" data-confirm="Dismiss {{ s.label | lower }}? The club pays the rest of the contract, up to 26 weeks." onsubmit="return confirm(this.dataset.confirm)">
+            <input type="hidden" name="id" value="{{ s.id }}"><button>Dismiss</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No staff yet: it's just you.</p>{% endif %}
+{% endblock %}

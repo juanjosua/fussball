@@ -197,7 +197,7 @@ visibility and (later) results.
 3. **Done.** Facilities and construction, club businesses.
 4. **Done.** Companies and sponsorship.
 5. **Done.** Stock market.
-6. Staff: adverts, applicants, interviews, contracts; scouts take over scouting.
+6. **Done.** Staff: adverts, applicants, interviews, contracts; scouts take over scouting.
 7. Player contracts and stored player state.
 8. Training plan, attendance, fatigue, injuries, development, ageing.
 9. Tactics.
