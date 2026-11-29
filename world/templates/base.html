@@ -50,6 +50,8 @@
   .panel { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: 8px; padding: 12px 14px; margin: 16px 0; }
   .panel form { display: inline-flex; flex-wrap: wrap; }
   .err { border-left-color: #b3261e; }
+  .ok { border-left-color: #2a7a45; font-weight: 600; }
+  .tag { background: var(--gold); color: var(--deep); border-radius: 4px; padding: 1px 6px; font-size: .75rem; font-weight: 700; margin-left: 4px; }
   .range { display: inline-block; min-width: 4.5em; }
   .bar-est { position: relative; height: 8px; background: var(--line); border-radius: 4px; min-width: 120px; }
   .bar-est i { position: absolute; top: 0; bottom: 0; background: var(--green); border-radius: 4px; }
@@ -83,6 +85,7 @@
 <main>
 
 {% if error %}<div class="panel err">{{ error }}</div>{% endif %}
+{% if note %}<div class="panel ok">{{ note }}</div>{% endif %}
 {% block content %}{% endblock %}
   <footer class="muted">
     Places: <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0) and

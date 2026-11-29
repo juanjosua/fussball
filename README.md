@@ -21,6 +21,9 @@ Live at https://fussball.web.id.
 - `world/game.py` keeps managers' state in `data/game.db` (env `FUSSBALL_GAME_DB`): a club tied to a browser
   cookie (no accounts yet), 3 scout days a week, and what each club's scouts have found. Scouting a district finds
   up to 10 footballers per day, only inside the club's home city; watching a player again narrows the estimate ranges.
+  Clubs start with a budget and weekly sponsor income (both from district wealth); a scouted player signs if the weekly
+  wage offered meets his hidden ask (higher for better and more ambitious players, lower for locals), otherwise he
+  refuses until next week. A player can belong to only one club per world; your own players' attributes are exact.
 - `world/web.py` is a small FastAPI app to browse it.
 
 ## Run locally

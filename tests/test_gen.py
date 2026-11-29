@@ -147,6 +147,44 @@ def test_scouting_flow():
     assert other.get(f"/w/demo/p/{pid}").status_code == 404  # scouting knowledge is per club
 
 
+def test_signing():
+    from fastapi.testclient import TestClient
+    from world import game
+    from world.web import app
+    a, b = TestClient(app), TestClient(app)
+    a.post("/w/demo/d1/found", data={"name": "Bandung Utama"})
+    b.post("/w/demo/d1/found", data={"name": "Bandung Raya"})
+    a.post("/w/demo/d1/scout")
+    b.post("/w/demo/d1/scout")
+    ca, cb = game.club(a.cookies["club"]), game.club(b.cookies["club"])
+    budget = ca["budget"]
+    assert budget == game.start_budget("demo", "d1")
+    seen_a = {p["id"] for p in game.reports(ca)}
+    both = [pid for pid in seen_a if game.looks_at(cb, pid)]
+    pid = max(both or seen_a, key=lambda x: gen.footballer("demo", x)["overall"])
+    p = gen.footballer("demo", pid)
+    ask = game.wage_ask(ca, p)
+    lo, hi = game.ask_hint(ca, p, 1)
+    assert lo <= ask <= hi
+    if ask:  # low offer is refused, and he won't talk again this week
+        assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask - 5}).status_code == 400
+        assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask}).status_code == 400
+        a.post("/club/next-week")
+        ca = game.club(a.cookies["club"])
+    r = a.post(f"/w/demo/p/{pid}/offer", data={"wage": ask}, follow_redirects=False)
+    assert r.status_code == 303 and game.signed_by("demo", pid)["club"] == ca["id"]
+    assert p["name"] in a.get("/club").text and str(p["overall"]) in a.get(f"/w/demo/p/{pid}").text
+    if game.looks_at(cb, pid):  # the other manager can't sign him now
+        assert b.post(f"/w/demo/p/{pid}/offer", data={"wage": 10**5}).status_code == 400
+    before = game.club(a.cookies["club"])["budget"]
+    a.post("/club/next-week")
+    ca = game.club(a.cookies["club"])
+    assert ca["budget"] == before + game.weekly_income(ca) - ask
+    a.post(f"/w/demo/p/{pid}/release")
+    assert game.signed_by("demo", pid) is None
+    assert a.post(f"/w/demo/p/{pid}/offer", data={"wage": 10**7}).status_code == 400  # out of range
+
+
 def test_web_pages():
     from fastapi.testclient import TestClient
     from world.web import app
