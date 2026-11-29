@@ -464,3 +464,43 @@ def test_kits_bought_each_season_without_supplier():
     pid = gen.footballers("demo", "d3")[-1]["id"]  # nobody else signs Cimahi players in the tests
     game.run("INSERT INTO signed (seed, player, club, wage, since) VALUES ('demo', ?, ?, 0, 1)", (pid, c["id"]))
     assert any(i[1] == "kit" for i in finance.weekly_items(game.club(tok)))
+
+
+def test_stock_market():
+    from world import game, market
+    tok = rich_club("Investors FC")
+    c = game.club(tok)
+    rows = market.listings("demo", "ID")
+    assert 12 <= len(rows) <= 50 and len({x["ticker"] for x in rows}) == len(rows)
+    t = rows[0]["ticker"]
+    assert market.paths("demo", "ID", 0)[t][0] == rows[0]["ipo"]
+    market._paths.clear()
+    p30 = market.price("demo", "ID", t, 30)
+    market._paths.clear()
+    assert market.price("demo", "ID", t, 30) == p30  # same world, same prices
+    before = c["balance"]
+    market.trade(c, "club", t, 100, buying=True)
+    c = game.club(tok)
+    cost = market.price("demo", "ID", t, c["week"]) * 100
+    assert c["balance"] == before - cost - market.fees(cost, True)
+    with pytest.raises(game.GameError):
+        market.trade(c, "club", t, 101, buying=False)  # only 100 held
+    me = game.person(tok)
+    market.trade(c, "person", t, 10, buying=True)
+    assert game.person(tok)["cash"] < me["cash"]
+    for _ in range(14):  # past a dividend week
+        finance.next_week(game.club(tok))
+    c = game.club(tok)
+    tot = finance.totals(c, 1, c["week"])
+    if rows[0]["yield"] > 0:
+        assert tot["dividends_received"] > 0
+        assert game.run("SELECT COUNT(*) FROM person_ledger WHERE person = ? AND kind = 'dividend'", (c["owner"],))[0][0]
+    from world import bank
+    assert bank.balance_sheet(c)["shares"] == market.value(c, "club") > 0
+    market.trade(c, "club", t, 100, buying=False)
+    c = game.club(tok)
+    assert not market.portfolio(c, "club") and "investment_gain" in finance.totals(c, 1, c["week"])
+    assert sum(r["amount"] for r in finance.ledger(c, 10 ** 6)) == c["balance"]
+    from fastapi.testclient import TestClient
+    from world.web import app
+    assert TestClient(app, cookies={"club": tok}).get("/club/business/market").status_code == 200

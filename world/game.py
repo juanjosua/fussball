@@ -88,6 +88,13 @@ MIGRATIONS = [
     CREATE INDEX sponsor_deal_club ON sponsor_deal(club);
     CREATE TABLE sponsor_pitch (club INTEGER NOT NULL, company TEXT NOT NULL, slot TEXT NOT NULL, week INTEGER NOT NULL,
         PRIMARY KEY (club, company, week));""",
+    """CREATE TABLE holding (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, owner INTEGER NOT NULL, nation TEXT NOT NULL,
+        ticker TEXT NOT NULL, shares INTEGER NOT NULL, cost INTEGER NOT NULL, UNIQUE (kind, owner, nation, ticker));
+    CREATE TABLE trade (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, owner INTEGER NOT NULL, week INTEGER NOT NULL,
+        nation TEXT NOT NULL, ticker TEXT NOT NULL, shares INTEGER NOT NULL, price INTEGER NOT NULL, fee INTEGER NOT NULL);
+    CREATE TABLE person_ledger (id INTEGER PRIMARY KEY, person INTEGER NOT NULL, week INTEGER NOT NULL, kind TEXT NOT NULL,
+        amount INTEGER NOT NULL, memo TEXT NOT NULL);
+    CREATE INDEX person_ledger_person ON person_ledger(person);""",
 ]
 
 _lock = threading.RLock()

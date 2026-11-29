@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import bank, estate, facilities, finance, game, gen, sponsors
+from world import bank, estate, facilities, finance, game, gen, market, sponsors
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 COOKIE = "club"  # holds the person's token (named before people existed)
@@ -218,12 +218,12 @@ def next_week(request: Request):
 
 
 BUSINESS_PAGES = {"finance": "business.html", "bank": "bank.html", "property": "property.html",
-                  "facilities": "facilities.html", "sponsors": "sponsors.html"}
+                  "facilities": "facilities.html", "sponsors": "sponsors.html", "market": "market.html"}
 ACTION_PAGE = {"money": "finance", "owner-rate": "finance", "budgets": "finance", "member-fee": "finance",
                "deposit": "bank", "withdraw": "bank", "loan": "bank", "repay-loan": "bank", "overdraft": "bank",
                "quote": "bank", "buy": "property", "lease": "property", "give-up": "property", "let": "property",
                "build": "facilities", "demolish": "facilities", "run-business": "facilities",
-               "pitch": "sponsors", "counter": "sponsors", "accept": "sponsors", "reject": "sponsors", "terminate": "sponsors"}
+               "pitch": "sponsors", "counter": "sponsors", "accept": "sponsors", "reject": "sponsors", "terminate": "sponsors", "trade": "market"}
 
 
 def business(request: Request, section: str = "finance", error: str | None = None, note: str | None = None,
@@ -250,6 +250,11 @@ def business(request: Request, section: str = "finance", error: str | None = Non
                           "free": info["area"] - facilities.used_area(p["id"]), "tenure": p["tenure"]})
         ctx.update(fac=facilities.overview(c), plots=plots, staff_wage=facilities.staff_wage(c),
                    prices=list(facilities.PRICES), rep_target=facilities.rep_target(c))
+    if section == "market":
+        ctx.update(board=market.board(c), index=market.index(c), club_pf=market.portfolio(c, "club"),
+                   my_pf=market.portfolio(c, "person"), spark=market.spark, broker=(market.BROKER_RATE, market.STAMP_DUTY),
+                   statement=game.run("SELECT * FROM person_ledger WHERE person = ? ORDER BY id DESC LIMIT 30", (c["owner"],)),
+                   nation_name=gen.region(c["seed"], finance.nation_of(c)).name)
     if section == "sponsors":
         ctx.update(sponsors.overview(c), slot_labels={k: v[0] for k, v in sponsors.SLOTS.items()})
     return templates.TemplateResponse(request, BUSINESS_PAGES[section], ctx, status_code=400 if error else 200)
@@ -318,6 +323,9 @@ async def business_action(request: Request, action: str):
             facilities.build(c, form.get("kind", ""), int(form.get("prop") or 0) or None)
         elif action == "demolish":
             facilities.demolish(c, int(form.get("id", "0")))
+        elif action == "trade":
+            market.trade(c, form.get("kind", ""), form.get("ticker", ""), int(form.get("shares", "0")),
+                         buying=form.get("side") == "buy")
         elif action == "pitch":
             sponsors.pitch(c, form.get("company", ""), form.get("slot", ""))
         elif action == "counter":

@@ -50,6 +50,11 @@ CATEGORIES = {
     "sponsorship": ("Sponsorship", "income"),
     "sponsor_exit": ("Sponsor compensation", "expense"),
     "kit": ("Kits and equipment", "expense"),
+    "investment_buy": ("Shares bought", "asset"),
+    "investment_sell": ("Shares sold (cost)", "asset"),
+    "investment_gain": ("Investment gains and losses", "income"),
+    "dividends_received": ("Dividends received", "income"),
+    "brokerage": ("Broker fees and stamp duty", "expense"),
 }
 PROFIT_KINDS = ("income", "expense")
 
@@ -110,10 +115,11 @@ def member_target(c: sqlite3.Row) -> int:
 def weekly_items(c: sqlite3.Row, week: int | None = None, forecast: bool = False) -> list[tuple]:
     """Everything due this week: (day, category, amount, memo, effect); effect tells bank, estate or facilities
     what to update when it's paid. A forecast uses expected business takings instead of the week's real ones."""
-    from world import bank, estate, facilities, sponsors
+    from world import bank, estate, facilities, market, sponsors
     week = week or c["week"]
     return sorted(base_items(c, week) + bank.items(c, week) + estate.items(c, week)
-                  + facilities.items(c, week, forecast) + sponsors.items(c, week), key=lambda i: i[0])
+                  + facilities.items(c, week, forecast) + sponsors.items(c, week) + market.items(c, week),
+                  key=lambda i: i[0])
 
 
 def base_items(c: sqlite3.Row, week: int | None = None) -> list[tuple]:
@@ -216,6 +222,8 @@ def put_in(c: sqlite3.Row, cents: int, as_loan: bool) -> None:
         if _owner_cash(c)["cash"] < cents:
             raise GameError("You don't have that much personal cash.")
         game.run("UPDATE person SET cash = cash - ? WHERE id = ?", (cents, c["owner"]))
+        from world import market
+        market.person_log(c["owner"], c["week"], "club", -cents, f"{'lent to' if as_loan else 'equity in'} {c['name']}")
         if as_loan:
             game.run("UPDATE club SET owner_debt = owner_debt + ? WHERE id = ?", (cents, c["id"]))
         post(c["id"], "owner_loan" if as_loan else "owner_equity", cents, "from the owner")
@@ -233,6 +241,9 @@ def take_out(c: sqlite3.Row, cents: int, as_dividend: bool) -> None:
         if not as_dividend and cents > c["owner_debt"]:
             raise GameError("That's more than the club owes you.")
         game.run("UPDATE person SET cash = cash + ? WHERE id = ?", (cents, c["owner"]))
+        from world import market
+        market.person_log(c["owner"], c["week"], "club", cents,
+                          f"{'dividend from' if as_dividend else 'loan repaid by'} {c['name']}")
         if not as_dividend:
             game.run("UPDATE club SET owner_debt = owner_debt - ? WHERE id = ?", (cents, c["id"]))
         post(c["id"], "dividend" if as_dividend else "owner_repayment", -cents, "to the owner")
@@ -285,8 +296,9 @@ def next_week(c: sqlite3.Row) -> None:
         bank.end_of_week(c, bounced)
         estate.end_of_week(c)
         facilities.end_of_week(c)
-        from world import sponsors
+        from world import market, sponsors
         sponsors.end_of_week(c)
+        market.end_of_week(c)
         c = game.club_by_id(c["id"])
         target = member_target(c)
         drift = round((target - c["members"]) * 0.1 + gen.rng(c["token"], week, "members").gauss(0, 1))

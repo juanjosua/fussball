@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading, biz_nav %}
+{% block title %}Stock market · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% macro pctc(x) %}<span class="{{ 'pos' if x >= 0 else 'neg' }}">{{ '%+.1f' % (x * 100) }}%</span>{% endmacro %}
+{% macro chart(values, w=120, h=28) %}<svg width="{{ w }}" height="{{ h }}" viewBox="0 0 {{ w }} {{ h }}" aria-hidden="true"><polyline points="{{ spark(values, w, h) }}" fill="none" stroke="{{ '#1d6b3a' if values[-1] >= values[0] else '#a12a1e' }}" stroke-width="1.5"/></svg>{% endmacro %}
+{% block content %}
+  {{ club_nav("business", roles) }}
+  {{ biz_nav("market") }}
+  <section class="stats">
+    <div class="stat"><span>{{ nation_name }} index</span><b>{{ '%.0f' % index[-1] }}</b></div>
+    <div class="stat"><span>Index, last year</span><b>{{ pctc(index[-1] / index[0] - 1) }}</b></div>
+    <div class="stat"><span>Club cash</span><b>{{ club.balance | money }}</b></div>
+    <div class="stat"><span>Your personal cash</span><b>{{ owner.cash | money }}</b></div>
+  </section>
+  <div class="panel">{{ chart(index, 600, 80) }}</div>
+  <p class="muted">The {{ nation_name }} exchange. Prices move every week with the market, the company's sector and its own news.
+    Companies pay a dividend every 13 weeks. Broker fee {{ '%.2f' % (broker[0] * 100) }}% (at least F$ 5), plus
+    {{ '%.1f' % (broker[1] * 100) }}% stamp duty when buying. Trade with the club's money or your own: club shares sit on
+    the club's balance sheet, gains count when sold.</p>
+
+  {% for title, pf, kind in [("The club's shares", club_pf, "club"), ("Your own shares", my_pf, "person")] %}
+  <h2>{{ title }}</h2>
+  {% if pf %}
+  <div class="scroll"><table>
+    <thead><tr><th>Company</th><th class="n">Shares</th><th class="n">Price</th><th class="n">Value</th><th class="n">Gain</th><th>Sell</th></tr></thead>
+    <tbody>{% for h in pf %}
+      <tr><td><b>{{ h.ticker }}</b> {{ h.name }}</td><td class="n">{{ h.shares | num }}</td><td class="n">{{ h.price | money }}</td>
+        <td class="n">{{ h.value | money }}</td><td class="n {{ 'pos' if h.gain >= 0 else 'neg' }}">{{ h.gain | money(true) }}</td>
+        <td><form method="post" action="/club/business/trade" style="display:inline-flex"><input type="hidden" name="kind" value="{{ kind }}">
+          <input type="hidden" name="ticker" value="{{ h.ticker }}"><input type="hidden" name="side" value="sell">
+          <input name="shares" type="number" min="1" max="{{ h.shares }}" value="{{ h.shares }}" style="width:6em" aria-label="Shares to sell"><button>Sell</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">None.</p>{% endif %}
+  {% endfor %}
+
+  <h2>Listed companies</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Company</th><th>Sector</th><th class="n">Price</th><th class="n">Week</th><th class="n">Year</th><th>Last year</th>
+      <th class="n">Yield</th><th class="n">P/E</th><th class="n">Market cap</th><th>Buy</th></tr></thead>
+    <tbody>{% for x in board %}
+      <tr><td><b>{{ x.ticker }}</b> {{ x.name }}</td><td>{{ x.sector }}</td><td class="n">{{ x.price | money }}</td>
+        <td class="n">{{ pctc(x.week_change) }}</td><td class="n">{{ pctc(x.year_change) }}</td><td>{{ chart(x.history) }}</td>
+        <td class="n">{{ '%.1f' % (x.yield * 100) }}%</td><td class="n">{{ '%.1f' % x.pe }}</td><td class="n">{{ x.cap | money }}</td>
+        <td><form method="post" action="/club/business/trade" style="display:inline-flex"><input type="hidden" name="ticker" value="{{ x.ticker }}">
+          <input type="hidden" name="side" value="buy">
+          <input name="shares" type="number" min="1" value="10" style="width:5em" aria-label="Shares to buy">
+          <select name="kind" aria-label="Whose money"><option value="club">club</option><option value="person">mine</option></select>
+          <button>Buy</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+
+  <h2>Your personal statement</h2>
+  {% if statement %}
+  <div class="scroll"><table>
+    <thead><tr><th>When</th><th>What</th><th class="n">Amount</th></tr></thead>
+    <tbody>{% for s in statement %}<tr><td>{{ when(s.week, 1)[:-4] }}</td><td>{{ s.memo }}</td>
+      <td class="n {{ 'pos' if s.amount > 0 else 'neg' }}">{{ s.amount | money(true) }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No personal money has moved yet.</p>{% endif %}
+{% endblock %}
