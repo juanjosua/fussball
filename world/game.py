@@ -131,6 +131,10 @@ MIGRATIONS = [
     ALTER TABLE player_state ADD COLUMN age INTEGER;
     ALTER TABLE player_state ADD COLUMN last_sessions INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE club ADD COLUMN familiarity REAL NOT NULL DEFAULT 0;""",
+    """CREATE TABLE tactic (id INTEGER PRIMARY KEY, club INTEGER NOT NULL, name TEXT NOT NULL, formation TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 0, familiarity REAL NOT NULL DEFAULT 0, instructions TEXT NOT NULL, roles TEXT NOT NULL,
+        lineup TEXT NOT NULL, bench TEXT NOT NULL, setpieces TEXT NOT NULL);
+    CREATE INDEX tactic_club ON tactic(club);""",
 ]
 
 _lock = threading.RLock()

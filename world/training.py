@@ -191,8 +191,9 @@ def run_week(c: sqlite3.Row) -> None:
                         progress[a] = progress.get(a, 0.0) + gain * w * (1.6 if focus == a else 1.0)
                     if focus and focus.startswith("position:"):
                         pos_progress += 0.012 * quality * mult * prof
-                    if session == "tactics":
-                        familiarity += 0.002 * quality
+                    # the main tactic gets more familiar: tactics sessions most, practice matches a little
+                    familiarity += {"tactics": 0.04, "match_practice": 0.015, "friendly": 0.015}.get(session, 0) \
+                        * quality * mult / max(1, len(squad))
                 # injuries: hard sessions on tired legs, softened by the physio and sports scientist
                 if need == "pitch" and not inj_weeks:
                     risk = 0.0015 * mult ** 2 * (1 + fatigue / 50) * SURFACE_RISK[own_pitch] \
@@ -230,8 +231,9 @@ def run_week(c: sqlite3.Row) -> None:
                     injury = ?, injury_weeks = ?, position = ?, pos_progress = ?, last_sessions = ? WHERE seed = ? AND player = ?""",
                  (json.dumps(attrs), json.dumps({a: round(v, 4) for a, v in progress.items()}), int(fatigue), int(sharp),
                   int(fit), morale, injury, inj_weeks, position, pos_progress, attended, c["seed"], pid))
-    if familiarity:
-        game.run("UPDATE club SET familiarity = MIN(1.0, familiarity + ?) WHERE id = ?", (familiarity / max(1, len(squad)), c["id"]))
+    if squad:
+        from world import tactics
+        tactics.add_familiarity(c, familiarity)
     finance.diary(c["id"], week, 7, f"Training: {sum(1 for v in p_plan.values() if v[0] != 'none')} sessions planned, "
                                     f"{sum(players.state(c['seed'], k['player'])['last_sessions'] for k, _ in squad)} "
                                     f"player-sessions attended.")
@@ -249,6 +251,7 @@ def set_focus(c: sqlite3.Row, pid: str, focus: str) -> None:
 
 
 def overview(c: sqlite3.Row) -> dict:
+    from world import tactics
     team = staff.team(c)
     coaches = {k: coach_for(c, v[2], team) for k, v in SESSIONS.items() if v[2]}
     types = [k["type"] for k in game.run("SELECT type FROM signed WHERE club = ?", (c["id"],))]
@@ -256,4 +259,4 @@ def overview(c: sqlite3.Row) -> dict:
             "lights": bool(facilities.open_level(c, "floodlights") or not facilities.open_level(c, "pitch")),
             "has": {k: bool(facilities.open_level(c, k)) for k in ("gym", "analysis")},
             "counts": {t: types.count(t) for t in players.TYPES}, "rent": pitch_rent(c),
-            "familiarity": round(c["familiarity"] * 100)}
+            "familiarity": round(tactics.active(c)["familiarity"] * 100)}

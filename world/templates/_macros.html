@@ -17,6 +17,7 @@
   <a href="/club" {% if active == "overview" %}aria-current="page"{% endif %}>Overview</a>
   {% if "owner" in roles %}<a href="/club/business" {% if active == "business" %}aria-current="page"{% endif %}>Business</a>{% endif %}
   {% if "manager" in roles %}<a href="/club/team" {% if active == "team" %}aria-current="page"{% endif %}>Team</a>
+  <a href="/club/team/tactics" {% if active == "tactics" %}aria-current="page"{% endif %}>Tactics</a>
   <a href="/club/team/training" {% if active == "training" %}aria-current="page"{% endif %}>Training</a>
   <a href="/club/team/staff" {% if active == "staff" %}aria-current="page"{% endif %}>Staff</a>{% endif %}
 </nav>

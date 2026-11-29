@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading %}
+{% block title %}Tactics · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% macro player_select(name, current, blank="—") %}<select name="{{ name }}" aria-label="{{ name | replace('_', ' ') }}">
+  <option value="">{{ blank }}</option>{% for p in squad %}<option value="{{ p.id }}" {{ "selected" if p.id == current }}>{{ p.name }} ({{ p.position }} {{ p.overall }}{{ ", injured" if p.injury_weeks }})</option>{% endfor %}</select>{% endmacro %}
+{% block content %}
+  {{ club_nav("tactics", roles) }}
+  <section class="stats">
+    <div class="stat"><span>Main tactic</span><b style="text-transform:none">{{ (all_t | selectattr("active") | first).name }}</b></div>
+    <div class="stat"><span>Familiarity</span><b>{{ (t.familiarity * 100) | round | int }}%</b></div>
+    <div class="stat"><span>XI strength</span><b>{{ a.strength }}</b></div>
+    <div class="stat"><span>With familiarity</span><b>{{ a.effective }}</b></div>
+  </section>
+  <p class="muted">Familiarity grows with tactics training (and a little with practice matches) on the main tactic, and fades
+    slowly for the others. Changing the tactic costs familiarity: each instruction or role 1.5-3%, a new formation keeps only
+    30%. The match engine will play the main tactic. Role ratings are out of 99, reduced when a player is out of position.</p>
+
+  <nav class="subtabs">{% for x in all_t %}<a href="/club/team/tactics?t={{ x.id }}" {% if x.id == t.id %}aria-current="page"{% endif %}>{{ x.name }}{{ " ★" if x.active }}</a>{% endfor %}</nav>
+  <div style="display:flex; gap:6px; flex-wrap:wrap; margin:10px 0">
+    {% if not t.active %}<form method="post" action="/club/tactics/activate"><input type="hidden" name="tid" value="{{ t.id }}"><button>Make main tactic</button></form>{% endif %}
+    <form method="post" action="/club/tactics/pick"><input type="hidden" name="tid" value="{{ t.id }}"><button>Pick best XI</button></form>
+    <form method="post" action="/club/tactics/duplicate"><input type="hidden" name="tid" value="{{ t.id }}"><button>Duplicate</button></form>
+    {% if not t.active %}<form method="post" action="/club/tactics/delete" data-confirm="Delete this tactic?" onsubmit="return confirm(this.dataset.confirm)"><input type="hidden" name="tid" value="{{ t.id }}"><button>Delete</button></form>{% endif %}
+    <form method="post" action="/club/tactics/new"><input name="name" placeholder="New tactic name" size="14" aria-label="New tactic name">
+      <select name="formation" aria-label="Formation">{% for f in formations %}<option>{{ f }}</option>{% endfor %}</select><button>New tactic</button></form>
+  </div>
+
+  <div class="grid2">
+    <div class="panel" style="padding:8px">
+      <svg viewBox="0 0 100 130" style="width:100%; max-width:420px; display:block; margin:auto" role="img" aria-label="Formation {{ t.formation }}">
+        <rect x="0" y="0" width="100" height="130" rx="2" fill="#2a7a45"/>
+        {% for i in range(0, 130, 13) %}<rect x="0" y="{{ i }}" width="100" height="6.5" fill="#24703f"/>{% endfor %}
+        <g fill="none" stroke="#e9f3e8" stroke-width="0.5" opacity="0.8"><rect x="2" y="2" width="96" height="126"/><line x1="2" y1="65" x2="98" y2="65"/>
+          <circle cx="50" cy="65" r="9"/><rect x="25" y="108" width="50" height="20"/><rect x="25" y="2" width="50" height="20"/></g>
+        {% for s in a.xi %}{% set cx = s.x %}{% set cy = 120 - s.y * 1.1 %}
+        <g><circle cx="{{ cx }}" cy="{{ cy }}" r="4.2" fill="{{ '#efb226' if s.p else '#123522' }}" stroke="#fff" stroke-width="0.5"/>
+          <text x="{{ cx }}" y="{{ cy + 1.2 }}" font-size="3" text-anchor="middle" fill="#123522" font-weight="700">{{ s.rating if s.p else "" }}</text>
+          <text x="{{ cx }}" y="{{ cy + 8 }}" font-size="2.8" text-anchor="middle" fill="#fff">{{ (s.p.name.split(" ")[-1] if s.p else s.key)[:12] }}</text>
+          <text x="{{ cx }}" y="{{ cy + 11 }}" font-size="2.2" text-anchor="middle" fill="#d9e6dc">{{ role_defs[s.group][s.role][0] }} ({{ s.duty[:1] | upper }})</text></g>
+        {% endfor %}
+      </svg>
+    </div>
+    <div class="panel">
+      <h3>{{ "Assistant " ~ a.assistant ~ " says" if a.assistant else "Your own read" }}</h3>
+      {% if a.notes %}<ul style="margin:4px 0 0 18px; padding:0">{% for n in a.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+      {% else %}<p class="muted">Nothing worrying.</p>{% endif %}
+      {% if not a.assistant %}<p class="muted">An assistant manager with good tactical knowledge would spot more.</p>{% endif %}
+    </div>
+  </div>
+
+  <form method="post" action="/club/tactics/save" style="display:block">
+    <input type="hidden" name="tid" value="{{ t.id }}">
+    <div class="panel"><label>Name <input name="name" value="{{ t.name }}" size="20"></label>
+      <label>Formation <select name="formation">{% for f in formations %}<option {{ "selected" if f == t.formation }}>{{ f }}</option>{% endfor %}</select></label>
+      <span class="muted">(changing formation resets roles; save to see the new positions)</span></div>
+
+    <h2>Positions</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Position</th><th>Player</th><th>Role</th><th>Duty</th><th class="n">Rating</th></tr></thead>
+      <tbody>{% for s in a.xi %}
+        <tr><td><b>{{ s.key }}</b></td><td>{{ player_select("player_" ~ s.key, s.p.id if s.p else "") }}</td>
+          <td><select name="role_{{ s.key }}" aria-label="Role at {{ s.key }}">{% for rk, rv in role_defs[s.group].items() %}<option value="{{ rk }}" {{ "selected" if rk == s.role }}>{{ rv[0] }}</option>{% endfor %}</select></td>
+          <td><select name="duty_{{ s.key }}" aria-label="Duty at {{ s.key }}">{% for d in role_defs[s.group][s.role][1] %}<option {{ "selected" if d == s.duty }}>{{ d }}</option>{% endfor %}</select></td>
+          <td class="n">{% if s.p %}{{ s.rating }}{% if s.fit < 1 %} <span class="muted">({{ (s.fit * 100) | int }}% fit)</span>{% endif %}{% endif %}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+
+    <h2>Bench</h2>
+    <div style="display:flex; flex-wrap:wrap; gap:6px">{% for i in range(bench_size) %}{{ player_select("bench_" ~ i, t.bench[i] if i < t.bench | length else "", "sub " ~ (i + 1)) }}{% endfor %}</div>
+
+    <h2>Team instructions</h2>
+    <div class="grid2">{% for k, opts in instructions.items() %}
+      <label class="panel" style="margin:0">{{ k | replace("_", " ") | capitalize }}<br>
+        <select name="{{ k }}">{% for o in opts %}<option {{ "selected" if o == t.instructions.get(k) }}>{{ o }}</option>{% endfor %}</select></label>
+    {% endfor %}</div>
+
+    <h2>Set pieces and captains</h2>
+    <div class="grid2">
+      {% for k, label in [("captain", "Captain"), ("vice_captain", "Vice-captain"), ("penalties", "Penalties"), ("free_kicks", "Free kicks"), ("corners_left", "Corners from the left"), ("corners_right", "Corners from the right")] %}
+      <label class="panel" style="margin:0">{{ label }}<br>{{ player_select(k, t.setpieces.get(k)) }}</label>{% endfor %}
+      <label class="panel" style="margin:0">Marking at set pieces<br><select name="marking">{% for m in marking %}<option {{ "selected" if m == t.setpieces.get("marking") }}>{{ m }}</option>{% endfor %}</select></label>
+    </div>
+    <div style="margin:12px 0"><button>Save tactic</button></div>
+  </form>
+{% endblock %}

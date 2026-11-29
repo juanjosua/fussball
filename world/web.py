@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import bank, estate, facilities, finance, game, gen, market, players, sponsors, staff, training
+from world import bank, estate, facilities, finance, game, gen, market, players, sponsors, staff, tactics, training
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 COOKIE = "club"  # holds the person's token (named before people existed)
@@ -457,6 +457,53 @@ async def training_action(request: Request, action: str):
     except game.GameError as e:
         return training_view(request, error=str(e))
     return RedirectResponse("/club/team/training", status_code=303)
+
+
+def tactics_view(request: Request, tid: int | None = None, error: str | None = None, note: str | None = None):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    all_t = tactics.tactics(c)
+    t = next((x for x in all_t if x["id"] == tid), None) or tactics.active(c)
+    ctx = club_ctx(request, c, error, note)
+    squad = game.squad(c)
+    ctx.update(all_t=all_t, t=t, a=tactics.assessment(c, t), squad=squad, formations=list(tactics.FORMATIONS),
+               role_defs=tactics.ROLES, instructions=tactics.INSTRUCTIONS, marking=tactics.MARKING, bench_size=tactics.BENCH,
+               fit=tactics.fit, role_rating=tactics.role_rating)
+    return templates.TemplateResponse(request, "tactics.html", ctx, status_code=400 if error else 200)
+
+
+@app.get("/club/team/tactics")
+def tactics_page(request: Request, t: int | None = None):
+    return tactics_view(request, t)
+
+
+@app.post("/club/tactics/{action}")
+async def tactics_action(request: Request, action: str):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    form = dict(await request.form())
+    tid = int(form.get("tid") or 0)
+    try:
+        if action == "save":
+            tactics.save(c, tid, form)
+        elif action == "new":
+            tid = tactics.create(c, form.get("name", "New tactic"), form.get("formation", "4-4-2"))
+        elif action == "duplicate":
+            tid = tactics.duplicate(c, tid)
+        elif action == "delete":
+            tactics.delete(c, tid)
+            tid = tactics.active(c)["id"]
+        elif action == "activate":
+            tactics.make_active(c, tid)
+        elif action == "pick":
+            tactics.pick_best(c, tid)
+        else:
+            raise HTTPException(404)
+    except game.GameError as e:
+        return tactics_view(request, tid or None, error=str(e))
+    return RedirectResponse(f"/club/team/tactics?t={tid}", status_code=303)
 
 
 @app.get("/club/team")

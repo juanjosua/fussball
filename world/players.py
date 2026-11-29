@@ -167,6 +167,11 @@ def offer(c: sqlite3.Row, pid: str, t: dict) -> bool:
     return True
 
 
+def _leave_tactics(c: sqlite3.Row, pid: str) -> None:
+    from world import tactics  # tactics builds on this module
+    tactics.drop_player(c, pid)
+
+
 def release_cost(c: sqlite3.Row, pid: str) -> int:
     k = contract(c["seed"], pid)
     return k["wage"] * min(MAX_RELEASE_PAYOUT_WEEKS, max(0, k["end_week"] - c["week"])) if k else 0
@@ -182,6 +187,7 @@ def release(c: sqlite3.Row, pid: str) -> None:
         if owed > c["balance"] + c["overdraft"]:
             raise GameError("The club can't pay up his contract.")
         game.run("DELETE FROM signed WHERE seed = ? AND player = ?", (c["seed"], pid))
+        _leave_tactics(c, pid)
         if owed:
             finance.post(c["id"], "player_compensation", -owed, f"{gen.footballer(c['seed'], pid)['name']} released")
 
@@ -212,6 +218,7 @@ def end_of_week(c: sqlite3.Row, wages_bounced: bool) -> None:
         name = p["name"]
         if k["end_week"] <= week + 1:
             game.run("DELETE FROM signed WHERE seed = ? AND player = ?", (c["seed"], pid))
+            _leave_tactics(c, pid)
             finance.diary(c["id"], week, 7, f"{name}'s contract ended; he's a free agent.")
             continue
         if k["end_week"] - (week + 1) == 8:
@@ -241,4 +248,5 @@ def end_of_week(c: sqlite3.Row, wages_bounced: bool) -> None:
             finance.diary(c["id"], week, 7, f"{name} is unhappy with his contract and wants to talk.")
         if h <= 3 and k["type"] == "amateur":
             game.run("DELETE FROM signed WHERE seed = ? AND player = ?", (c["seed"], pid))
+            _leave_tactics(c, pid)
             finance.diary(c["id"], week, 7, f"{name} has had enough and stopped playing for the club.")

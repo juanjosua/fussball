@@ -666,3 +666,52 @@ def test_dark_evenings_need_floodlights():
     assert training.dark_evenings(c, 1)  # Bandung is tropical: dark after work all year
     assert training.can_attend("amateur", 1, 2) == 1.0 and training.can_attend("amateur", 1, 0) == 0.0
     assert training.can_attend("semi-pro", 1, 1) == 0.5 and training.can_attend("amateur", 5, 0) == 1.0
+
+
+def test_tactics():
+    from world import game, players, tactics, training
+    tok = rich_club("Tacticians FC")
+    pool = [p for d in ("d3", "d2", "d1") for p in gen.footballers("demo", d) if not game.signed_by("demo", p["id"])]
+    for p in pool[:14]:
+        sign_direct(tok, p["id"], "pro")
+    c = game.club(tok)
+    ts = tactics.tactics(c)
+    assert len(ts) == 1 and ts[0]["active"] and ts[0]["formation"] == "4-4-2"
+    t = ts[0]
+    tactics.pick_best(c, t["id"])
+    t = tactics.get(c, t["id"])
+    assert len(t["lineup"]) == 11 and len(set(t["lineup"].values())) == 11 and len(t["bench"]) == 3
+    a = tactics.assessment(c, t)
+    assert a["strength"] > 0 and any("captain" in n for n in a["notes"])
+    # familiarity: tactics training raises it, changes cost it
+    game.run("UPDATE tactic SET familiarity = 0.5 WHERE id = ?", (t["id"],))
+    form = {"formation": "4-4-2", "mentality": "attacking", "pressing": "high", "captain": t["lineup"]["GK"]}
+    form |= {f"player_{k}": v for k, v in t["lineup"].items()}
+    tactics.save(c, t["id"], form)
+    t2 = tactics.get(c, t["id"])
+    assert t2["instructions"]["mentality"] == "attacking" and t2["setpieces"]["captain"] == t["lineup"]["GK"]
+    assert abs(t2["familiarity"] - (0.5 - 2 * tactics.INSTRUCTION_COST)) < 1e-9
+    tactics.save(c, t["id"], {**form, "formation": "3-5-2"})
+    assert tactics.get(c, t["id"])["formation"] == "3-5-2" and tactics.get(c, t["id"])["familiarity"] < 0.15
+    with pytest.raises(game.GameError):
+        tactics.save(c, t["id"], {"formation": "3-5-2", "player_GK": "d1~0"})  # not our player
+    dup = tactics.duplicate(c, t["id"])
+    with pytest.raises(game.GameError):
+        tactics.delete(c, t["id"])  # the main tactic
+    tactics.make_active(c, dup)
+    tactics.delete(game.club(tok), t["id"])
+    assert [x["id"] for x in tactics.tactics(game.club(tok))] == [dup]
+    before = tactics.get(game.club(tok), dup)["familiarity"]
+    training.set_plan(game.club(tok), {(d, 0): ("tactics", "normal") for d in range(5)})
+    finance.next_week(game.club(tok))
+    assert tactics.get(game.club(tok), dup)["familiarity"] > before
+    # a released player leaves every tactic
+    gone = tactics.get(game.club(tok), dup)["lineup"].get("GK") or next(iter(tactics.get(game.club(tok), dup)["lineup"].values()))
+    players.release(game.club(tok), gone)
+    assert gone not in tactics.get(game.club(tok), dup)["lineup"].values()
+    from fastapi.testclient import TestClient
+    from world.web import app
+    web = TestClient(app, cookies={"club": tok})
+    assert web.get("/club/team/tactics").status_code == 200
+    r = web.post("/club/tactics/save", data={"tid": str(dup), "formation": "4-3-3", "width": "wide"}, follow_redirects=False)
+    assert r.status_code == 303 and tactics.get(game.club(tok), dup)["formation"] == "4-3-3"
