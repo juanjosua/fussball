@@ -1,0 +1,13 @@
+# shortcut: serves the static coming-soon page; replace ExecStart with the real app server once it exists.
+[Unit]
+Description=Fussball web
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/fussball/site
+ExecStart=/usr/bin/python3 -m http.server 8001 --bind 127.0.0.1
+Restart=always
+DynamicUser=yes
+
+[Install]
+WantedBy=multi-user.target
