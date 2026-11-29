@@ -99,7 +99,9 @@ def test_web_pages():
     from world.web import app
     c = TestClient(app)
     assert "Fusstopia" in c.get("/w/demo").text
-    assert c.get("/w/demo/d2").status_code == 200
+    lembang = c.get("/w/demo/d2").text
+    assert "sky-tropical.svg" in lembang and "terrain-highland.svg" in lembang and "flora-tropical.svg" in lembang
+    assert "sky-night.svg" in c.get("/w/demo").text  # no climate above city level
     assert c.get("/w/demo/c2").status_code == 200
     assert c.get("/w/demo/nope").status_code == 404
     assert c.get("/w/bad%20seed").status_code == 400
