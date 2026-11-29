@@ -4,12 +4,14 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from world import gen
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 app = FastAPI(title="Fussball")
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.filters["num"] = lambda n: f"{n:,}"
 

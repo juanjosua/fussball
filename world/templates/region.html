@@ -4,45 +4,58 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ r.name }} · Fussball</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
 <style>
-  :root { --bg: #0f1a14; --card: #16241c; --fg: #e8efe9; --muted: #9fb3a6; --accent: #4fd17f; --line: #24382c; }
+  /* colours taken from the logo: pitch green, deep green, gold */
+  :root { --green: #18462c; --deep: #123522; --gold: #efb226; --bg: #f6f3e8; --card: #ffffff; --fg: #14261b;
+          --muted: #5b6d61; --accent: #18462c; --line: #e2dcc6; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
+  .bar { background: var(--green); border-bottom: 4px solid var(--gold); }
+  .bar header { max-width: 960px; margin: 0 auto; padding: 10px 16px; }
+  main { max-width: 960px; margin: 0 auto; padding: 8px 16px 64px; }
+  a { color: var(--accent); text-decoration: none; font-weight: 500; }
+  a:hover { text-decoration: underline; text-decoration-color: var(--gold); text-decoration-thickness: 2px; }
   header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
-  .brand { font-weight: 700; color: var(--fg); }
+  .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .brand img { width: 52px; height: 52px; }
+  .brand small { display: block; color: var(--gold); font-weight: 600; letter-spacing: .04em; text-transform: none; font-size: .78rem; }
   form { display: flex; gap: 6px; }
-  input, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
-  button { cursor: pointer; }
+  input, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--deep); background: #fff; color: var(--fg); }
+  button { cursor: pointer; background: var(--gold); border-color: var(--gold); color: var(--deep); font-weight: 700; }
+  button:hover { filter: brightness(1.05); }
+  .bar label { color: #d9e6dc !important; }
   .trail { color: var(--muted); font-size: .9rem; margin: 20px 0 4px; }
-  h1 { margin: 0; font-size: 2rem; }
+  h1 { margin: 0; font-size: 2rem; color: var(--green); }
   .level { color: var(--muted); text-transform: capitalize; }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 20px 0; }
-  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-  .stat b { display: block; font-size: 1.1rem; text-transform: capitalize; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: 8px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 1.1rem; text-transform: capitalize; color: var(--green); }
   .stat span { color: var(--muted); font-size: .8rem; }
-  h2 { font-size: 1.1rem; margin: 28px 0 8px; }
-  .scroll { overflow-x: auto; }
+  h2 { font-size: 1.1rem; margin: 28px 0 8px; color: var(--green); }
+  .scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
   table { width: 100%; border-collapse: collapse; font-size: .92rem; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  th { color: var(--muted); font-weight: 500; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: #fbf6e4; }
+  th { color: #fff; background: var(--green); font-weight: 600; }
   td.n { text-align: right; font-variant-numeric: tabular-nums; }
-  .chips span { display: inline-block; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; margin: 0 6px 6px 0; font-size: .85rem; }
+  .chips span { display: inline-block; background: var(--green); color: #fff; border: 1px solid var(--gold); border-radius: 999px; padding: 3px 10px; margin: 0 6px 6px 0; font-size: .85rem; }
   .muted { color: var(--muted); font-size: .85rem; }
 </style>
 </head>
 <body>
-<main>
+<div class="bar">
   <header>
-    <a class="brand" href="/w/{{ seed }}">⚽ Fussball · world “{{ seed }}”</a>
+    <a class="brand" href="/w/{{ seed }}"><img src="/static/logo.png" alt=""><span>Fussball<small>World “{{ seed }}”</small></span></a>
     <form action="/" method="get">
       <label for="seed" class="muted" style="align-self:center">Seed</label>
       <input id="seed" name="seed" value="{{ seed }}" size="12" maxlength="40" pattern="[\w\-]+">
       <button>Generate</button>
     </form>
   </header>
+</div>
+<main>
 
   <nav class="trail" aria-label="Breadcrumb">
     {% for a in trail %}<a href="/w/{{ seed }}/{{ a.id }}">{{ a.name }}</a> › {% endfor %}
