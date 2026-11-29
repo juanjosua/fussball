@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading %}
+{% block title %}Training · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% block content %}
+  {{ club_nav("training", roles) }}
+  <section class="stats">
+    <div class="stat"><span>Squad</span><b style="text-transform:none">{{ counts["pro"] }} pro, {{ counts["semi-pro"] }} semi, {{ counts["amateur"] }} amateur</b></div>
+    <div class="stat"><span>Pitch bookings / week</span><b>{{ rent | money }}</b></div>
+    <div class="stat"><span>Evenings</span><b style="text-transform:none">{{ "dark" if dark else "light" }}, {{ "floodlit" if lights else "no floodlights" }}</b></div>
+    <div class="stat"><span>Tactical familiarity</span><b>{{ familiarity }}%</b></div>
+  </section>
+  <p class="muted">The plan repeats every week. Amateurs can only train in the evening and at weekends, semi-pros also some
+    weekday afternoons, pros any time; whether an eligible player turns up depends on his professionalism. Evening sessions
+    on the club's own pitch need floodlights once it's dark (the public pitch is lit). Harder sessions develop players faster
+    but tire them, and tired legs get injured. Every pitch session on the public pitch is a booking the club pays for.
+    Young, professional players far from their potential improve fastest; over 29, bodies slowly decline.</p>
+
+  <form method="post" action="/club/training/plan" style="display:block">
+  <div class="scroll"><table>
+    <thead><tr><th></th>{% for s in slots %}<th style="text-transform:capitalize">{{ s }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for d in range(7) %}<tr><td><b>{{ days[d] }}</b></td>
+      {% for s in range(3) %}{% set cur = plan[(d, s)] %}
+      <td><select name="s{{ d }}{{ s }}" aria-label="{{ days[d] }} {{ slots[s] }} session">{% for key, v in sessions.items() %}
+          {% if not v[3] or v[3] == "pitch" or has[v[3]] %}<option value="{{ key }}" {{ "selected" if key == cur[0] }}>{{ v[0] }}</option>{% endif %}{% endfor %}</select>
+        <select name="i{{ d }}{{ s }}" aria-label="{{ days[d] }} {{ slots[s] }} intensity">{% for i in intensities %}<option value="{{ i }}" {{ "selected" if i == cur[1] }}>{{ i }}</option>{% endfor %}</select></td>
+      {% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  <div style="margin-top:8px"><button>Save the plan</button></div>
+  </form>
+
+  <h2>Who coaches what</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Session</th><th>Trains</th><th>Coach</th><th class="n">Coaching</th></tr></thead>
+    <tbody>{% for key, v in sessions.items() if v[2] %}<tr><td>{{ v[0] }}</td><td>{{ v[1].keys() | join(", ") if v[1] | length < 9 else "everything a little" }}</td>
+      <td>{{ coaches[key][0] }}</td><td class="n">{{ coaches[key][1] }}/20</td></tr>{% endfor %}</tbody>
+  </table></div>
+
+  <h2>Players</h2>
+  {% if squad %}
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th>Contract</th><th class="n">Sessions last week</th><th class="n">Fatigue</th>
+      <th class="n">Sharp</th><th class="n">Fit</th><th>Injury</th><th>Individual focus</th></tr></thead>
+    <tbody>{% for p in squad %}
+      <tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td><td>{{ p.contract.type }}</td>
+        <td class="n">{{ p.last_sessions }}</td><td class="n {{ 'neg' if p.fatigue > 70 }}">{{ p.fatigue }}%</td><td class="n">{{ p.sharpness }}%</td>
+        <td class="n">{{ p.fitness }}%</td><td>{{ (p.injury ~ " (" ~ p.injury_weeks ~ " wk)") if p.injury else "" }}</td>
+        <td><form method="post" action="/club/training/focus" style="display:inline-flex"><input type="hidden" name="player" value="{{ p.id }}">
+          <select name="focus" aria-label="Focus for {{ p.name }}"><option value="">none</option>
+            {% for a in attrs %}<option value="{{ a }}" {{ "selected" if p.focus == a }}>{{ a }}</option>{% endfor %}
+            {% for pos in positions if pos != p.position %}<option value="position:{{ pos }}" {{ "selected" if p.focus == "position:" ~ pos }}>learn {{ pos }}</option>{% endfor %}
+          </select><button>Set</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No players to train yet.</p>{% endif %}
+{% endblock %}

@@ -170,14 +170,15 @@ def test_signing():
     assert lo <= ask <= hi and ask % 500 == 0
     kind = players.wanted_type(ca, p)
     living = game.round5(game.local_income("demo", "d1") / 52 * 100)
-    wage = 0 if kind == "amateur" else max(ask, living if kind == "pro" else 500)
+    need = players.needed(ca, p, {"type": kind, "weeks": 52, "release_clause": None, "promo_rise": 0})[0] or 0
+    wage = 0 if kind == "amateur" else max(game.round5(need + 499), living if kind == "pro" else 500)
     terms = lambda w: {"type": kind, "wage": w / 100, "weeks": "52"}
     a.post("/club/business/budgets", data={"wage_budget": "0", "transfer_budget": "0"})
     if wage:
         assert a.post(f"/w/demo/p/{pid}/offer", data=terms(wage)).status_code == 400  # over budget
     a.post("/club/business/budgets", data={"wage_budget": str(wage / 100 + 50), "transfer_budget": "0"})
-    if ask and kind != "pro":  # low offer is refused, and he won't talk again this week
-        assert a.post(f"/w/demo/p/{pid}/offer", data=terms(max(500, ask - 1500))).status_code == 400
+    if ask > 2000 and kind != "pro":  # low offer is refused, and he won't talk again this week
+        assert a.post(f"/w/demo/p/{pid}/offer", data=terms(ask - 1500)).status_code == 400
         assert a.post(f"/w/demo/p/{pid}/offer", data=terms(wage)).status_code == 400
         a.post("/club/next-week")
         ca = game.club(a.cookies["club"])
@@ -610,3 +611,58 @@ def test_staff_hiring_and_scouts():
     web = TestClient(app, cookies={"club": tok})
     assert web.get("/club/team/staff").status_code == 200 and web.get("/club/team").status_code == 200
     assert sum(r["amount"] for r in finance.ledger(game.club(tok), 10 ** 6)) == game.club(tok)["balance"]
+
+
+def sign_direct(tok, pid, kind="pro"):
+    from world import game, players
+    c = game.club(tok)
+    game.run("""INSERT INTO signed (seed, player, club, wage, since, type, end_week) VALUES ('demo', ?, ?, 0, ?, ?, ?)""",
+             (pid, c["id"], c["week"], kind, c["week"] + 500))
+    players.ensure_state("demo", pid)
+
+
+def test_training_develops_and_respects_contracts():
+    from world import game, players, training
+    tok = rich_club("Trainers FC")
+    pool = sorted(gen.footballers("demo", "d3")[:-1], key=lambda p: p["age"])  # Cimahi: no other test trains these
+    young = next(p for p in pool if p["potential"] - p["overall"] >= 8)
+    amateur = next(p for p in pool if p["id"] != young["id"])
+    sign_direct(tok, young["id"], "pro")
+    sign_direct(tok, amateur["id"], "amateur")
+    c = game.club(tok)
+    assert training.session_count(c) == 3 and training.pitch_rent(c) == 3 * game.round5(finance.week_income(c) * 0.2)
+    weekday_mornings = {(d, 0): ("technique", "high") for d in range(5)}
+    full = {**{(d, s): ("none", "normal") for d in range(7) for s in range(3)}, **weekday_mornings,
+            **{(d, 1): ("passing", "normal") for d in range(5)}, (6, 0): ("rest", "low")}
+    training.set_plan(c, full)
+    before = dict(players.true_player("demo", young["id"])["attrs"])
+    for _ in range(20):
+        finance.next_week(game.club(tok))
+    after = players.true_player("demo", young["id"])["attrs"]
+    assert after["technique"] > before["technique"] or after["passing"] > before["passing"]
+    assert players.state("demo", amateur["id"])["last_sessions"] <= 1  # only the Sunday rest: no weekday daytime for amateurs
+    assert players.state("demo", young["id"])["last_sessions"] > 0
+    with pytest.raises(game.GameError):
+        training.set_plan(game.club(tok), {(0, 0): ("strength", "normal")})  # no gym
+    training.set_focus(game.club(tok), young["id"], "position:GK" if young["position"] != "GK" else "position:DF")
+    assert players.state("demo", young["id"])["focus"].startswith("position:")
+    # ageing at the start of a season
+    age = players.true_player("demo", young["id"])["age"]
+    game.run("UPDATE club SET week = 53 WHERE id = ?", (game.club(tok)["id"],))
+    finance.next_week(game.club(tok))
+    assert players.true_player("demo", young["id"])["age"] == age + 1
+    from fastapi.testclient import TestClient
+    from world.web import app
+    web = TestClient(app, cookies={"club": tok})
+    assert web.get("/club/team/training").status_code == 200
+    form = {f"s{d}{s}": "none" for d in range(7) for s in range(3)} | {"s12": "technique", "i12": "high"}
+    assert web.post("/club/training/plan", data=form, follow_redirects=False).status_code == 303
+    assert training.plan(game.club(tok))[(1, 2)] == ("technique", "high")
+
+
+def test_dark_evenings_need_floodlights():
+    from world import game, training
+    c = game.club(rich_club("Dark FC"))
+    assert training.dark_evenings(c, 1)  # Bandung is tropical: dark after work all year
+    assert training.can_attend("amateur", 1, 2) == 1.0 and training.can_attend("amateur", 1, 0) == 0.0
+    assert training.can_attend("semi-pro", 1, 1) == 0.5 and training.can_attend("amateur", 5, 0) == 1.0

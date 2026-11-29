@@ -38,7 +38,7 @@ def ensure_state(seed: str, pid: str) -> sqlite3.Row:
     if s:
         return s
     p = gen.footballer(seed, pid)
-    game.run("INSERT INTO player_state (seed, player, attrs) VALUES (?,?,?)", (seed, pid, json.dumps(p["attrs"])))
+    game.run("INSERT INTO player_state (seed, player, attrs, age) VALUES (?,?,?,?)", (seed, pid, json.dumps(p["attrs"]), p["age"]))
     return state(seed, pid)
 
 
@@ -49,9 +49,12 @@ def true_player(seed: str, pid: str) -> dict:
     s = state(seed, pid)
     if s:
         p["attrs"] = json.loads(s["attrs"])
+        p["age"] = s["age"] or p["age"]
+        p["position"] = s["position"] or p["position"]
         p["overall"] = gen.overall(p["position"], p["attrs"])
         p["potential"] = max(p["potential"], p["overall"])
-        p.update({k: s[k] for k in ("fitness", "fatigue", "sharpness", "morale", "happiness", "form", "injury", "injury_weeks")})
+        p.update({k: s[k] for k in ("fitness", "fatigue", "sharpness", "morale", "happiness", "form", "injury",
+                                    "injury_weeks", "focus", "last_sessions")})
     return p
 
 
@@ -196,7 +199,8 @@ def scout_hint(c: sqlite3.Row, pid: str, looks: int) -> str | None:
 def end_of_week(c: sqlite3.Row, wages_bounced: bool) -> None:
     """How each player feels: pay against what he thinks he's worth, contract type against what he wants, unpaid
     wages; morale follows happiness and the changing rooms. Sharpness fades without football, fatigue eases,
-    injuries heal (faster with a medical room). Contracts run out; unhappy amateurs walk away."""
+    injuries heal (faster with a medical room). Contracts run out; unhappy amateurs walk away. (Fitness, sharpness
+    and fatigue are handled by training.)"""
     c = game.club_by_id(c["id"])
     week = c["week"]
     changing = facilities.open_level(c, "changing")
@@ -230,8 +234,8 @@ def end_of_week(c: sqlite3.Row, wages_bounced: bool) -> None:
             if not weeks:
                 finance.diary(c["id"], week, 7, f"{name} has recovered from his {injury}.")
                 injury = None
-        game.run("""UPDATE player_state SET happiness = ?, morale = ?, sharpness = MAX(20, sharpness - 3),
-                    fatigue = MAX(0, fatigue - 10), injury = ?, injury_weeks = ? WHERE seed = ? AND player = ?""",
+        game.run("""UPDATE player_state SET happiness = ?, morale = ?, injury = ?, injury_weeks = ?
+                    WHERE seed = ? AND player = ?""",
                  (h, max(1, min(20, morale)), injury, weeks, c["seed"], pid))
         if h <= 5 and s["happiness"] > 5:
             finance.diary(c["id"], week, 7, f"{name} is unhappy with his contract and wants to talk.")

@@ -61,6 +61,7 @@ CATEGORIES = {
     "scouting": ("Scouting and travel", "expense"),
     "signing_fees": ("Signing-on fees", "expense"),
     "player_compensation": ("Player contract payouts", "expense"),
+    "training": ("Training equipment", "expense"),
 }
 PROFIT_KINDS = ("income", "expense")
 
@@ -129,7 +130,7 @@ def weekly_items(c: sqlite3.Row, week: int | None = None, forecast: bool = False
 
 
 def base_items(c: sqlite3.Row, week: int | None = None) -> list[tuple]:
-    from world import facilities
+    from world import facilities, training
     week = week or c["week"]
     wi = week_income(c)
     wages = game.player_wages(c)
@@ -138,7 +139,9 @@ def base_items(c: sqlite3.Row, week: int | None = None) -> list[tuple]:
     items = [
         (1, "membership", round(c["members"] * c["member_fee"] / 52), f"{c['members']} members"),
         (1, "grant", round5(wi * 0.5), "grassroots football grant"),
-        (1, "ground_rent", 0 if facilities.has_pitch(c) else -round5(wi * 0.6), "public pitch, weekly bookings"),
+        (1, "ground_rent", 0 if facilities.has_pitch(c) else -training.pitch_rent(c),
+         f"public pitch, {training.session_count(c)} sessions booked"),
+        (1, "training", -round(training.session_count(c) * wi * 0.02) if players else 0, "balls, bibs, cones, water"),
         (1, "insurance", -round(players * wi * 0.01), f"{players} registered players"),
     ]
     if week_of_season(week) == 1:
@@ -302,6 +305,8 @@ def next_week(c: sqlite3.Row) -> None:
             else:
                 post(c["id"], category, amount, memo, day)
             diary(c["id"], week, day, f"{label}: {'+' if amount > 0 else '−'}F$ {abs(amount) / 100:,.2f} ({memo})")
+        from world import training
+        training.run_week(c)
         bank.end_of_week(c, bounced)
         estate.end_of_week(c)
         facilities.end_of_week(c)

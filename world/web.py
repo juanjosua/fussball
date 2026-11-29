@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import bank, estate, facilities, finance, game, gen, market, players, sponsors, staff
+from world import bank, estate, facilities, finance, game, gen, market, players, sponsors, staff, training
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 COOKIE = "club"  # holds the person's token (named before people existed)
@@ -423,6 +423,40 @@ async def team_action(request: Request, action: str):
     if note:
         return staff_view(request, note=note)
     return RedirectResponse("/club/team/staff", status_code=303)
+
+
+def training_view(request: Request, error: str | None = None, note: str | None = None):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    ctx = club_ctx(request, c, error, note)
+    ctx.update(training.overview(c), sessions=training.SESSIONS, intensities=list(training.INTENSITY), slots=training.SLOTS,
+               squad=game.squad(c), attrs=gen.ATTRS, positions=list(gen.WEIGHTS))
+    return templates.TemplateResponse(request, "training.html", ctx, status_code=400 if error else 200)
+
+
+@app.get("/club/team/training")
+def training_page(request: Request):
+    return training_view(request)
+
+
+@app.post("/club/training/{action}")
+async def training_action(request: Request, action: str):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    form = await request.form()
+    try:
+        if action == "plan":
+            new = {(d, s): (form.get(f"s{d}{s}", "none"), form.get(f"i{d}{s}", "normal")) for d in range(7) for s in range(3)}
+            training.set_plan(c, new)
+        elif action == "focus":
+            training.set_focus(c, form.get("player", ""), form.get("focus", ""))
+        else:
+            raise HTTPException(404)
+    except game.GameError as e:
+        return training_view(request, error=str(e))
+    return RedirectResponse("/club/team/training", status_code=303)
 
 
 @app.get("/club/team")

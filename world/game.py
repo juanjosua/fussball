@@ -122,6 +122,15 @@ MIGRATIONS = [
     ALTER TABLE signed ADD COLUMN release_clause INTEGER;
     ALTER TABLE signed ADD COLUMN promo_rise INTEGER NOT NULL DEFAULT 0;
     UPDATE signed SET type = CASE WHEN wage > 0 THEN 'semi-pro' ELSE 'amateur' END, end_week = since + 52;""",
+    """CREATE TABLE training_plan (club INTEGER NOT NULL, day INTEGER NOT NULL, slot INTEGER NOT NULL, session TEXT NOT NULL,
+        intensity TEXT NOT NULL, PRIMARY KEY (club, day, slot));
+    ALTER TABLE player_state ADD COLUMN progress TEXT;
+    ALTER TABLE player_state ADD COLUMN focus TEXT;
+    ALTER TABLE player_state ADD COLUMN position TEXT;
+    ALTER TABLE player_state ADD COLUMN pos_progress REAL NOT NULL DEFAULT 0;
+    ALTER TABLE player_state ADD COLUMN age INTEGER;
+    ALTER TABLE player_state ADD COLUMN last_sessions INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE club ADD COLUMN familiarity REAL NOT NULL DEFAULT 0;""",
 ]
 
 _lock = threading.RLock()

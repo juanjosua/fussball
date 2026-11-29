@@ -199,6 +199,6 @@ visibility and (later) results.
 5. **Done.** Stock market.
 6. **Done.** Staff: adverts, applicants, interviews, contracts; scouts take over scouting.
 7. **Done.** Player contracts and stored player state.
-8. Training plan, attendance, fatigue, injuries, development, ageing.
+8. **Done.** Training plan, attendance, fatigue, injuries, development, ageing.
 9. Tactics.
 10. Academy and youth intake.
