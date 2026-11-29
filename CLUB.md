@@ -201,4 +201,7 @@ visibility and (later) results.
 7. **Done.** Player contracts and stored player state.
 8. **Done.** Training plan, attendance, fatigue, injuries, development, ageing.
 9. **Done.** Tactics.
-10. Academy and youth intake.
+10. **Done.** Academy and youth intake.
+
+All ten phases are built. Next: the match engine, leagues and the qualification route (WORLD.md), which turn on
+the parts that wait for matches (bonuses, sponsor obligations, matchday income, sharpness, tactics in play).

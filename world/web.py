@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import bank, estate, facilities, finance, game, gen, market, players, sponsors, staff, tactics, training
+from world import academy, bank, estate, facilities, finance, game, gen, market, players, sponsors, staff, tactics, training
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 COOKIE = "club"  # holds the person's token (named before people existed)
@@ -504,6 +504,45 @@ async def tactics_action(request: Request, action: str):
     except game.GameError as e:
         return tactics_view(request, tid or None, error=str(e))
     return RedirectResponse(f"/club/team/tactics?t={tid}", status_code=303)
+
+
+def academy_view(request: Request, error: str | None = None, note: str | None = None):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    ctx = club_ctx(request, c, error, note)
+    ctx.update(academy.overview(c), types=players.TYPES, lengths=players.LENGTHS, city_name=lambda d: gen.region(c["seed"], d).name,
+               living=game.round5(game.local_income(c["seed"], c["district"]) / 52 * 100))
+    return templates.TemplateResponse(request, "academy.html", ctx, status_code=400 if error else 200)
+
+
+@app.get("/club/team/academy")
+def academy_page(request: Request):
+    return academy_view(request)
+
+
+@app.post("/club/academy/{action}")
+async def academy_action(request: Request, action: str):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    f = await request.form()
+    pid = f.get("player", "")
+    try:
+        if action == "promote":
+            terms = {"type": f.get("type", ""), "wage": cents(f.get("wage") or "0"), "weeks": int(f.get("weeks") or 0),
+                     "signing_fee": 0, "app_bonus": 0, "goal_bonus": 0, "cs_bonus": 0, "win_bonus": 0,
+                     "release_clause": None, "promo_rise": 0}
+            if not academy.promote(c, pid, terms):
+                return academy_view(request, error="He turned the contract down. Try again next week.")
+            return RedirectResponse(f"/w/{c['seed']}/p/{pid}?signed=1", status_code=303)
+        elif action == "release":
+            academy.release(c, pid)
+        else:
+            raise HTTPException(404)
+    except game.GameError as e:
+        return academy_view(request, error=str(e))
+    return RedirectResponse("/club/team/academy", status_code=303)
 
 
 @app.get("/club/team")

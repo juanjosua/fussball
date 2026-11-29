@@ -135,6 +135,11 @@ MIGRATIONS = [
         active INTEGER NOT NULL DEFAULT 0, familiarity REAL NOT NULL DEFAULT 0, instructions TEXT NOT NULL, roles TEXT NOT NULL,
         lineup TEXT NOT NULL, bench TEXT NOT NULL, setpieces TEXT NOT NULL);
     CREATE INDEX tactic_club ON tactic(club);""",
+    """CREATE TABLE youth (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, club INTEGER NOT NULL, name TEXT NOT NULL,
+        district TEXT NOT NULL, age INTEGER NOT NULL, position TEXT NOT NULL, attrs TEXT NOT NULL, potential INTEGER NOT NULL,
+        personality TEXT NOT NULL, progress TEXT, joined INTEGER NOT NULL, status TEXT NOT NULL);
+    CREATE INDEX youth_club ON youth(club, status);
+    ALTER TABLE club ADD COLUMN last_intake INTEGER;""",
 ]
 
 _lock = threading.RLock()
@@ -311,34 +316,6 @@ def wage_bill(c: sqlite3.Row) -> int:
     """Weekly wages in cents, players and staff: what the owner's wage budget covers."""
     from world import staff
     return player_wages(c) + staff.wage_bill(c)
-
-
-def _old_offer(c: sqlite3.Row, pid: str, wage: int) -> bool:  # replaced by players.offer
-    """Offer a weekly wage (cents). True if the player signs; a refused player won't talk again until next week."""
-    if not looks_at(c, pid):
-        raise GameError("Your scouts haven't found this player yet.")
-    if signed_by(c["seed"], pid):
-        raise GameError("This player already has a club.")
-    if run("SELECT 1 FROM refused WHERE club = ? AND player = ? AND week = ?", (c["id"], pid, c["week"])):
-        raise GameError("He turned you down this week. Try again next week.")
-    if not 0 <= wage <= 100_000_000:
-        raise GameError("Wage must be between 0 and 1,000,000.")
-    if run("SELECT COUNT(*) FROM signed WHERE club = ?", (c["id"],))[0][0] >= SQUAD_MAX:
-        raise GameError(f"Your squad is full ({SQUAD_MAX}). Release someone first.")
-    if wage_bill(c) + wage > c["wage_budget"]:
-        raise GameError("That would break the weekly wage budget the owner set.")
-    if wage < wage_ask(c, gen.footballer(c["seed"], pid)):
-        run("INSERT OR REPLACE INTO refused (club, player, week) VALUES (?,?,?)", (c["id"], pid, c["week"]))
-        return False
-    try:
-        run("INSERT INTO signed (seed, player, club, wage, since) VALUES (?,?,?,?,?)", (c["seed"], pid, c["id"], wage, c["week"]))
-    except sqlite3.IntegrityError:  # another manager signed him a moment ago
-        raise GameError("This player already has a club.")
-    return True
-
-
-def release(c: sqlite3.Row, pid: str) -> None:
-    run("DELETE FROM signed WHERE club = ? AND player = ?", (c["id"], pid))
 
 
 def spend_manager_day(c: sqlite3.Row) -> None:

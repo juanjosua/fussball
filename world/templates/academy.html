@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading %}
+{% block title %}Academy · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% block content %}
+  {{ club_nav("academy", roles) }}
+  <section class="stats">
+    <div class="stat"><span>Academy</span><b style="text-transform:none">{{ category }}</b></div>
+    <div class="stat"><span>Boys</span><b>{{ boys | length }}</b></div>
+    <div class="stat"><span>Cost per boy / week</span><b>{{ player_cost | money }}</b></div>
+    <div class="stat"><span>Sessions / week</span><b>{{ sessions }}</b></div>
+  </section>
+  <div class="panel">
+    <h3>Category</h3>
+    Buildings allow level {{ facility_level }} of 4; your youth staff can run level {{ staff_level }} of 4. The academy works
+    at the lower of the two{% if level %} (category {{ 5 - level }}, boys come from {{ catchment_size | num }} districts){% endif %}.
+    <ul style="margin:6px 0 0 18px; padding:0" class="muted">
+      <li>Buildings: build or upgrade the youth academy on the owner's Facilities page.</li>
+      <li>Category 4 needs a youth coach; 3 a head of youth development rated 10+; 2 two youth coaches; 1 a head of youth rated 14+.</li>
+      <li>Catchment: your city for categories 4-3, your province for 2, the nation's big cities for 1.</li>
+      <li>The intake arrives on week 1 of every season (and when the academy first opens). Boys leave at 19 unless they sign.</li>
+    </ul>
+  </div>
+
+  <h2>Academy players</h2>
+  {% if boys %}
+  <p class="muted">An academy graduate asks half what an outsider would for his first contract. A pro still needs at least
+    {{ living | money }} a week.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th>From</th><th class="n">Overall</th><th>Potential (est.)</th><th>First contract</th><th></th></tr></thead>
+    <tbody>{% for b in boys %}
+      <tr><td>{{ b.name }}<details><summary class="muted">attributes</summary>{% for k, v in b.attrs.items() %}{{ k }} {{ v }}{{ ", " if not loop.last }}{% endfor %}</details></td>
+        <td>{{ b.position }}</td><td class="n">{{ b.age }}</td><td>{{ city_name(b.district) }}</td><td class="n">{{ b.overall }}</td>
+        <td>{{ b.pot[0] }}–{{ b.pot[1] }}</td>
+        <td><form method="post" action="/club/academy/promote" style="display:inline-flex"><input type="hidden" name="player" value="{{ b.id }}">
+          <select name="type" aria-label="Contract type">{% for t in types %}<option {{ "selected" if t == "amateur" }}>{{ t }}</option>{% endfor %}</select>
+          <input name="wage" inputmode="decimal" size="5" value="0" aria-label="Wage per week in F$">
+          <select name="weeks" aria-label="Length">{% for w in lengths %}<option value="{{ w }}" {{ "selected" if w == 104 }}>{{ w }} wk</option>{% endfor %}</select>
+          <button>Promote</button></form></td>
+        <td><form method="post" action="/club/academy/release" data-confirm="Release {{ b.name }} from the academy?" onsubmit="return confirm(this.dataset.confirm)">
+          <input type="hidden" name="player" value="{{ b.id }}"><button>Release</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">{{ "No boys yet: the next intake is on week 1 of next season." if level else "The club has no working academy yet." }}</p>{% endif %}
+{% endblock %}

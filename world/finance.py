@@ -62,6 +62,7 @@ CATEGORIES = {
     "signing_fees": ("Signing-on fees", "expense"),
     "player_compensation": ("Player contract payouts", "expense"),
     "training": ("Training equipment", "expense"),
+    "academy": ("Academy players", "expense"),
 }
 PROFIT_KINDS = ("income", "expense")
 
@@ -122,11 +123,11 @@ def member_target(c: sqlite3.Row) -> int:
 def weekly_items(c: sqlite3.Row, week: int | None = None, forecast: bool = False) -> list[tuple]:
     """Everything due this week: (day, category, amount, memo, effect); effect tells bank, estate or facilities
     what to update when it's paid. A forecast uses expected business takings instead of the week's real ones."""
-    from world import bank, estate, facilities, market, sponsors, staff
+    from world import academy, bank, estate, facilities, market, sponsors, staff
     week = week or c["week"]
     return sorted(base_items(c, week) + bank.items(c, week) + estate.items(c, week)
                   + facilities.items(c, week, forecast) + sponsors.items(c, week) + market.items(c, week)
-                  + staff.items(c, week), key=lambda i: i[0])
+                  + staff.items(c, week) + academy.items(c, week), key=lambda i: i[0])
 
 
 def base_items(c: sqlite3.Row, week: int | None = None) -> list[tuple]:
@@ -315,6 +316,8 @@ def next_week(c: sqlite3.Row) -> None:
         market.end_of_week(c)
         staff.end_of_week(c)
         players.end_of_week(c, "player_wages" in bounced_cats)
+        from world import academy
+        academy.end_of_week(c)
         c = game.club_by_id(c["id"])
         target = member_target(c)
         drift = round((target - c["members"]) * 0.1 + gen.rng(c["token"], week, "members").gauss(0, 1))

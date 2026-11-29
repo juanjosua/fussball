@@ -715,3 +715,57 @@ def test_tactics():
     assert web.get("/club/team/tactics").status_code == 200
     r = web.post("/club/tactics/save", data={"tid": str(dup), "formation": "4-3-3", "width": "wide"}, follow_redirects=False)
     assert r.status_code == 303 and tactics.get(game.club(tok), dup)["formation"] == "4-3-3"
+
+
+def test_academy():
+    import json as _json
+    from world import academy, estate, game, players, staff
+    tok = rich_club("Academy FC")
+    finance.set_budgets(game.club(tok), 10 ** 9, 0)
+    c = game.club(tok)
+    assert academy.level(c) == 0 and academy.category(c) == "none"
+    plot = next(p for p in estate.market(c) if p["zone"] == "sports" and not p["holder"])
+    estate.lease(c, plot["id"])
+    prop = estate.holdings(game.club(tok))[0]["id"]
+    game.run("""INSERT INTO facility (club, prop, type, level, target, status, started, ready_week, cost, paid, payment, value)
+                VALUES (?, ?, 'academy', 2, 2, 'ready', 1, 1, 0, 0, 0, 0)""", (c["id"], prop))
+    assert academy.level(game.club(tok)) == 0  # buildings alone don't run an academy
+    attrs = {a: 12 for a in staff.ATTRS} | {"youngsters": 16}
+    for role in ("youth_coach", "head_youth"):
+        game.run("""INSERT INTO staff (seed, club, role, name, age, attrs, licence, ambition, loyalty, wage, contract_end,
+                    joined, city, days_left) VALUES ('demo', ?, ?, 'Coach', 40, ?, 'B', 10, 10, 0, 999, 1, 'c1', 0)""",
+                 (c["id"], role, _json.dumps(attrs)))
+    c = game.club(tok)
+    assert academy.staff_level(c) == 2 and academy.level(c) == 2 and academy.category(c) == "Category 3"
+    finance.next_week(c)  # the first intake comes when the academy first works
+    c = game.club(tok)
+    boys = academy.youths(c)
+    assert boys and all(14 <= b["age"] <= 16 for b in boys)
+    assert any("Youth intake" in d["text"] for d in finance.diary_for(c, c["week"] - 1))
+    assert any(i[1] == "academy" for i in finance.weekly_items(c))
+    before = sum(b["attrs"][a] for b in boys for a in gen.ATTRS)
+    for _ in range(10):
+        finance.next_week(game.club(tok))
+    c = game.club(tok)
+    assert sum(b["attrs"][a] for b in academy.youths(c) for a in gen.ATTRS) > before
+    boy = academy.youths(c)[0]
+    terms = {"type": "amateur", "wage": 0, "weeks": 104, "signing_fee": 0, "app_bonus": 0, "goal_bonus": 0, "cs_bonus": 0,
+             "win_bonus": 0, "release_clause": None, "promo_rise": 0}
+    if not academy.promote(c, boy["id"], terms):  # a keen boy may want paying even as a graduate
+        game.run("DELETE FROM refused")
+        assert academy.promote(game.club(tok), boy["id"], {**terms, "type": "pro", "wage": game.round5(finance.week_income(c) * 3)})
+    c = game.club(tok)
+    assert any(p["id"] == boy["id"] for p in game.squad(c)) and players.true_player("demo", boy["id"])["name"] == boy["name"]
+    assert boy["id"] not in [b["id"] for b in academy.youths(c)]
+    other = academy.youths(c)[0]
+    academy.release(c, other["id"])
+    assert other["id"] not in [b["id"] for b in academy.youths(game.club(tok))]
+    # boys leave at 19
+    game.run("UPDATE youth SET age = 19 WHERE club = ? AND status = 'academy'", (c["id"],))
+    finance.next_week(game.club(tok))
+    assert not academy.youths(game.club(tok))
+    from fastapi.testclient import TestClient
+    from world.web import app
+    web = TestClient(app, cookies={"club": tok})
+    assert web.get("/club/team/academy").status_code == 200 and web.get(f"/w/demo/p/{boy['id']}").status_code == 200
+    assert web.get("/club/team").status_code == 200 and web.get("/club/team/tactics").status_code == 200

@@ -8,7 +8,8 @@ Local League → City → Province → Nation → Continent → World League.
 ## Status
 
 Early prototype: the world browser, footballers, scouting, signing and club finances.
-The club side (business and team management) is specified in [CLUB.md](CLUB.md) and built in phases. The design lives in [WORLD.md](WORLD.md); open questions are marked **[OPEN]**.
+The club side is specified in [CLUB.md](CLUB.md): owner (finance, bank, property, facilities, sponsors, stock market)
+and manager (squad, tactics, training, academy, staff) are built; matches and leagues come next. The design lives in [WORLD.md](WORLD.md); open questions are marked **[OPEN]**.
 Live at https://fussball.web.id.
 
 - `world/build_db.py` builds `data/world.db`: 6 continents, ~210 nations, ~2,800 provinces (GeoNames),

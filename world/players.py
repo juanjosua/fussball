@@ -27,6 +27,12 @@ def personality(seed: str, pid: str) -> dict:
     return {t: max(1, min(20, round(r.gauss(11, 4)))) for t in TRAITS}
 
 
+def base(seed: str, pid: str) -> dict:
+    """The generated footballer, or an academy boy (ids starting with Y)."""
+    from world import academy  # academy builds on this module
+    return academy.record(seed, pid) or gen.footballer(seed, pid)
+
+
 def state(seed: str, pid: str) -> sqlite3.Row | None:
     rows = game.run("SELECT * FROM player_state WHERE seed = ? AND player = ?", (seed, pid))
     return rows[0] if rows else None
@@ -37,15 +43,16 @@ def ensure_state(seed: str, pid: str) -> sqlite3.Row:
     s = state(seed, pid)
     if s:
         return s
-    p = gen.footballer(seed, pid)
+    p = base(seed, pid)
     game.run("INSERT INTO player_state (seed, player, attrs, age) VALUES (?,?,?,?)", (seed, pid, json.dumps(p["attrs"]), p["age"]))
     return state(seed, pid)
 
 
 def true_player(seed: str, pid: str) -> dict:
     """The player as he really is now: generated basics, stored attributes if any, personality."""
-    p = dict(gen.footballer(seed, pid))
-    p.update(personality(seed, pid))
+    p = dict(base(seed, pid))
+    if not pid.startswith("Y"):  # academy boys carry their own personality
+        p.update(personality(seed, pid))
     s = state(seed, pid)
     if s:
         p["attrs"] = json.loads(s["attrs"])
@@ -138,6 +145,8 @@ def offer(c: sqlite3.Row, pid: str, t: dict) -> bool:
     if t["signing_fee"] > c["balance"] + c["overdraft"]:
         raise GameError("The club can't pay that signing-on fee.")
     need, why = needed(c, p, t)
+    if need and pid.startswith("Y"):
+        need *= 0.5  # an academy graduate's first contract: it's his club
     if renewal and p["loyalty"] > 12 and need:
         need *= 0.9  # loyal players take a little less to stay
     if why or package_value(p, t) < need:
@@ -189,7 +198,7 @@ def release(c: sqlite3.Row, pid: str) -> None:
         game.run("DELETE FROM signed WHERE seed = ? AND player = ?", (c["seed"], pid))
         _leave_tactics(c, pid)
         if owed:
-            finance.post(c["id"], "player_compensation", -owed, f"{gen.footballer(c['seed'], pid)['name']} released")
+            finance.post(c["id"], "player_compensation", -owed, f"{base(c['seed'], pid)['name']} released")
 
 
 def scout_hint(c: sqlite3.Row, pid: str, looks: int) -> str | None:
