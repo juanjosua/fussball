@@ -794,7 +794,7 @@ async def app_shell(request: Request, call_next):
     path = request.url.path
     if (request.method == "GET" and "text/html" in request.headers.get("accept", "") and not request.headers.get("x-fragment")
             and not path.startswith(("/static", "/api")) and APP_INDEX.exists()):
-        return HTMLResponse(APP_INDEX.read_text(encoding="utf-8"))
+        return HTMLResponse(APP_INDEX.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
     return await call_next(request)
 
 

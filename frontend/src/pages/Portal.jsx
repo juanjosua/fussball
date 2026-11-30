@@ -13,18 +13,26 @@ function Fact({ label, children, to }) {
   return to ? <Link to={to} className="fact">{body}</Link> : <div className="fact">{body}</div>;
 }
 
+let lastPortal = null;  // the previous dashboard, shown while the fresh one loads
+
 export default function Portal() {
   const { me } = useApp();
-  const [d, setD] = useState(null);
+  const [d, setD] = useState(lastPortal);
   const [err, setErr] = useState(null);
-  useEffect(() => { getJSON("/api/portal").then(setD).catch((e) => setErr(e.status)); }, []);
+  useEffect(() => { getJSON("/api/portal").then((x) => { lastPortal = x; setD(x); }).catch((e) => setErr(e.status)); }, []);
   useEffect(() => { if (d) document.title = d.club.name + " · Fussball"; }, [d]);
   if (err) return <div className="tile"><h3>No club yet</h3><p className="muted">Found a club from the <Link to={`/w/${me?.seed || "fussball"}`}>world map</Link>.</p></div>;
   if (!d) return <div className="loading"><i /><i /><i /></div>;
   const seed = me?.seed, c = d.club, last = d.recent[0], todo = d.checklist.filter((x) => !x.done);
   const lastMine = last && (last.home_name === c.name);
+  const unseen = last && !watched().includes(last.id) && me?.club && me.club.week - last.week <= 1;
   return (
     <div className="portal">
+      {unseen && <Link to={`/w/${seed}/match/${last.id}`} className="matchday tile">
+        <span className="md-tag">Match day</span>
+        <span className="md-teams">{last.home_name} <b>v</b> {last.away_name}</span>
+        <span className="md-cta">▶ Watch the match</span>
+      </Link>}
       <section className="club-head tile">
         <Crest html={c.crest} />
         <div className="club-id">
@@ -145,6 +153,7 @@ export default function Portal() {
   );
 }
 
+export function watched() { try { return JSON.parse(localStorage.getItem("watched") || "[]"); } catch (e) { return []; } }
 function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 function ResultDot({ m, name }) {
   const mine = m.home_name === name ? [m.home_goals, m.away_goals] : [m.away_goals, m.home_goals];

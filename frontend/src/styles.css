@@ -151,6 +151,17 @@ table.t a:hover { color: var(--gold); }
 .meter { height: 6px; background: var(--bg0); border-radius: 3px; overflow: hidden; margin: 4px 0; }
 .meter i { display: block; height: 100%; background: linear-gradient(90deg, var(--green), var(--gold)); }
 
+.matchday { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--fg); padding: 10px 14px;
+  background: linear-gradient(100deg, #7a1f17, #b8322a 40%, #13281c); border-color: #e0533f; animation: glow 2s infinite alternate; }
+.matchday:hover { color: #fff; filter: brightness(1.08); }
+.md-tag { font: 700 13px var(--head); letter-spacing: .12em; text-transform: uppercase; background: #fff; color: #7a1f17; border-radius: 4px; padding: 1px 8px; }
+.md-teams { font: 700 20px var(--head); letter-spacing: .03em; flex: 1; min-width: 0; }
+.md-teams b { color: var(--gold2); margin: 0 4px; }
+.md-cta { font: 700 16px var(--head); letter-spacing: .08em; text-transform: uppercase; background: linear-gradient(135deg, var(--gold2), var(--gold)); color: #13200f; border-radius: 6px; padding: 5px 14px; }
+@keyframes glow { from { box-shadow: 0 0 0 #e0533f00; } to { box-shadow: 0 0 18px #e0533f88; } }
+.fs { font-size: 15px !important; }
+@media (display-mode: fullscreen) { .fs { display: none !important; } }
+
 /* ---------- match ---------- */
 .match { display: flex; flex-direction: column; gap: 8px; }
 .scorebar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: linear-gradient(90deg, #13281c, #0f1c16, #13281c); border: 1px solid var(--line2); border-radius: 10px; padding: 6px 10px; }

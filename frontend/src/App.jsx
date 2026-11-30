@@ -64,6 +64,7 @@ function TopBar({ me, m, active, onReady, busy }) {
         ))}
       </nav>
       <div className="top-right">
+        <button className="ghost sq fs" onClick={toggleFullscreen} aria-label="Full screen" title="Full screen">⛶</button>
         {c && <Link to="/club/notifications" className="bell" aria-label={`Inbox, ${c.unread} unread`}>
           <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.4-2h-4.8A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z"/></svg>
           {c.unread > 0 && <i>{c.unread > 99 ? "99+" : c.unread}</i>}</Link>}
@@ -79,6 +80,15 @@ function TopBar({ me, m, active, onReady, busy }) {
       </div>
     </header>
   );
+}
+
+// a phone's browser bars eat a third of a sideways screen: full screen gives it back (and keeps it sideways)
+function toggleFullscreen() {
+  const d = document;
+  if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+  const el = d.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) return;
+  Promise.resolve(req.call(el, { navigationUI: "hide" })).then(() => screen.orientation?.lock?.("landscape").catch(() => {})).catch(() => {});
 }
 
 function SubNav({ active }) {

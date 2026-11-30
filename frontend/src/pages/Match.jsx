@@ -152,6 +152,10 @@ export default function Match({ id }) {
   const [started, setStarted] = useState(false);
   useEffect(() => { getJSON(`/api/match/${id}`).then(setM).catch((e) => setErr(e.status || String(e))); }, [id]);
   useEffect(() => { if (m) document.title = `${m.home.name} v ${m.away.name} · Fussball`; }, [m]);
+  useEffect(() => {  // remember it was seen, so the portal stops offering it
+    if (!started || !m) return;
+    try { const w = JSON.parse(localStorage.getItem("watched") || "[]"); if (!w.includes(m.id)) localStorage.setItem("watched", JSON.stringify([...w, m.id].slice(-50))); } catch (e) { /* private mode */ }
+  }, [started, m]);
   const all = useTimeline(m);
   const beats = useMemo(() => (key ? all.filter((b, i) => b.reveal != null || b.banner || b.flash || b.ht || b.ft || i === 0 || (all[i + 1] && all[i + 1].reveal != null && all[i + 1].minute === b.minute)) : all), [all, key]);
   const at = Math.min(idx, Math.max(0, beats.length - 1));

@@ -4,6 +4,9 @@ import { useApp } from "../App.jsx";
 
 // Pages the app doesn't draw itself: the server renders them as fragments (heading + content), we put them in place,
 // run their scripts and keep their links and forms inside the app.
+// last answer per address: shown straight away on the way back, then refreshed (what makes moving about feel instant)
+const cache = new Map();
+
 export default function Legacy({ url }) {
   const ref = useRef(null);
   const nav = useNavigate();
@@ -28,6 +31,7 @@ export default function Legacy({ url }) {
       nav(here, { replace: true, state: { html } });
       return;
     }
+    if (r.ok) cache.set(url, html);
     if (!r.ok && r.status !== 400 && !html.includes('class="frag"')) {
       setState({ html: null, error: `${r.status}: ${html.replace(/<[^>]+>/g, " ").slice(0, 200)}` });
       return;
@@ -39,7 +43,7 @@ export default function Legacy({ url }) {
     let live = true;
     const pre = window.history.state?.usr?.html;
     if (pre) { setState({ html: pre, error: null }); window.history.replaceState({ ...window.history.state, usr: {} }, ""); return; }
-    setState({ html: null, error: null });
+    setState({ html: cache.get(url) ?? null, error: null });
     fetch(url, { credentials: "same-origin", headers: { "X-Fragment": "1" } })
       .then((r) => live && show(r))
       .catch((e) => live && setState({ html: null, error: String(e) }));
@@ -87,6 +91,7 @@ export default function Legacy({ url }) {
         const landed = new URL(r.url);
         const html = (r.headers.get("content-type") || "").includes("text/html") ? await r.text() : null;
         refresh();
+        cache.clear();  // something changed: older copies may be stale
         if (html == null) { window.location.href = r.url; return; }
         if (r.redirected) {
           const to = landed.pathname + landed.search + landed.hash;
