@@ -1318,3 +1318,22 @@ def test_cup_friendlies_leaders_and_history():
     assert "Season leaders" in web.get(f"/w/{seed}/league/{lg['id']}?season=1").text
     assert "Season by season" in web.get(f"/w/{seed}/club/{c['id']}").text
     assert web.get("/guide").status_code == 200
+
+
+def test_news_and_chat():
+    from fastapi.testclient import TestClient
+    from world import accounts, social
+    from world.web import app
+    c = signed_up()
+    assert c.post("/w/demo/chat", data={"text": "  hello   <b>managers</b> "}, follow_redirects=False).status_code == 303
+    page = c.get("/w/demo/news").text
+    assert "hello &lt;b&gt;managers&lt;/b&gt;" in page  # shown as text, not HTML
+    assert c.post("/w/demo/chat", data={"text": "again"}).status_code == 400  # too quick
+    assert c.post("/w/demo/chat", data={"text": "x" * 600}).status_code == 400
+    assert TestClient(app).post("/w/demo/chat", data={"text": "hi"}, follow_redirects=False).headers["location"].startswith("/login")
+    mid = social.messages("demo")[0]["id"]
+    assert c.post("/w/demo/chat/delete", data={"id": str(mid)}).status_code == 404  # admins only
+    accounts.make_admin(accounts.person_for_session(c.cookies["session"])["username"])
+    c.post("/w/demo/chat/delete", data={"id": str(mid)})
+    assert not any(m["id"] == mid for m in social.messages("demo"))
+    assert isinstance(social.news("demo"), list) and TestClient(app).get("/w/demo/news").status_code == 200

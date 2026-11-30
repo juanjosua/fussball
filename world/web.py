@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import academy, accounts, bank, cups, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training, transfers
+from world import academy, accounts, bank, cups, social, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training, transfers
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 DEV = os.environ.get("FUSSBALL_DEV") == "1"  # local development: a button to run the daily tick now
@@ -165,6 +165,40 @@ def test_match(request: Request):
         return overview(request, error="The club needs a league before it can find a friendly.")
     mid = engine.save(c["seed"], c["week"], "friendly", engine.simulate(c, other, f"test:{c['id']}:{datetime.now().timestamp()}"))
     return RedirectResponse(f"/w/{c['seed']}/match/{mid}", status_code=303)
+
+
+def news_page(request: Request, seed: str, error: str | None = None):
+    check_seed(seed)
+    return templates.TemplateResponse(request, "news.html", {
+        "seed": seed, "r": gen.region(seed, "w"), "trail": [], "club": game.club(token(request)), "me": me(request),
+        "news": social.news(seed), "chat": social.messages(seed), "error": error}, status_code=400 if error else 200)
+
+
+@app.get("/w/{seed}/news")
+def news(request: Request, seed: str):
+    return news_page(request, seed)
+
+
+@app.post("/w/{seed}/chat")
+def chat_post(request: Request, seed: str, text: str = Form("")):
+    check_seed(seed)
+    p = me(request)
+    if not p:
+        return RedirectResponse(f"/login?next=/w/{seed}/news", status_code=303)
+    try:
+        social.post(seed, p, text)
+    except game.GameError as e:
+        return news_page(request, seed, error=str(e))
+    return RedirectResponse(f"/w/{seed}/news", status_code=303)
+
+
+@app.post("/w/{seed}/chat/delete")
+def chat_delete(request: Request, seed: str, id: int = Form(0)):
+    p = me(request)
+    if not p or not p["is_admin"]:
+        raise HTTPException(404)
+    social.delete(id)
+    return RedirectResponse(f"/w/{seed}/news", status_code=303)
 
 
 @app.get("/w/{seed}/cup/{cup_id}")

@@ -200,6 +200,8 @@ MIGRATIONS = [
     CREATE INDEX cup_tie_week ON cup_tie(week);
     CREATE TABLE friendly (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, week INTEGER NOT NULL, home INTEGER NOT NULL,
         away INTEGER NOT NULL, match INTEGER);""",
+    """CREATE TABLE chat (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, person INTEGER NOT NULL, text TEXT NOT NULL, created REAL NOT NULL);
+    CREATE INDEX chat_seed ON chat(seed, id);""",
 ]
 
 _lock = threading.RLock()

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}News{% endblock %}
+{% block heading %}<h1>News and chat</h1><div class="level" style="text-transform:none">What's happening in world “{{ seed }}”</div>{% endblock %}
+{% block content %}
+  <div class="grid2" style="margin-top:16px">
+    <div>
+      <h2>Chat</h2>
+      {% if me %}
+      <form method="post" action="/w/{{ seed }}/chat" style="display:flex; gap:6px">
+        <input name="text" maxlength="500" placeholder="Say something to the other managers" style="flex:1" aria-label="Message" required>
+        <button>Send</button>
+      </form>
+      {% else %}<p class="muted"><a href="/login?next=/w/{{ seed }}/news">Log in</a> to join the chat.</p>{% endif %}
+      <div id="chat" class="scroll" style="margin-top:8px"><table><tbody>
+        {% for m in chat %}<tr><td style="white-space:normal"><b>{{ m.username }}</b>{% if m.club %} <span class="muted">({{ m.club }})</span>{% endif %}
+          <span class="muted"> · {{ m.when }} UTC</span><br>{{ m.text }}
+          {% if me and me.is_admin %}<form method="post" action="/w/{{ seed }}/chat/delete" style="display:inline"><input type="hidden" name="id" value="{{ m.id }}"><button class="linkish">delete</button></form>{% endif %}</td></tr>
+        {% else %}<tr><td class="muted">No messages yet.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </div>
+    <div>
+      <h2>News</h2>
+      <div class="scroll"><table><tbody>
+        {% for n in news %}<tr><td class="muted" style="width:5.5em">{{ when(n.week, 1)[:-4] }}</td>
+          <td style="white-space:normal">{{ {"transfer": "🔁", "champions": "🏆", "promotion": "⬆", "cup": "🏆", "result": "⚽", "manager": "👋"}[n.kind] }}
+            <a href="{{ n.link }}">{{ n.text }}</a></td></tr>
+        {% else %}<tr><td class="muted">Nothing yet.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </div>
+  </div>
+  <script>
+  (function () {  // fresh messages every 20 seconds while the page is open
+    var box = document.getElementById("chat");
+    if (!box || window.__chatTimer) clearInterval(window.__chatTimer);
+    window.__chatTimer = setInterval(function () {
+      if (!document.getElementById("chat")) { clearInterval(window.__chatTimer); return; }
+      fetch(location.pathname, { credentials: "same-origin" }).then(function (r) { return r.text(); }).then(function (html) {
+        var fresh = new DOMParser().parseFromString(html, "text/html").getElementById("chat");
+        var now = document.getElementById("chat");
+        if (fresh && now) now.innerHTML = fresh.innerHTML;
+      });
+    }, 20000);
+  })();
+  </script>
+{% endblock %}
