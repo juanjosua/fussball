@@ -805,7 +805,7 @@ def test_academy():
 
 
 def test_world_clock():
-    from datetime import datetime, timezone
+    from datetime import datetime, timedelta, timezone
     from world import game, tick
     seed = "clockworld"  # its own world, so other tests' clubs don't move
     a = game.club(game.found_club(seed, "d1", "Clock A"))
@@ -820,9 +820,13 @@ def test_world_clock():
     game.run("UPDATE world SET ticking = ? WHERE seed = ?", (__import__("time").time(), seed))
     assert tick.tick(seed).get("skipped")  # one tick at a time
     game.run("UPDATE world SET ticking = NULL WHERE seed = ?", (seed,))
-    noon = datetime(2026, 1, 1, 11, 0, tzinfo=timezone.utc)
-    assert tick.next_tick(noon).hour == tick.TICK_HOUR_UTC and tick.next_tick(noon).day == 1
-    assert tick.next_tick(noon.replace(hour=13)).day == 2
+    # a week runs out after WEEK_HOURS even if not everyone is ready
+    assert seed not in [r["seed"] for r in tick.tick_due()]  # just moved on: not due
+    game.run("UPDATE world SET last_tick = ? WHERE seed = ?",
+             ((datetime.now(timezone.utc) - timedelta(hours=tick.WEEK_HOURS + 1)).isoformat(timespec="seconds"), seed))
+    before = tick.world_week(seed)
+    assert seed in [r["seed"] for r in tick.tick_due()] and tick.world_week(seed) == before + 1
+    assert tick.deadline(seed) > datetime.now(timezone.utc)
     from fastapi.testclient import TestClient
     from world.web import app
     assert TestClient(app).post("/club/next-week", follow_redirects=False).status_code == 303  # log in first

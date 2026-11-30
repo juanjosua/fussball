@@ -1,12 +1,13 @@
 """The world clock: a world (seed) moves on one game week at a time, for every club in it at once.
 
-The week moves on when every manager with an account in that world has said they're ready (set_ready); an admin
-can also move a world on. It can be run by hand too:
+A week moves on as soon as every manager with an account in that world says they're ready (set_ready), and at the
+latest 24 hours after it started (WEEK_HOURS): an hourly timer on the server runs
 
-    python -m world.tick --seed fussball
+    python -m world.tick              # move on every world whose week has run out
+    python -m world.tick --seed demo  # move one world on now
 
-A failing club is logged and skipped (its week rolls back and it catches up next time) so one bad club can't stop
-the world.
+An admin can also move a world on. A failing club is logged and skipped (its week rolls back and it catches up next
+time) so one bad club can't stop the world.
 """
 import argparse
 import logging
@@ -17,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 from world import ai, finance, game, league, matchday, season
 
-TICK_HOUR_UTC = int(os.environ.get("FUSSBALL_TICK_HOUR", "12"))
+WEEK_HOURS = float(os.environ.get("FUSSBALL_WEEK_HOURS", "24"))  # the longest a week waits for everyone to be ready
 STALE_LOCK = 3600  # seconds after which a crashed tick's lock is ignored
 log = logging.getLogger("fussball.tick")
 
@@ -30,10 +31,23 @@ def world_week(seed: str) -> int:
     return 1
 
 
-def next_tick(now: datetime | None = None) -> datetime:
-    now = now or datetime.now(timezone.utc)
-    t = now.replace(hour=TICK_HOUR_UTC, minute=0, second=0, microsecond=0)
-    return t if t > now else t + timedelta(days=1)
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def deadline(seed: str) -> datetime:
+    """When this world's current week runs out (its clock starts when the world first needs one)."""
+    world_week(seed)
+    last = game.run("SELECT last_tick FROM world WHERE seed = ?", (seed,))[0][0]
+    if not last:
+        last = now_utc().isoformat(timespec="seconds")
+        game.run("UPDATE world SET last_tick = ? WHERE seed = ? AND last_tick IS NULL", (last, seed))
+    return datetime.fromisoformat(last) + timedelta(hours=WEEK_HOURS)
+
+
+def time_left(seed: str) -> str:
+    left = max(timedelta(0), deadline(seed) - now_utc())
+    return f"{int(left.total_seconds() // 3600)}h {int(left.total_seconds() % 3600 // 60)}m"
 
 
 def tick(seed: str) -> dict:
@@ -96,9 +110,13 @@ def set_ready(club_id: int, on: bool) -> dict | None:
     return None
 
 
-def tick_all() -> list[dict]:
-    seeds = [r["seed"] for r in game.run("SELECT DISTINCT seed FROM club WHERE owner IS NOT NULL")]
-    return [tick(s) for s in seeds]
+def worlds_in_play() -> list[str]:
+    return [r["seed"] for r in game.run("SELECT DISTINCT seed FROM club WHERE owner IS NOT NULL AND ai = 0")]
+
+
+def tick_due() -> list[dict]:
+    """Move on every world whose week has run out (the hourly timer)."""
+    return [tick(s) for s in worlds_in_play() if now_utc() >= deadline(s)]
 
 
 def main() -> None:
@@ -106,7 +124,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Move the world on one week.")
     ap.add_argument("--seed")
     args = ap.parse_args()
-    for result in ([tick(args.seed)] if args.seed else tick_all()):
+    for result in ([tick(args.seed)] if args.seed else tick_due()):
         log.info("%s", result)
 
 

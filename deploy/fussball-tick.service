@@ -1,0 +1,12 @@
+[Unit]
+Description=Fussball clock (moves on worlds whose week has run out)
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/fussball
+ExecStart=/opt/fussball/.venv/bin/python -m world.tick
+DynamicUser=yes
+User=fussball
+StateDirectory=fussball
+Environment=FUSSBALL_GAME_DB=/var/lib/fussball/game.db

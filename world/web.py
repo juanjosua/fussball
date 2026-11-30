@@ -298,7 +298,8 @@ def admin_view(request: Request, error: str | None = None, note: str | None = No
         raise HTTPException(404)
     ctx = {"seed": DEFAULT_SEED, "r": gen.region(DEFAULT_SEED, "w"), "trail": [], "club": game.club(p["token"]),
            "error": error, "note": note, **accounts.admin_overview(),
-           "managers": {w["seed"]: tick.managers(w["seed"]) for w in game.run("SELECT seed FROM world")}}
+           "managers": {w["seed"]: tick.managers(w["seed"]) for w in game.run("SELECT seed FROM world")},
+           "left": {w["seed"]: tick.time_left(w["seed"]) for w in game.run("SELECT seed FROM world")}}
     return templates.TemplateResponse(request, "admin.html", ctx, status_code=400 if error else 200)
 
 
@@ -458,7 +459,7 @@ def overview(request: Request, error: str | None = None):
     if not c:
         return no_club()
     ctx = club_ctx(request, c, error)
-    ctx.update(managers=tick.managers(c["seed"]), diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
+    ctx.update(managers=tick.managers(c["seed"]), time_left=tick.time_left(c["seed"]), week_hours=round(tick.WEEK_HOURS), diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
                squad_size=len(game.squad(c)), owner=finance._owner_cash(c), dev=DEV, lg=league.club_league(c),
                next_match=league.next_fixture(c), matches=engine.recent(c["id"]), form=matchday.form(c))
     return templates.TemplateResponse(request, "club.html", ctx, status_code=400 if error else 200)

@@ -9,7 +9,7 @@
       <tr><td><a href="/w/{{ w.seed }}">{{ w.seed }}</a></td><td>{{ when(w.week, 1)[:-4] }}</td>
         <td style="white-space:normal">{{ ms | selectattr("ready") | list | length }} of {{ ms | length }}
           {% for m in ms %}<br><span class="{{ '' if m.ready else 'muted' }}">{{ m.username }} ({{ m.name }}): {{ "ready" if m.ready else "not ready" }}</span>{% endfor %}</td>
-        <td>{{ w.last_tick or "" }}</td>
+        <td>{{ w.last_tick or "" }}<br><span class="muted">runs out in {{ left[w.seed] }}</span></td>
         <td><form method="post" action="/admin/tick" data-confirm="Move {{ w.seed }} on a week now, for everyone?" onsubmit="return confirm(this.dataset.confirm)">
           <input type="hidden" name="seed" value="{{ w.seed }}"><button>Move on a week now</button></form></td></tr>
     {% endfor %}</tbody>

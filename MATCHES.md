@@ -2,8 +2,9 @@
 
 Decisions made with the project owner on 2026-11-29 (time model changed on 2026-11-30):
 
-- **Shared clock, moved on by agreement.** Every world (seed) has one calendar. The week moves on when every manager
-  with an account in that world says they're ready (an admin can also move it on). Managers act between weeks. Human clubs in the same area meet each other in the same
+- **Shared clock: ready-up with a deadline.** Every world (seed) has one calendar. The week moves on as soon as every
+  manager with an account in that world says they're ready, and at the latest 24 hours after it started (an hourly
+  timer checks; an admin can also move a world on). Managers act between weeks. Human clubs in the same area meet each other in the same
   leagues; absent managers' teams still play, with their main tactic (the assistant fills gaps).
 - **Minute-by-minute text matches.** A simulation of chances, tackles, fouls, cards, injuries, substitutions and goals
   driven by the players, their roles, the tactics, fitness, sharpness, morale and familiarity. Shown as commentary

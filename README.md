@@ -49,7 +49,7 @@ cd ../..
 ```
 
 Open http://localhost:8001. Players sign up with a username and password (one club each). The week moves on when every manager in the world
-is ready (`world/tick.py`); admins see all accounts at /admin (`python -m world.accounts admin <username>`).
+is ready, or after 24 hours at the latest (`world/tick.py`, an hourly systemd timer); admins see all accounts at /admin (`python -m world.accounts admin <username>`).
 Run the web app with `FUSSBALL_DEV=1` to get a button that moves the week on by itself. Matches and leagues: [MATCHES.md](MATCHES.md). Changing the seed in the top bar re-rolls the football stats and people, not the map.
 
 ## Deploy

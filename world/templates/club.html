@@ -37,7 +37,8 @@
 
   <div class="panel">
     <h3>Next week</h3>
-    The week moves on when every manager in this world says they're ready.
+    The week moves on as soon as every manager in this world says they're ready, and at the latest {{ week_hours }}
+    hours after it started: <b>{{ time_left }}</b> left.
     {% set waiting = managers | rejectattr("ready") | list %}
     {% if managers %}Ready: {{ managers | length - waiting | length }} of {{ managers | length }}.
       {% if waiting %}Waiting for: {{ waiting | map(attribute="name") | join(", ") }}.{% endif %}{% endif %}
