@@ -90,3 +90,9 @@ rises, new fixtures, players' contracts running out, youth intake.
 
 All five phases are built. Leagues are only simulated where a human club plays; a league with no human club left is
 wound up (its AI clubs' players become free agents) and recreated if a human club arrives again.
+
+## Transfers (2026-11-30)
+
+Clubs buy and sell players in the windows (weeks 1-6 and 22-26): bids, counter-offers, release clauses, personal
+terms, fees through the books (counted against the owner's transfer budget), transfer lists, and AI clubs that
+sell, counter and bid for human clubs' players (world/transfers.py).

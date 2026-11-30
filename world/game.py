@@ -187,6 +187,12 @@ MIGRATIONS = [
     CREATE TABLE session (token TEXT PRIMARY KEY, person INTEGER NOT NULL, created REAL NOT NULL);
     CREATE INDEX session_person ON session(person);
     ALTER TABLE club ADD COLUMN ready INTEGER NOT NULL DEFAULT 0;""",
+    """CREATE TABLE transfer_bid (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, player TEXT NOT NULL, buyer INTEGER NOT NULL,
+        seller INTEGER NOT NULL, fee INTEGER NOT NULL, asking INTEGER, status TEXT NOT NULL, week INTEGER NOT NULL,
+        expires INTEGER NOT NULL);
+    CREATE INDEX transfer_bid_buyer ON transfer_bid(buyer, status);
+    CREATE INDEX transfer_bid_seller ON transfer_bid(seller, status);
+    ALTER TABLE signed ADD COLUMN listed INTEGER NOT NULL DEFAULT 0;""",
 ]
 
 _lock = threading.RLock()

@@ -16,7 +16,7 @@ import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
-from world import ai, finance, game, league, matchday, season
+from world import ai, finance, game, league, matchday, season, transfers
 
 WEEK_HOURS = float(os.environ.get("FUSSBALL_WEEK_HOURS", "24"))  # the longest a week waits for everyone to be ready
 STALE_LOCK = 3600  # seconds after which a crashed tick's lock is ignored
@@ -82,6 +82,8 @@ def tick(seed: str) -> dict:
             log.error("season step failed in week %s:\n%s", week, traceback.format_exc())
         try:
             ai.upkeep(seed, week)  # AI clubs train, renew and sign
+            transfers.ai_bids(seed, week)
+            transfers.end_of_week(seed, week)
         except Exception:
             log.error("AI upkeep failed in week %s:\n%s", week, traceback.format_exc())
         game.run("UPDATE club SET week = ? WHERE seed = ? AND ai = 1", (week + 1, seed))  # AI clubs keep the calendar

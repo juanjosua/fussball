@@ -67,6 +67,8 @@ CATEGORIES = {
     "match_costs": ("Match costs (officials, travel)", "expense"),
     "player_bonuses": ("Player match bonuses", "expense"),
     "prize_money": ("Prize money", "income"),
+    "transfer_fees": ("Transfer fees paid", "expense"),
+    "transfer_income": ("Transfer fees received", "income"),
 }
 PROFIT_KINDS = ("income", "expense")
 

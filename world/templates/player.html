@@ -2,8 +2,8 @@
 {% from "_macros.html" import est %}
 {% block title %}{{ p.name }}{% endblock %}
 {% block heading %}<h1>{{ p.name }}</h1><div class="level" style="text-transform:none">{{ p.position }} · {{ p.age }} · {{ "footballer" if mine and owner.type == "pro" else p.job }} in {{ r.name }}</div>{% endblock %}
-{% macro contract_form(action_label, defaults) %}
-  <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/offer" class="contract" style="margin-top:8px; display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:8px">
+{% macro contract_form(action_label, defaults, action="offer") %}
+  <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/{{ action }}" class="contract" style="margin-top:8px; display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:8px">
     <label>Type<br><select name="type">{% for t in types %}<option value="{{ t }}" {{ "selected" if t == defaults.type }}>{{ t }}</option>{% endfor %}</select></label>
     <label>Wage F$ / week<br><input name="wage" inputmode="decimal" value="{{ defaults.wage }}" size="8"></label>
     <label>Length<br><select name="weeks">{% for w in lengths %}<option value="{{ w }}" {{ "selected" if w == defaults.weeks }}>{{ w }} weeks</option>{% endfor %}</select></label>
@@ -52,10 +52,33 @@
     </details>
     <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/release" style="margin-top:8px" data-confirm="Release him? The club pays up {{ release_cost | money }} and he becomes a free agent." onsubmit="return confirm(this.dataset.confirm)">
       <button>Release (pay up {{ release_cost | money }})</button></form>
+    <form method="post" action="/club/transfers/list" style="margin-top:8px"><input type="hidden" name="player" value="{{ p.id }}">
+      <input type="hidden" name="on" value="{{ 0 if owner.listed else 1 }}">
+      <button>{{ "Take off the transfer list" if owner.listed else "Put on the transfer list" }}</button>
+      <span class="muted">Market value about {{ market_value | money }}. Listed players draw more (and lower) bids.</span></form>
     {% endif %}
   </div>
   {% elif owner %}
-  <div class="panel">Plays for <b>{{ owner.club_name }}</b> ({{ owner.type }}){% if owner.release_clause %}, release clause {{ owner.release_clause | money }}{% endif %}.</div>
+  <div class="panel">Plays for <a href="/w/{{ seed }}/club/{{ owner.club }}"><b>{{ owner.club_name }}</b></a> ({{ owner.type }}){% if owner.release_clause %}, release clause {{ owner.release_clause | money }}{% endif %}{% if owner.listed %}, <b>transfer-listed</b>{% endif %}.</div>
+  {% if manager %}
+  <div class="panel">
+    <h3>Transfer</h3>
+    Your scouts value him at about {{ value_hint[0] | money }}-{{ value_hint[1] | money }}. Transfer budget left this season:
+    {{ budget_left | money }}. {{ "The window is open." if window else "The transfer window is closed (weeks 1-6 and 22-26)." }}
+    {% if bid %}<div style="margin-top:6px">Your bid of {{ bid.fee | money }}:
+      <b>{{ {"open": "waiting for their answer", "countered": "they want " ~ (bid.asking | money), "accepted": "accepted"}[bid.status] }}</b>.</div>{% endif %}
+    {% if bid and bid.status == "accepted" %}
+      <p class="muted">Fee agreed. Now offer him personal terms; if he signs, the fee is paid and he joins.</p>
+      {{ contract_form("Offer personal terms", {"type": owner.type, "wage": (owner.wage / 100) | round | int, "weeks": 104, "signing_fee": 0,
+          "app_bonus": 0, "win_bonus": 0, "goal_bonus": 0, "cs_bonus": 0, "release_clause": "", "promo_rise": 0}, "terms") }}
+    {% elif window %}
+      <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/bid" style="margin-top:6px">
+        <label for="fee" style="align-self:center">Bid F$</label>
+        <input id="fee" name="fee" inputmode="decimal" size="8" value="{{ ((bid.asking if bid and bid.status == 'countered' else value_hint[0]) / 100) | round | int }}">
+        <button>Make a bid</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
   {% elif manager %}
   <div class="panel">
     {% if scouts %}<form method="post" action="/w/{{ seed }}/p/{{ p.id }}/watch">

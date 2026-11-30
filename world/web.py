@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import academy, accounts, bank, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training
+from world import academy, accounts, bank, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training, transfers
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 DEV = os.environ.get("FUSSBALL_DEV") == "1"  # local development: a button to run the daily tick now
@@ -196,6 +196,8 @@ def found(request: Request, seed: str, rid: str, name: str = Form("")):
     place(seed, rid)
     if not me(request):
         return RedirectResponse(f"/signup?next=/w/{seed}/{rid}", status_code=303)
+    if seed != DEFAULT_SEED and not me(request)["is_admin"]:
+        return region_page(request, seed, rid, error=f"Clubs are founded in the main world, “{DEFAULT_SEED}”.")
     try:
         game.found_club(seed, rid, name, token(request))
     except game.GameError as e:
@@ -355,6 +357,15 @@ def scout(request: Request, seed: str, rid: str, scout_id: int = Form(0)):
     return RedirectResponse(f"/w/{seed}/{rid}?found={n}", status_code=303)
 
 
+def value_hint(c, pid: str) -> tuple[int, int]:
+    """The scouts' read of a player's market value: wider when they know him less."""
+    v = transfers.value(c["seed"], pid)
+    looks = max(1, game.looks_at(c, pid))
+    width = 0.8 / looks
+    below = gen.rng(c["token"], pid, "value", looks).uniform(0, width)
+    return game.round5(v * (1 - below)), game.round5(v * (1 - below + width))
+
+
 def player_page(request: Request, seed: str, pid: str, error: str | None = None, note: str | None = None):
     check_seed(seed)
     c = my_club(request, seed)
@@ -377,7 +388,10 @@ def player_page(request: Request, seed: str, pid: str, error: str | None = None,
         "contract_hint": players.scout_hint(c, pid, looks), "release_cost": players.release_cost(c, pid) if mine else 0,
         "pstate": players.state(seed, pid) if mine else None, "traits": {t: raw[t] for t in players.TRAITS} if mine else None,
         "living": game.round5(game.local_income(c["seed"], c["district"]) / 52 * 100),
-        "stats": matchday.season_stats(seed, pid, finance.season_of(c["week"]))},
+        "stats": matchday.season_stats(seed, pid, finance.season_of(c["week"])),
+        "market_value": transfers.value(seed, pid) if mine else 0, "window": transfers.window_open(c["week"]),
+        "bid": transfers.open_bid(c["id"], pid), "budget_left": c["transfer_budget"] - transfers.spent(c),
+        "value_hint": value_hint(c, pid) if owner and not mine else (0, 0)},
         status_code=400 if error else 200)
 
 
@@ -420,6 +434,80 @@ async def offer(request: Request, seed: str, pid: str):
     if not ok:
         return player_page(request, seed, pid, error="He turned your offer down. He won't talk again until next week.")
     return RedirectResponse(f"/w/{seed}/p/{pid}?signed={2 if renewal else 1}", status_code=303)
+
+
+@app.post("/w/{seed}/p/{pid}/bid")
+def transfer_bid(request: Request, seed: str, pid: str, fee: str = Form("")):
+    c = my_club(request, seed, need="manager")
+    if not c:
+        raise HTTPException(404, "Your scouts haven't found this player.")
+    try:
+        b = transfers.bid(c, pid, cents(fee))
+    except game.GameError as e:
+        return player_page(request, seed, pid, error=str(e))
+    said = {"accepted": "Bid accepted! Now agree personal terms.", "countered": f"They want {money(b['asking'] or 0)}.",
+            "rejected": "Bid rejected.", "open": "Bid sent: they'll answer this week."}[b["status"]]
+    return player_page(request, seed, pid, note=said)
+
+
+@app.post("/w/{seed}/p/{pid}/terms")
+async def transfer_terms(request: Request, seed: str, pid: str):
+    c = my_club(request, seed, need="manager")
+    if not c:
+        raise HTTPException(404, "Your scouts haven't found this player.")
+    f = await request.form()
+    try:
+        clause = (f.get("release_clause") or "").strip()
+        terms = {"type": f.get("type", ""), "wage": cents(f.get("wage") or "0"), "weeks": int(f.get("weeks") or 0),
+                 "signing_fee": cents(f.get("signing_fee") or "0"), "app_bonus": cents(f.get("app_bonus") or "0"),
+                 "goal_bonus": cents(f.get("goal_bonus") or "0"), "cs_bonus": cents(f.get("cs_bonus") or "0"),
+                 "win_bonus": cents(f.get("win_bonus") or "0"), "release_clause": cents(clause) if clause else None,
+                 "promo_rise": int(float(f.get("promo_rise") or 0))}
+        ok = transfers.personal_terms(c, pid, terms)
+    except game.GameError as e:
+        return player_page(request, seed, pid, error=str(e))
+    except ValueError:
+        return player_page(request, seed, pid, error="Enter numbers in the contract form.")
+    if not ok:
+        return player_page(request, seed, pid, error="He turned down your terms. He won't talk again until next week.")
+    return RedirectResponse(f"/w/{seed}/p/{pid}?signed=1", status_code=303)
+
+
+def transfers_view(request: Request, error: str | None = None, note: str | None = None):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    ctx = club_ctx(request, c, error, note)
+    name = lambda pid: players.true_player(c["seed"], pid)["name"]
+    listed = [players.true_player(c["seed"], s["player"]) for s in game.run("SELECT player FROM signed WHERE club = ? AND listed = 1", (c["id"],))]
+    ctx.update(incoming=transfers.incoming(c), outgoing=transfers.outgoing(c), pname=name, listed=listed,
+               window=transfers.window_open(c["week"]), spent=transfers.spent(c), value=transfers.value)
+    return templates.TemplateResponse(request, "transfers.html", ctx, status_code=400 if error else 200)
+
+
+@app.get("/club/team/transfers")
+def transfers_page(request: Request):
+    return transfers_view(request)
+
+
+@app.post("/club/transfers/{action}")
+async def transfers_action(request: Request, action: str):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    f = await request.form()
+    try:
+        if action == "list":
+            transfers.set_listed(c, f.get("player", ""), f.get("on") == "1")
+            return RedirectResponse(f"/w/{c['seed']}/p/{f.get('player', '')}", status_code=303)
+        if action in ("accept", "reject", "counter"):
+            ask = cents(f.get("asking") or "0") if action == "counter" else None
+            transfers.respond(c, int(f.get("bid") or 0), action, ask)
+        else:
+            raise HTTPException(404)
+    except game.GameError as e:
+        return transfers_view(request, error=str(e))
+    return RedirectResponse("/club/team/transfers", status_code=303)
 
 
 @app.post("/w/{seed}/p/{pid}/release")

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading %}
+{% block title %}Transfers · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% block content %}
+  {{ club_nav("transfers", roles) }}
+  <section class="stats">
+    <div class="stat"><span>Window</span><b style="text-transform:none">{{ "open" if window else "closed" }}</b></div>
+    <div class="stat"><span>Transfer budget</span><b>{{ club.transfer_budget | money }}</b></div>
+    <div class="stat"><span>Spent this season</span><b>{{ spent | money }}</b></div>
+  </section>
+  <p class="muted">Windows: weeks 1-6 and 22-26 of the season. Bid for a scouted player from his page; when his club agrees,
+    offer him personal terms there. Bids for your players last until the end of the week. A bid that meets a player's
+    release clause is accepted automatically. The owner sets the transfer budget (Business, Finance).</p>
+
+  <h2>Bids for your players</h2>
+  {% if incoming %}
+  <div class="scroll"><table>
+    <thead><tr><th>Player</th><th>From</th><th class="n">Bid</th><th class="n">Value</th><th>Expires</th><th></th></tr></thead>
+    <tbody>{% for b in incoming %}
+      <tr><td><a href="/w/{{ seed }}/p/{{ b.player }}">{{ pname(b.player) }}</a></td><td>{{ b.buyer_name }}</td>
+        <td class="n">{{ b.fee | money }}</td><td class="n">{{ value(seed, b.player) | money }}</td><td>{{ when(b.expires, 7)[:-4] }}</td>
+        <td><form method="post" action="/club/transfers/accept" style="display:inline-flex" data-confirm="Sell him for {{ b.fee | money }}?" onsubmit="return confirm(this.dataset.confirm)">
+            <input type="hidden" name="bid" value="{{ b.id }}"><button {{ "disabled" if not window }}>Accept</button></form>
+          <form method="post" action="/club/transfers/counter" style="display:inline-flex"><input type="hidden" name="bid" value="{{ b.id }}">
+            <input name="asking" inputmode="decimal" size="6" value="{{ (b.fee * 1.3 / 100) | round | int }}" aria-label="Asking price in F$"><button>Ask for more</button></form>
+          <form method="post" action="/club/transfers/reject" style="display:inline-flex"><input type="hidden" name="bid" value="{{ b.id }}"><button>Reject</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No bids right now.</p>{% endif %}
+
+  <h2>Your transfer list</h2>
+  {% if listed %}<p>{% for p in listed %}<a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a> ({{ value(seed, p.id) | money }}){{ ", " if not loop.last }}{% endfor %}</p>
+  {% else %}<p class="muted">Nobody listed. List a player from his page to attract bids.</p>{% endif %}
+
+  <h2>Your bids</h2>
+  {% if outgoing %}
+  <div class="scroll"><table>
+    <thead><tr><th>Player</th><th>Club</th><th class="n">Bid</th><th>Status</th><th>When</th></tr></thead>
+    <tbody>{% for b in outgoing %}
+      <tr><td><a href="/w/{{ seed }}/p/{{ b.player }}">{{ pname(b.player) }}</a></td><td>{{ b.seller_name }}</td><td class="n">{{ b.fee | money }}</td>
+        <td>{{ b.status }}{% if b.status == "countered" %}: they want {{ b.asking | money }}{% endif %}{% if b.status == "accepted" %}: <a href="/w/{{ seed }}/p/{{ b.player }}">agree terms</a>{% endif %}</td>
+        <td>{{ when(b.week, 1)[:-4] }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No bids yet.</p>{% endif %}
+{% endblock %}

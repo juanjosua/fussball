@@ -125,8 +125,9 @@ def check_terms(c: sqlite3.Row, t: dict) -> None:
         raise GameError("Promotion rise: up to 100%.")
 
 
-def offer(c: sqlite3.Row, pid: str, t: dict) -> bool:
-    """Offer a contract (a new signing, or a renewal for one of the club's players). True if he signs."""
+def offer(c: sqlite3.Row, pid: str, t: dict, transfer_from: int | None = None) -> bool:
+    """Offer a contract (a new signing, a renewal for one of the club's players, or personal terms in a transfer
+    agreed with his club, transfer_from). True if he signs."""
     check_terms(c, t)
     p = true_player(c["seed"], pid)
     current = contract(c["seed"], pid)
@@ -134,7 +135,7 @@ def offer(c: sqlite3.Row, pid: str, t: dict) -> bool:
     if not renewal:
         if not game.looks_at(c, pid):
             raise GameError("Your scouts haven't found this player yet.")
-        if current:
+        if current and current["club"] != transfer_from:
             raise GameError("This player already has a club.")
         if game.run("SELECT COUNT(*) FROM signed WHERE club = ?", (c["id"],))[0][0] >= game.SQUAD_MAX:
             raise GameError(f"Your squad is full ({game.SQUAD_MAX}). Release someone first.")
@@ -145,6 +146,10 @@ def offer(c: sqlite3.Row, pid: str, t: dict) -> bool:
     if t["signing_fee"] > c["balance"] + c["overdraft"]:
         raise GameError("The club can't pay that signing-on fee.")
     need, why = needed(c, p, t)
+    if need and transfer_from:  # stepping down to a smaller club costs more
+        seller = game.club_by_id(transfer_from)
+        if seller["reputation"] > c["reputation"]:
+            need *= 1 + (seller["reputation"] - c["reputation"]) / 50 * p["ambition"] / 20
     if need and pid.startswith("Y"):
         need *= 0.5  # an academy graduate's first contract: it's his club
     if renewal and p["loyalty"] > 12 and need:
@@ -164,6 +169,8 @@ def offer(c: sqlite3.Row, pid: str, t: dict) -> bool:
                      cols + (c["seed"], pid))
             game.run("UPDATE player_state SET happiness = MIN(20, happiness + 3) WHERE seed = ? AND player = ?", (c["seed"], pid))
         else:
+            if current and transfer_from and current["club"] == transfer_from:
+                game.run("DELETE FROM signed WHERE seed = ? AND player = ?", (c["seed"], pid))  # leaves his old club
             try:
                 game.run("""INSERT INTO signed (seed, player, club, since, type, wage, end_week, signing_fee, app_bonus,
                             goal_bonus, cs_bonus, win_bonus, release_clause, promo_rise) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",

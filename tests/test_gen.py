@@ -9,6 +9,7 @@ import pytest
 TMP = Path(tempfile.mkdtemp())
 os.environ["FUSSBALL_DB"] = str(TMP / "world.db")
 os.environ["FUSSBALL_GAME_DB"] = str(TMP / "game.db")
+os.environ["FUSSBALL_SEED"] = "demo"  # the main world in the tests
 
 ROWS = [
     ("w", None, "world", "Fusstopia", 3000000, None, None, None, None, None),
@@ -1131,6 +1132,8 @@ def test_ready_up_and_admin():
     from world.web import app
     seed = "readyworld"
     a, b = signed_up(), signed_up()
+    for x in (a, b):  # only admins found clubs outside the main world
+        accounts.make_admin(accounts.person_for_session(x.cookies["session"])["username"])
     a.post(f"/w/{seed}/d1/found", data={"name": "Ready A"})
     b.post(f"/w/{seed}/d2/found", data={"name": "Ready B"})
     week = tick.world_week(seed)
@@ -1140,6 +1143,7 @@ def test_ready_up_and_admin():
     assert tick.world_week(seed) == week + 1  # everyone ready: the week was played
     assert all(not m["ready"] for m in tick.managers(seed))
     # admin
+    accounts.make_admin(accounts.person_for_session(a.cookies["session"])["username"], False)
     assert a.get("/admin").status_code == 404
     accounts.make_admin(accounts.person_for_session(a.cookies["session"])["username"])
     page = a.get("/admin")
@@ -1150,3 +1154,95 @@ def test_ready_up_and_admin():
     a.post("/admin/password", data={"username": b_user, "password": "brandnewpw"})
     assert b.get("/club", follow_redirects=False).status_code == 303  # logged out everywhere
     assert TestClient(app).post("/login", data={"username": b_user, "password": "brandnewpw"}, follow_redirects=False).status_code == 303
+
+
+def transfer_ready_club(seed, district, name):
+    from world import game
+    tok = game.found_club(seed, district, name)
+    game.run("UPDATE person SET cash = cash + 900000000 WHERE token = ?", (tok,))
+    finance.put_in(game.club(tok), 900000000, as_loan=False)
+    finance.set_budgets(game.club(tok), 10 ** 9, 10 ** 9)
+    return tok
+
+
+def test_transfers_from_ai_and_release_clause():
+    from world import game, league, players, tactics, tick, transfers
+    seed = "transferworld"
+    tok = transfer_ready_club(seed, "d1", "Buyers FC")
+    tick.tick(seed)
+    c = game.club(tok)
+    lg = league.club_league(c)
+    ai_club = max((k for k in league.members(lg["id"], 1) if k["ai"]),
+                  key=lambda k: game.run("SELECT COUNT(*) FROM signed WHERE club = ?", (k["id"],))[0][0])
+    target = max((s["player"] for s in game.run("SELECT player FROM signed WHERE club = ?", (ai_club["id"],))),
+                 key=lambda pid: players.true_player(seed, pid)["overall"])
+    with pytest.raises(game.GameError):
+        transfers.bid(c, target, 100000)  # not scouted yet
+    game.run("INSERT INTO seen (club, player, district, looks) VALUES (?,?,?,4)", (c["id"], target, players.base(seed, target)["district"]))
+    ask = transfers.asking(ai_club, target)
+    assert transfers.bid(c, target, ask // 5)["status"] == "rejected"
+    b = transfers.bid(game.club(tok), target, round(ask * 0.8))
+    assert b["status"] == "countered" and b["asking"] == ask
+    assert transfers.bid(game.club(tok), target, ask)["status"] == "accepted"
+    living = game.round5(game.local_income(seed, "d1") / 52 * 100)
+    terms = {"type": "pro", "wage": living * 6, "weeks": 104, "signing_fee": 0, "app_bonus": 0, "goal_bonus": 0, "cs_bonus": 0,
+             "win_bonus": 0, "release_clause": None, "promo_rise": 0}
+    assert transfers.personal_terms(game.club(tok), target, terms)
+    c = game.club(tok)
+    assert game.signed_by(seed, target)["club"] == c["id"]
+    assert finance.totals(c, 1, 99).get("transfer_fees") == -ask and transfers.spent(c) == ask
+    assert target not in tactics.active(game.club_by_id(ai_club["id"]))["lineup"].values()
+    assert sum(r["amount"] for r in finance.ledger(c, 10 ** 6)) == c["balance"]
+    # a release clause forces the sale
+    other = next(s["player"] for s in game.run("SELECT player FROM signed WHERE club = ?", (ai_club["id"],)))
+    game.run("UPDATE signed SET release_clause = 50000 WHERE seed = ? AND player = ?", (seed, other))
+    game.run("INSERT INTO seen (club, player, district, looks) VALUES (?,?,?,4)", (c["id"], other, players.base(seed, other)["district"]))
+    assert transfers.bid(game.club(tok), other, 50000)["status"] == "accepted"
+    # the window closes
+    game.run("UPDATE club SET week = 10 WHERE id = ?", (c["id"],))
+    with pytest.raises(game.GameError):
+        transfers.bid(game.club(tok), other, 60000)
+
+
+def test_transfers_between_humans_and_ai_bids():
+    from fastapi.testclient import TestClient
+    from world import game, league, players, tick, transfers
+    from world.web import app
+    seed = "marketworld"
+    seller_tok = transfer_ready_club(seed, "d1", "Sellers FC")
+    buyer_tok = transfer_ready_club(seed, "d2", "Buyers United")
+    tick.tick(seed)
+    seller, buyer = game.club(seller_tok), game.club(buyer_tok)
+    free = [p for d in ("d3", "d2", "d1") for p in gen.footballers(seed, d) if not game.signed_by(seed, p["id"])][:12]
+    for p in free:
+        game.run("INSERT INTO signed (seed, player, club, wage, since, type, end_week) VALUES (?,?,?,100,?, 'pro', 999)",
+                 (seed, p["id"], seller["id"], seller["week"]))
+        players.ensure_state(seed, p["id"])
+    star = max(free, key=lambda p: p["overall"])["id"]
+    game.run("INSERT INTO seen (club, player, district, looks) VALUES (?,?,?,4)", (buyer["id"], star, players.base(seed, star)["district"]))
+    b = transfers.bid(buyer, star, 100000)
+    assert b["status"] == "open" and transfers.incoming(game.club(seller_tok))
+    transfers.respond(game.club(seller_tok), b["id"], "counter", 300000)
+    assert transfers.bid(game.club(buyer_tok), star, 250000)["status"] == "open"  # below their price: they decide again
+    open_b = transfers.incoming(game.club(seller_tok))[0]
+    transfers.respond(game.club(seller_tok), open_b["id"], "accept")
+    living = game.round5(game.local_income(seed, "d2") / 52 * 100)
+    terms = {"type": "pro", "wage": living * 8, "weeks": 104, "signing_fee": 0, "app_bonus": 0, "goal_bonus": 0, "cs_bonus": 0,
+             "win_bonus": 0, "release_clause": None, "promo_rise": 0}
+    assert transfers.personal_terms(game.club(buyer_tok), star, terms)
+    assert game.signed_by(seed, star)["club"] == buyer["id"]
+    assert finance.totals(game.club(seller_tok), 1, 99)["transfer_income"] == 250000
+    # AI clubs bid for players a human club lists
+    for p in free:
+        if game.signed_by(seed, p["id"]) and game.signed_by(seed, p["id"])["club"] == seller["id"]:
+            transfers.set_listed(game.club(seller_tok), p["id"], True)
+    for w in range(3, 7):
+        transfers.ai_bids(seed, w)
+    bids = [x for x in transfers.incoming(game.club(seller_tok)) if game.club_by_id(x["buyer"])["ai"]]
+    assert bids, "listed players should draw AI bids in the window"
+    x = bids[0]
+    transfers.respond(game.club(seller_tok), x["id"], "accept")
+    assert game.signed_by(seed, x["player"])["club"] == x["buyer"]
+    web = web_for(seller_tok)
+    assert web.get("/club/team/transfers").status_code == 200
+    assert web_for(buyer_tok).get(f"/w/{seed}/p/{star}").status_code == 200
