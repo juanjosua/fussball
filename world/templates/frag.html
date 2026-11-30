@@ -1,0 +1,7 @@
+<div class="frag" data-title="{% block title %}{{ r.name }}{% endblock %}">
+<div class="frag-head">{% block heading %}<h1>{{ r.name }}</h1>
+  <div class="level">{{ r.level }}</div>{% endblock %}</div>
+{% if error %}<div class="panel err">{{ error }}</div>{% endif %}
+{% if note %}<div class="panel ok">{{ note }}</div>{% endif %}
+{% block content %}{% endblock %}
+</div>

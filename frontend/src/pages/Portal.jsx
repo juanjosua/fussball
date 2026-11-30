@@ -1,0 +1,154 @@
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { getJSON, money } from "../api.js";
+import { useApp } from "../App.jsx";
+
+const Crest = ({ html, size }) => <span className="crest-box" style={size ? { width: size, height: size } : null} dangerouslySetInnerHTML={{ __html: html }} />;
+const Form = ({ form }) => (
+  <span className="form">{(form || []).slice(-5).map((f, i) => <i key={i} className={"f-" + f}>{f}</i>)}</span>
+);
+
+function Fact({ label, children, to }) {
+  const body = <><span className="fact-label">{label}</span><div className="fact-body">{children}</div></>;
+  return to ? <Link to={to} className="fact">{body}</Link> : <div className="fact">{body}</div>;
+}
+
+export default function Portal() {
+  const { me } = useApp();
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => { getJSON("/api/portal").then(setD).catch((e) => setErr(e.status)); }, []);
+  useEffect(() => { if (d) document.title = d.club.name + " · Fussball"; }, [d]);
+  if (err) return <div className="tile"><h3>No club yet</h3><p className="muted">Found a club from the <Link to={`/w/${me?.seed || "fussball"}`}>world map</Link>.</p></div>;
+  if (!d) return <div className="loading"><i /><i /><i /></div>;
+  const seed = me?.seed, c = d.club, last = d.recent[0], todo = d.checklist.filter((x) => !x.done);
+  const lastMine = last && (last.home_name === c.name);
+  return (
+    <div className="portal">
+      <section className="club-head tile">
+        <Crest html={c.crest} />
+        <div className="club-id">
+          <h1>{c.name}</h1>
+          <span className="muted">{c.trail.slice(-3).join(" · ")}</span>
+        </div>
+        <div className="kit" aria-hidden="true">
+          <svg viewBox="0 0 40 40"><path d="M12 4 4 9l3 8 4-2v21h18V15l4 2 3-8-8-5c-1 3-4 4-8 4s-7-1-8-4Z" fill={c.colours[0]} stroke="#0008" />
+            <path d="M11 22h18v5H11z" fill={c.colours[1]} /></svg>
+          <svg viewBox="0 0 40 40"><path d="M12 4 4 9l3 8 4-2v21h18V15l4 2 3-8-8-5c-1 3-4 4-8 4s-7-1-8-4Z" fill={c.colours[1]} stroke="#0008" />
+            <path d="M11 22h18v5H11z" fill={c.colours[0]} /></svg>
+        </div>
+        <div className="head-facts">
+          <div><span>Form</span><Form form={c.form} /></div>
+          <div><span>Reputation</span><b>{c.reputation}</b></div>
+          <div><span>Members</span><b>{c.members.toLocaleString()}</b></div>
+          <div><span>Ground</span><b>{c.capacity?.toLocaleString?.() ?? c.capacity}</b></div>
+          <div><span>Balance</span><b className={c.balance < 0 ? "neg" : ""}>{money(c.balance)}</b></div>
+        </div>
+      </section>
+
+      <section className="facts">
+        <Fact label="League position" to={d.league ? `/w/${seed}/league/${d.league.id}` : null}>
+          {d.position ? <><b className="big">{ordinal(d.position.pos)}</b><span>{d.league.name}</span></> : <span className="muted">No league yet</span>}
+        </Fact>
+        <Fact label="Last result" to={last ? `/w/${seed}/match/${last.id}` : null}>
+          {last ? <><b className="score">{last.home_goals} - {last.away_goals}</b><span>{lastMine ? "v " + last.away_name : "at " + last.home_name}</span></> : <span className="muted">Not played yet</span>}
+        </Fact>
+        <Fact label={"Next match" + (d.next ? " · " + d.next.when : "")}>
+          {d.next ? <><span className="vs"><Crest html={d.next.home.crest} size={22} /><Crest html={d.next.away.crest} size={22} /></span>
+            <span>{d.next.home.id === c.id ? "v " + d.next.away.name : "at " + d.next.home.name}{d.next.derby ? " · derby" : ""}</span>
+            <span className="odds">W {d.next.home.id === c.id ? d.next.odds.home : d.next.odds.away}% · D {d.next.odds.draw}%</span></> : <span className="muted">Nothing scheduled</span>}
+        </Fact>
+        <Fact label="Top scorer">{d.leaders.goals ? <><b>{d.leaders.goals.name}</b><span>{d.leaders.goals.goals} goals</span></> : <span className="muted">–</span>}</Fact>
+        <Fact label="Most assists">{d.leaders.assists ? <><b>{d.leaders.assists.name}</b><span>{d.leaders.assists.assists} assists</span></> : <span className="muted">–</span>}</Fact>
+        <Fact label="Highest rating">{d.leaders.rating ? <><b>{d.leaders.rating.name}</b><span>{d.leaders.rating.rating}</span></> : <span className="muted">–</span>}</Fact>
+      </section>
+
+      <div className="tiles">
+        <section className="tile">
+          <h3><Link to="/club/team">First team</Link><span>{d.squad.length} players</span></h3>
+          <div className="tscroll"><table className="t">
+            <thead><tr><th>Pos</th><th>Name</th><th className="n">Ovr</th><th className="n">Fit</th><th className="n">Mor</th><th className="n">Apps</th></tr></thead>
+            <tbody>{d.squad.map((p) => (
+              <tr key={p.id}><td><span className={"pos pos-" + p.position}>{p.position}</span></td>
+                <td><Link to={`/w/${seed}/p/${p.id}`}>{p.name}</Link>{p.injury && <span className="inj" title={p.injury}>✚</span>}</td>
+                <td className="n"><span className="rating">{p.overall}</span></td><td className="n">{p.fitness ?? "–"}%</td>
+                <td className="n">{p.morale ?? "–"}</td><td className="n">{p.apps}</td></tr>))}</tbody>
+          </table></div>
+        </section>
+
+        <section className="tile">
+          <h3>{d.league ? <Link to={`/w/${seed}/league/${d.league.id}`}>{d.league.name}</Link> : "League"}</h3>
+          {d.table.length ? <div className="tscroll"><table className="t">
+            <thead><tr><th className="n">#</th><th>Club</th><th className="n">P</th><th className="n">W</th><th className="n">D</th><th className="n">L</th><th className="n">GD</th><th className="n">Pts</th></tr></thead>
+            <tbody>{d.table.map((t) => (
+              <tr key={t.id} className={t.me ? "me" : ""}><td className="n">{t.pos}</td><td><Link to={`/w/${seed}/club/${t.id}`}>{t.name}</Link></td>
+                <td className="n">{t.p}</td><td className="n">{t.w}</td><td className="n">{t.d}</td><td className="n">{t.l}</td>
+                <td className="n">{t.gd > 0 ? "+" + t.gd : t.gd}</td><td className="n"><b>{t.pts}</b></td></tr>))}</tbody>
+          </table></div> : <p className="muted">Register for the qualifier to get into a league.</p>}
+        </section>
+
+        <section className="tile">
+          <h3><Link to="/club/calendar">Fixtures &amp; events</Link></h3>
+          <ul className="list">
+            {d.recent.slice(0, 3).map((m) => (
+              <li key={"m" + m.id}><Link to={`/w/${seed}/match/${m.id}`}><span className="when">W{m.week}</span>
+                <span className="grow">{m.home_name} <b>{m.home_goals}-{m.away_goals}</b> {m.away_name}</span>
+                <ResultDot m={m} name={c.name} /></Link></li>))}
+            {d.coming.map((e, i) => (
+              <li key={"e" + i}>{e.link ? <Link to={e.link}><Coming e={e} /></Link> : <div><Coming e={e} /></div>}</li>))}
+          </ul>
+        </section>
+
+        <section className="tile">
+          <h3><Link to="/club/notifications">Inbox</Link>{me?.club?.unread ? <span className="badge">{me.club.unread} new</span> : null}</h3>
+          <ul className="list">
+            {d.notes.length ? d.notes.map((n) => (
+              <li key={n.id}>{n.link ? <Link to={n.link}><Note n={n} /></Link> : <div><Note n={n} /></div>}</li>))
+              : <li className="muted">Nothing new.</li>}
+          </ul>
+        </section>
+
+        <section className="tile">
+          <h3><Link to={`/w/${seed}/news`}>World news</Link></h3>
+          <ul className="list">
+            {d.news.map((n, i) => (
+              <li key={i}>{n.link ? <Link to={n.link}><span className="when">W{n.week}</span><span className="grow">{n.text}</span></Link>
+                : <div><span className="when">W{n.week}</span><span className="grow">{n.text}</span></div>}</li>))}
+          </ul>
+        </section>
+
+        <section className="tile">
+          <h3><Link to="/club/business">Money</Link></h3>
+          <div className="kv">
+            <span>Club balance</span><b className={d.money.balance < 0 ? "neg" : ""}>{money(d.money.balance)}</b>
+            <span>Wages / week</span><b>{money(d.money.wages)}</b>
+            <span>Wage budget</span><b>{money(d.money.wage_budget)}</b>
+            <span>Profit this season</span><b className={d.money.season_profit < 0 ? "neg" : "pos"}>{money(d.money.season_profit, true)}</b>
+            <span>Your own cash</span><b>{money(d.money.owner_cash)}</b>
+          </div>
+          <div className="meter"><i style={{ width: Math.min(100, d.money.wage_budget ? 100 * d.money.wages / d.money.wage_budget : 0) + "%" }} /></div>
+          <span className="muted">Wage budget used</span>
+        </section>
+
+        <section className="tile">
+          <h3>This week<span>{d.time_left} left</span></h3>
+          {todo.length > 0 && <ul className="list checklist">{todo.map((t) => <li key={t.text}><Link to={t.link}><span className="box" />{t.text}</Link></li>)}</ul>}
+          <ul className="list">{d.managers.map((m) => (
+            <li key={m.name}><div><span className={"dot " + (m.ready ? "ok" : "")} /><span className="grow">{m.name}{m.username ? ` (${m.username})` : ""}{m.me ? " · you" : ""}</span>
+              <span className="muted">{m.ready ? "ready" : "thinking"}</span></div></li>))}</ul>
+          <p className="muted">Press Continue when your week's work is done. The week moves on when every manager is ready, or when time runs out.</p>
+          <Link to="/club?desk=1" className="btn">Manager's desk</Link>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+function ResultDot({ m, name }) {
+  const mine = m.home_name === name ? [m.home_goals, m.away_goals] : [m.away_goals, m.home_goals];
+  const r = mine[0] > mine[1] ? "W" : mine[0] < mine[1] ? "L" : "D";
+  return <i className={"rdot f-" + r}>{r}</i>;
+}
+const Coming = ({ e }) => <><span className="when">W{e.week}</span><span className="ico">{e.icon}</span><span className="grow">{e.text}</span></>;
+const Note = ({ n }) => <><span className="when">W{n.week}</span><span className={"grow" + (n.read ? "" : " unread")}>{n.text}</span></>;

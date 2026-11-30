@@ -1,0 +1,10 @@
+{
+  "name": "Fussball",
+  "short_name": "Fussball",
+  "start_url": "/club",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1410",
+  "theme_color": "#0b1410",
+  "icons": [{"src": "/static/logo.png", "sizes": "256x255", "type": "image/png"}]
+}

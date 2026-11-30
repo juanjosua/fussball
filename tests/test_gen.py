@@ -1476,3 +1476,22 @@ def test_compare_and_planner():
     r = web.get("/club/team/compare", params=[("p", reps[0]["id"]), ("p", reps[1]["id"]), ("p", "nobody")])
     assert r.status_code == 200 and reps[0]["name"] in r.text and reps[1]["name"] in r.text
     assert "Tick at least two" in web.get("/club/team/compare").text
+
+
+def test_app_api_and_fragments():
+    from world import api
+    tok = rich_club("Shell FC")
+    web = web_for(tok)
+    me = web.get("/api/me").json()
+    assert me["club"]["name"] == "Shell FC" and "manager" in me["club"]["roles"]
+    p = web.get("/api/portal").json()
+    assert p["club"]["name"] == "Shell FC" and isinstance(p["squad"], list) and p["checklist"]
+    frag = web.get("/club/team", headers={"X-Fragment": "1"}).text
+    assert frag.lstrip().startswith('<div class="frag"') and "<html" not in frag
+    full = web.get("/club/team").text
+    assert "<html" in full  # non-browser requests still get whole pages
+    side = {"formation": "4-3-3", "players": [{"id": f"p{i}", "name": f"P {i}", "position": pos, "started": True}
+                                              for i, pos in enumerate(["GK"] + ["DF"] * 4 + ["MF"] * 3 + ["FW"] * 3)]}
+    spots = api.lineup_spots(side)
+    assert len(spots) == 11 and spots[0]["group"] == "GK" and len({s["key"] for s in spots}) == 11
+    assert web.get("/api/match/999999").status_code == 404

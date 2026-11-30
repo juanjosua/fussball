@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -784,6 +784,20 @@ def no_club():
     return RedirectResponse(f"/w/{DEFAULT_SEED}", status_code=303)
 
 
+APP_INDEX = Path(__file__).parent / "static" / "app" / "index.html"
+
+
+@app.middleware("http")
+async def app_shell(request: Request, call_next):
+    """A browser asking for a page gets the app (frontend/, built into static/app); the app then fetches the page's
+    content as a fragment (X-Fragment) or its JSON from /api. Anything else (tests, curl, fragments) passes through."""
+    path = request.url.path
+    if (request.method == "GET" and "text/html" in request.headers.get("accept", "") and not request.headers.get("x-fragment")
+            and not path.startswith(("/static", "/api")) and APP_INDEX.exists()):
+        return HTMLResponse(APP_INDEX.read_text(encoding="utf-8"))
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def need_login(request: Request, call_next):
     """Club pages need an account."""
@@ -1210,3 +1224,7 @@ def compare_page(request: Request):
     ctx.update(cols=cols, attr_names=gen.ATTRS, best=best, compare_max=COMPARE_MAX,
                names={x["district"]: gen.region(c["seed"], x["district"]).name for x in cols})
     return templates.TemplateResponse(request, "compare.html", ctx)
+
+
+from world import api  # noqa: E402  (api looks web up lazily)
+app.include_router(api.router)

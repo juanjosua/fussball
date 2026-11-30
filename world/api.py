@@ -1,0 +1,132 @@
+"""JSON for the browser app (the React shell in frontend/). Pages the app doesn't draw itself are fetched as HTML
+fragments from the normal routes; these endpoints feed the screens it does draw: the shell's top bar, the portal
+dashboard and the match viewer."""
+import json
+
+from fastapi import APIRouter, HTTPException, Request
+
+from world import cups, engine, finance, game, gen, identity, league, matchday, odds, schedule, social, tactics, tick
+
+router = APIRouter(prefix="/api")
+
+
+def _web():
+    from world import web  # web imports this module at the end, so look it up late
+    return web
+
+
+def club_brief(k) -> dict:
+    main, second, _ = identity.colours(k)
+    return {"id": k["id"], "name": k["name"], "crest": str(identity.crest(k, 40)), "colours": [main, second], "ai": bool(k["ai"])}
+
+
+@router.get("/me")
+def me(request: Request):
+    web = _web()
+    person = web.me(request)
+    if not person:
+        return {"user": None, "seed": web.DEFAULT_SEED}
+    c = game.club(person["token"])
+    out = {"user": {"username": person["username"], "admin": bool(person["is_admin"])}, "seed": c["seed"] if c else web.DEFAULT_SEED,
+           "club": None}
+    if c:
+        ms = tick.managers(c["seed"])
+        nf = league.next_fixture(c)
+        out["club"] = {**club_brief(c), "seed": c["seed"], "district": c["district"], "balance": c["balance"],
+                       "week": c["week"], "when": finance.when(c["week"], 1)[:-4], "season": finance.season_of(c["week"]),
+                       "wos": finance.week_of_season(c["week"]), "phase": finance.phase_of(c["week"]),
+                       "roles": sorted(game.roles(c, person["token"])), "ready": bool(c["ready"]),
+                       "unread": finance.unread(c["id"]), "time_left": tick.time_left(c["seed"]),
+                       "managers": len(ms), "ready_count": sum(1 for m in ms if m["ready"]),
+                       "next": ({"home": nf["home_name"], "away": nf["away_name"], "week": nf["week"],
+                                 "in_weeks": nf["week"] - c["week"]} if nf else None)}
+    return out
+
+
+@router.get("/portal")
+def portal(request: Request):
+    web = _web()
+    c = web.my_club(request)
+    if not c:
+        raise HTTPException(401, "No club.")
+    seed, season = c["seed"], finance.season_of(c["week"])
+    r = gen.region(seed, c["district"])
+    trail = [a.name for a in gen.ancestors(seed, c["district"])][1:] + [r.name]
+    lg = league.club_league(c)
+    table = []
+    if lg:
+        table = [{"pos": t["pos"], "id": t["club"]["id"], "name": t["club"]["name"], "p": t["p"], "w": t["w"], "d": t["d"],
+                  "l": t["l"], "gd": t["gd"], "pts": t["pts"], "me": t["club"]["id"] == c["id"]} for t in league.table(lg["id"], season)]
+    mine = next((t for t in table if t["me"]), None)
+    squad = game.squad(c)
+    stats = []
+    for p in squad:
+        s = matchday.season_stats(seed, p["id"], season) or {}
+        stats.append({"id": p["id"], "name": p["name"], "position": p["position"], "overall": p["overall"],
+                      "fitness": p.get("fitness"), "morale": p.get("morale"), "injury": p.get("injury"),
+                      "apps": s.get("apps", 0), "goals": s.get("goals", 0), "assists": s.get("assists", 0), "rating": s.get("rating")})
+    played = [s for s in stats if s["apps"]]
+    leaders = {
+        "goals": max(played, key=lambda s: s["goals"], default=None),
+        "assists": max(played, key=lambda s: s["assists"], default=None),
+        "rating": max((s for s in played if s["rating"]), key=lambda s: s["rating"], default=None),
+    }
+    recent = engine.recent(c["id"])
+    nf = league.next_fixture(c)
+    nxt = None
+    if nf:
+        h, a = game.club_by_id(nf["home"]), game.club_by_id(nf["away"])
+        nxt = {"home": club_brief(h), "away": club_brief(a), "week": nf["week"], "when": finance.when(nf["week"], 6)[:-4],
+               "odds": odds.match_odds(h, a), "derby": identity.is_derby(h, a)}
+    s = finance.summary(c)
+    return {
+        "club": {**club_brief(c), "trail": trail, "district": c["district"], "members": c["members"], "reputation": c["reputation"],
+                 "balance": c["balance"], "wage_budget": c["wage_budget"], "transfer_budget": c["transfer_budget"],
+                 "form": matchday.form(c), "capacity": matchday.capacity(c)},
+        "league": {"name": lg["name"], "id": lg["id"], "tier": lg["tier"]} if lg else None, "position": mine, "table": table,
+        "recent": [dict(m) for m in recent[:5]], "next": nxt, "squad": stats, "leaders": leaders,
+        "coming": schedule.events(c, 3)[:8], "news": social.news(seed)[:6], "notes": [dict(n) for n in finance.notifications(c["id"], 8)],
+        "checklist": [{"text": t, "done": d, "link": l} for t, d, l in web.checklist(c)],
+        "money": {"balance": c["balance"], "wages": game.wage_bill(c), "wage_budget": c["wage_budget"],
+                  "season_profit": s.get("season_profit", 0), "owner_cash": s["owner"]["cash"] if s.get("owner") else 0},
+        "managers": [{"name": m["name"], "username": m["username"], "ready": bool(m["ready"]), "me": m["id"] == c["id"]}
+                     for m in tick.managers(seed)],
+        "time_left": tick.time_left(seed), "cup": bool(cups.club_cup(c)),
+    }
+
+
+GROUP_OF = {"GK": ("GK",), "DF": ("CB", "FB", "WB"), "MF": ("DM", "CM", "WM", "AM"), "FW": ("ST", "W")}
+
+
+def lineup_spots(side: dict) -> list[dict]:
+    """Place a side's starting players on its formation (by position group; the stored match keeps no slots)."""
+    slots = list(tactics.FORMATIONS.get(side.get("formation") or "4-4-2", tactics.FORMATIONS["4-4-2"]))
+    starters = [p for p in side["players"] if p["started"]]
+    out, free = [], slots[:]
+    for want in ("GK", "FW", "DF", "MF"):  # keepers first, then the rarest groups
+        for p in [x for x in starters if x["position"] == want]:
+            pick = next((s for s in free if s[1] in GROUP_OF[want]), None) or (free[0] if free else None)
+            if pick is None:
+                break
+            free.remove(pick)
+            out.append({"id": p["id"], "name": p["name"], "key": pick[0], "group": pick[1], "x": pick[2], "y": pick[3]})
+    out.sort(key=lambda s: [k[0] for k in slots].index(s["key"]))
+    for i, s in enumerate(out, 1):
+        s["num"] = i
+    return out
+
+
+@router.get("/match/{mid}")
+def match(mid: int):
+    m = engine.load(mid)
+    if not m:
+        raise HTTPException(404, "No such match.")
+    d = m["data"]
+    home, away = game.club_by_id(m["home"]), game.club_by_id(m["away"])
+    return {"id": mid, "seed": m["seed"], "week": m["week"], "kind": m["kind"], "when": finance.when(m["week"], 6)[:-4],
+            "home": {**club_brief(home), **{k: d["home"][k] for k in ("goals", "stats", "players", "formation")},
+                     "spots": lineup_spots(d["home"])},
+            "away": {**club_brief(away), **{k: d["away"][k] for k in ("goals", "stats", "players", "formation")},
+                     "spots": lineup_spots(d["away"])},
+            "events": d["events"], "motm": d.get("motm"), "weather": d.get("weather"), "minutes": d.get("minutes") or 90,
+            "attendance": d.get("attendance"), "derby": d.get("derby", False)}

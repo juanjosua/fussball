@@ -1,0 +1,156 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { getJSON, money, postForm } from "./api.js";
+import Legacy from "./pages/Legacy.jsx";
+import Portal from "./pages/Portal.jsx";
+import Match from "./pages/Match.jsx";
+
+export const Ctx = createContext(null);
+export const useApp = () => useContext(Ctx);
+
+// The menu: sections across the top, their pages along the second row.
+function menu(me) {
+  const seed = me?.seed || "fussball", c = me?.club, roles = c?.roles || [];
+  const owner = roles.includes("owner"), manager = roles.includes("manager");
+  const m = [];
+  if (c) {
+    m.push({ key: "portal", label: "Portal", items: [
+      ["Overview", "/club"], ["Calendar", "/club/calendar"], ["Inbox", "/club/notifications"], ["Desk", "/club?desk=1"]] });
+    if (manager) {
+      m.push({ key: "squad", label: "Squad", items: [["Players", "/club/team"], ["Academy", "/club/team/academy"], ["Compare", "/club/team/compare"]] });
+      m.push({ key: "tactics", label: "Tactics", items: [["Tactics", "/club/team/tactics"]] });
+      m.push({ key: "recruit", label: "Recruitment", items: [["Transfers", "/club/team/transfers"], ["Transfer list", `/w/${seed}/transfer-list`],
+        ["Scouting", `/w/${seed}/${c.district}`]] });
+      m.push({ key: "training", label: "Training", items: [["Training", "/club/team/training"], ["Staff", "/club/team/staff"]] });
+    }
+    if (owner) m.push({ key: "club", label: "Club", items: [["Finance", "/club/business"], ["Bank", "/club/business/bank"],
+      ["Property", "/club/business/property"], ["Facilities", "/club/business/facilities"], ["Sponsors", "/club/business/sponsors"],
+      ["Stock market", "/club/business/market"], ["Profile", `/w/${seed}/club/${c.id}`]] });
+  }
+  const world = [["News & chat", `/w/${seed}/news`], ["Map", `/w/${seed}/map`], ["Rankings", `/w/${seed}/rankings`], ["Guide", "/guide"]];
+  if (me?.user) world.push(["Account", "/account"]);
+  if (me?.user?.admin) world.push(["Admin", "/admin"]);
+  m.push({ key: "world", label: "World", items: world });
+  return m;
+}
+
+function sectionFor(m, loc) {
+  const here = loc.pathname + loc.search;
+  let best = null, len = -1;
+  for (const s of m) for (const [, href] of s.items) {
+    const [p, q] = href.split("?");
+    const ok = q ? here === href : (loc.pathname === p || loc.pathname.startsWith(p + "/")) && !(p === "/club" && loc.search.includes("desk"));
+    if (ok && p.length + (q ? 100 : 0) > len) { best = { s, href }; len = p.length + (q ? 100 : 0); }
+  }
+  return best;
+}
+
+function TopBar({ me, m, active, onReady, busy }) {
+  const nav = useNavigate();
+  const c = me?.club;
+  return (
+    <header className="top">
+      <div className="top-nav-btns">
+        <button className="ghost sq" onClick={() => nav(-1)} aria-label="Back">‹</button>
+        <button className="ghost sq" onClick={() => nav(1)} aria-label="Forward">›</button>
+      </div>
+      <Link to={c ? "/club" : `/w/${me?.seed || "fussball"}`} className="top-crest" aria-label="Home">
+        {c ? <span dangerouslySetInnerHTML={{ __html: c.crest }} /> : <img src="/static/logo.png" alt="" />}
+      </Link>
+      <nav className="sections" aria-label="Sections">
+        {m.map((s) => (
+          <Link key={s.key} to={s.items[0][1]} className={active?.s.key === s.key ? "on" : ""}>{s.label}</Link>
+        ))}
+      </nav>
+      <div className="top-right">
+        {c && <Link to="/club/notifications" className="bell" aria-label={`Inbox, ${c.unread} unread`}>
+          <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.4-2h-4.8A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z"/></svg>
+          {c.unread > 0 && <i>{c.unread > 99 ? "99+" : c.unread}</i>}</Link>}
+        {c && <div className="date"><b>{c.when}</b><span>{c.next ? (c.next.in_weeks <= 0 ? "Match this week" : `Match in ${c.next.in_weeks} wk`) : c.phase}</span></div>}
+        {c && <div className="balance"><span>Balance</span><b className={c.balance < 0 ? "neg" : ""}>{money(c.balance)}</b></div>}
+        {c ? (
+          <button className={"continue" + (c.ready ? " waiting" : "")} onClick={onReady} disabled={busy}
+            title={c.ready ? "Waiting for the other managers. Click to take it back." : `The week moves on when every manager is ready, or in ${c.time_left}.`}>
+            <span>{c.ready ? `Waiting ${c.ready_count}/${c.managers}` : "Continue"}</span>
+            <small>{c.ready ? "tap to undo" : c.time_left + " left"}</small>
+          </button>
+        ) : !me?.user && <Link className="continue" to="/login"><span>Log in</span></Link>}
+      </div>
+    </header>
+  );
+}
+
+function SubNav({ active }) {
+  if (!active) return null;
+  return (
+    <nav className="subnav" aria-label={active.s.label}>
+      <b>{active.s.label}</b>
+      {active.s.items.map(([label, href]) => (
+        <Link key={href} to={href} className={active.href === href ? "on" : ""}>{label}</Link>
+      ))}
+    </nav>
+  );
+}
+
+function Page() {
+  const loc = useLocation();
+  const { version } = useApp();
+  const p = loc.pathname;
+  const key = p + loc.search + "#" + version;
+  if (p === "/club" && !loc.search.includes("desk")) return <Portal key={key} />;
+  if (/^\/w\/[^/]+\/match\/\d+$/.test(p)) return <Match key={key} id={p.split("/").pop()} />;
+  return <Legacy key={key} url={p + loc.search} />;
+}
+
+export default function App() {
+  const [me, setMe] = useState(null);
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const loc = useLocation();
+  const nav = useNavigate();
+  const refresh = useCallback(() => getJSON("/api/me").then(setMe).catch(() => setMe({ user: null })), []);
+  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { const t = setInterval(refresh, 60000); return () => clearInterval(t); }, [refresh]);
+  const m = useMemo(() => menu(me), [me]);
+  const active = sectionFor(m, loc);
+
+  // links anywhere (legacy fragments, news text) stay inside the app
+  useEffect(() => {
+    const onClick = (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target.closest("a");
+      if (!a || !a.href || a.target || a.hasAttribute("download")) return;
+      const u = new URL(a.href, location.href);
+      if (u.origin !== location.origin || u.pathname.startsWith("/static") || u.pathname.startsWith("/api")) return;
+      if (u.pathname === location.pathname && u.search === location.search && u.hash) return;
+      e.preventDefault();
+      nav(u.pathname + u.search + u.hash);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [nav]);
+
+  useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
+
+  const onReady = async () => {
+    setBusy(true);
+    const before = me?.club?.week;
+    await postForm("/club/ready", { on: me?.club?.ready ? "0" : "1" });
+    const fresh = await getJSON("/api/me").catch(() => null);
+    if (fresh) setMe(fresh);
+    if (fresh?.club && fresh.club.week !== before) setVersion((v) => v + 1);  // the week moved on: redraw the page
+    setBusy(false);
+  };
+
+  const ctx = { me, refresh, version, bump: () => setVersion((v) => v + 1) };
+  return (
+    <Ctx.Provider value={ctx}>
+      <div className="app">
+        <TopBar me={me} m={m} active={active} onReady={onReady} busy={busy} />
+        <SubNav active={active} />
+        <main className="content"><Page /></main>
+        <div className="rotate" aria-hidden="true"><div><b>↻</b>Turn your phone sideways for the full view</div></div>
+      </div>
+    </Ctx.Provider>
+  );
+}
