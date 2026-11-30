@@ -26,7 +26,7 @@
       <th>Contract</th><th class="n">Wage/week</th><th>Ends</th><th class="n">Morale</th><th class="n">Happy</th><th class="n">Fit</th><th>Injury</th>
       <th class="n">Apps</th><th class="n">Goals</th><th class="n">Avg</th></tr></thead>
     <tbody>{% for p in squad %}
-      <tr><td><input type="checkbox" name="p" value="{{ p.id }}" form="cmp" aria-label="Compare {{ p.name }}"></td><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td>
+      <tr><td><input type="checkbox" name="p" value="{{ p.id }}" form="cmp" aria-label="Compare {{ p.name }}"></td><td><a href="/w/{{ seed }}/p/{{ p.id }}" class="rd-link" data-pid="{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td>
         <td><a href="/w/{{ seed }}/{{ p.district }}">{{ names[p.district] }}</a></td><td class="n">{{ p.overall }}</td>
         <td>{{ est(p.est_potential) }}</td><td>{{ p.contract.type }}</td><td class="n">{{ p.wage | money }}</td>
         <td>{{ when(p.contract.end_week, 1)[:-4] }}</td><td class="n">{{ p.morale }}</td>
@@ -61,12 +61,21 @@
       <tr data-name="{{ p.name | lower }}" data-pos="{{ p.position }}" data-age="{{ p.age }}" data-district="{{ p.district }}"
           data-dname="{{ names[p.district] | lower }}" data-ovr="{{ p.est_overall | sum / 2 }}" data-pot="{{ p.est_potential | sum / 2 }}" data-looks="{{ p.looks }}">
         <td><input type="checkbox" name="p" value="{{ p.id }}" form="cmp" aria-label="Compare {{ p.name }}"></td>
-        <td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td>
+        <td><a href="/w/{{ seed }}/p/{{ p.id }}" class="rd-link" data-pid="{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td>
         <td><a href="/w/{{ seed }}/{{ p.district }}">{{ names[p.district] }}</a></td>
         <td>{{ est(p.est_overall) }}</td><td>{{ est(p.est_potential) }}</td><td class="n">{{ p.looks }}</td></tr>
     {% endfor %}</tbody>
   </table></div>
   {% else %}<p class="muted">None waiting. Start with your home district, <a href="/w/{{ seed }}/{{ r.id }}">{{ r.name }}</a>.</p>{% endif %}
+
+  <aside id="radar" class="radar" hidden aria-label="Player radar">
+    <div class="rd-head"><b>Player radar</b><span class="muted">Click more names to lay them on top (up to 5).</span>
+      <button type="button" id="rd-close" aria-label="Close radar">✕</button></div>
+    <svg id="rd-svg" viewBox="-165 -122 330 244" role="img" aria-label="Attribute radar chart"></svg>
+    <ul id="rd-legend" class="rd-legend"></ul>
+    <p class="muted" style="margin:4px 0 0">Scouted players: dashed line at the middle of the scouts' estimate, shaded band
+      from low to high.</p>
+  </aside>
 
   <h2 id="planner">Squad planner</h2>
   <p class="muted">Try an XI with anyone you know: your squad and scouted players. Drag a player onto a position (or tap a
@@ -130,6 +139,20 @@
     .pl-score div { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; text-align: center; min-width: 90px; }
     .pl-score span { display: block; font-size: .75rem; color: var(--muted); }
     .pl-score b { font-size: 1.15rem; }
+    .radar { position: fixed; right: 16px; bottom: 16px; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+      overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--gold);
+      border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.25); padding: 10px 12px; z-index: 50; }
+    .rd-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    .rd-head .muted { flex: 1; }
+    .rd-head button { padding: 2px 8px; }
+    #rd-svg { width: 100%; display: block; }
+    #rd-svg text { font: 600 9px system-ui, sans-serif; fill: var(--fg); }
+    .rd-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: .85rem; }
+    .rd-legend li { display: flex; align-items: center; gap: 6px; }
+    .rd-legend i { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+    .rd-legend span { flex: 1; }
+    .rd-legend button { padding: 0 6px; font-size: .75rem; }
+    a.rd-link.on { text-decoration: underline wavy; }
   </style>
   <script>
   (function () {
@@ -298,6 +321,63 @@
     document.getElementById("pl-who").addEventListener("change", renderPool);
     document.getElementById("pl-pos").addEventListener("change", renderPool);
     document.getElementById("pl-current").click();
+
+    // player radar: click names in the tables to overlay their attributes
+    var ATTRS = ["pace", "stamina", "strength", "agility", "technique", "passing", "vision", "aerial", "composure"];
+    var COLOURS = ["#e0a100", "#1f6fd0", "#d0342c", "#1f9d55", "#8e44ad"];
+    var radar = document.getElementById("radar"), svg = document.getElementById("rd-svg"), shown = [];
+    var NS = "http://www.w3.org/2000/svg", R = 95;
+    function pt(i, v) { var a = -Math.PI / 2 + i * 2 * Math.PI / ATTRS.length; return [Math.cos(a) * R * v / 100, Math.sin(a) * R * v / 100]; }
+    function poly(vals) { return vals.map(function (v, i) { return pt(i, v).map(function (x) { return x.toFixed(1); }).join(","); }).join(" "); }
+    function node(tag, attrs, parent) {
+      var el = document.createElementNS(NS, tag);
+      for (var k in attrs) el.setAttribute(k, attrs[k]);
+      (parent || svg).appendChild(el); return el;
+    }
+    function drawRadar() {
+      radar.hidden = !shown.length;
+      document.querySelectorAll("a.rd-link").forEach(function (a) { a.classList.toggle("on", shown.indexOf(a.dataset.pid) !== -1); });
+      if (!shown.length) return;
+      svg.innerHTML = "";
+      [20, 40, 60, 80, 100].forEach(function (v) {
+        node("polygon", { points: poly(ATTRS.map(function () { return v; })), fill: "none", stroke: "#cfc8b0", "stroke-width": v === 100 ? 1 : 0.6 });
+      });
+      ATTRS.forEach(function (a, i) {
+        var e = pt(i, 100), l = pt(i, 116);
+        node("line", { x1: 0, y1: 0, x2: e[0], y2: e[1], stroke: "#cfc8b0", "stroke-width": 0.6 });
+        var t = node("text", { x: l[0], y: l[1] + 3, "text-anchor": Math.abs(l[0]) < 5 ? "middle" : l[0] > 0 ? "start" : "end" });
+        t.textContent = a.charAt(0).toUpperCase() + a.slice(1);
+      });
+      var legend = document.getElementById("rd-legend"); legend.innerHTML = "";
+      shown.forEach(function (id, n) {
+        var p = byId[id], col = COLOURS[n], lo = ATTRS.map(function (a) { return p.lo[a]; }), hi = ATTRS.map(function (a) { return p.hi[a]; });
+        var mid = ATTRS.map(function (a, i) { return (lo[i] + hi[i]) / 2; });
+        if (!p.mine) {  // the band between the low and high estimate
+          var ring = function (vals) { return "M" + poly(vals).split(" ").join(" L") + " Z"; };
+          node("path", { d: ring(hi) + " " + ring(lo), fill: col, "fill-opacity": 0.18, "fill-rule": "evenodd", stroke: "none" });
+        }
+        node("polygon", { points: poly(mid), fill: col, "fill-opacity": p.mine ? 0.15 : 0, stroke: col, "stroke-width": 2,
+                          "stroke-dasharray": p.mine ? "" : "5 3", "stroke-linejoin": "round" });
+        var li = document.createElement("li");
+        li.innerHTML = '<i></i><span></span><a>profile</a><button type="button" aria-label="Remove">✕</button>';
+        li.querySelector("i").style.background = col;
+        li.querySelector("span").textContent = p.name + " · " + p.pos + " · " + (p.mine ? "overall " : "est. ") + fmt(p.ovr);
+        li.querySelector("a").href = "/w/{{ seed }}/p/" + encodeURIComponent(id);
+        li.querySelector("button").addEventListener("click", function () { shown.splice(shown.indexOf(id), 1); drawRadar(); });
+        legend.appendChild(li);
+      });
+    }
+    document.querySelectorAll("a.rd-link").forEach(function (a) {
+      a.addEventListener("click", function (e) {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !byId[a.dataset.pid]) return;
+        e.preventDefault();
+        var id = a.dataset.pid, at = shown.indexOf(id);
+        if (at !== -1) shown.splice(at, 1);
+        else { shown.push(id); if (shown.length > COLOURS.length) shown.shift(); }
+        drawRadar();
+      });
+    });
+    document.getElementById("rd-close").addEventListener("click", function () { shown = []; drawRadar(); });
   })();
   </script>
 {% endblock %}
