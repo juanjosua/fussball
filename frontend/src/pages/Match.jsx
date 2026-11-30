@@ -179,6 +179,20 @@ export default function Match({ id }) {
     return { upto, score };
   }, [m, beats, at, beat]);
 
+  // who is on the pitch now: substitutes take the place of the man they replace, a sent-off player leaves it
+  const onPitch = useMemo(() => {
+    if (!m) return [[], []];
+    const sides = [m.home.spots.map((s) => ({ ...s })), m.away.spots.map((s) => ({ ...s }))];
+    const names = Object.fromEntries([...m.home.players, ...m.away.players].map((p) => [p.id, p.name]));
+    m.events.forEach((e, i) => {
+      if (i > revealed.upto) return;
+      const side = sides[e.side] || [];
+      if (e.type === "sub") { const s = side.find((x) => x.id === e.off); if (s) { s.id = e.player; s.name = names[e.player] || s.name; } }
+      if (e.type === "red") { const j = side.findIndex((x) => x.id === e.player); if (j >= 0) side.splice(j, 1); }
+    });
+    return sides;
+  }, [m, revealed.upto]);
+
   if (err) return <div className="tile"><h3>Match not found</h3><p className="muted">{String(err)}</p></div>;
   if (!m || !beat) return <div className="loading"><i /><i /><i /></div>;
   const done = at >= beats.length - 1;
@@ -230,7 +244,7 @@ export default function Match({ id }) {
                 <rect x="-1.6" y={H / 2 - 3.66} width="1.6" height="7.32" /><rect x={W} y={H / 2 - 3.66} width="1.6" height="7.32" />
               </g>
               <circle cx={W / 2} cy={H / 2} r="0.4" fill="#e9f3e8" /><circle cx="11" cy={H / 2} r="0.35" fill="#e9f3e8" /><circle cx={W - 11} cy={H / 2} r="0.35" fill="#e9f3e8" />
-              {[0, 1].map((side) => (side === 0 ? m.home : m.away).spots.map((s) => {
+              {[0, 1].map((side) => onPitch[side].map((s) => {
                 const inPoss = beat.side === side;
                 let [x, y] = basePos(side, s, beat.ball[0], beat.ball[1], inPoss);
                 const j = rng(at * 131 + s.num * 17 + side * 7);
@@ -240,7 +254,7 @@ export default function Match({ id }) {
                 const gk = s.group === "GK";
                 const fill = gk ? (side === 0 ? "#e8d33f" : "#58c7e0") : kits[side].fill;
                 return (
-                  <g key={side + s.id} className="pl" style={{ transform: `translate(${x}px, ${y}px)`, transitionDuration: dur + "ms" }}>
+                  <g key={side + "-" + s.key} className="pl" style={{ transform: `translate(${x}px, ${y}px)`, transitionDuration: dur + "ms" }}>
                     <circle r="2.2" fill={fill} stroke={gk ? "#111" : kits[side].ring} strokeWidth="0.45" />
                     <text y="0.75" className="num" fill={textOn(fill)}>{s.num}</text>
                     <text y="4.6" className="nm">{surname(s.name)}</text>

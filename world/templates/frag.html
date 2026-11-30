@@ -1,5 +1,12 @@
 <div class="frag" data-title="{% block title %}{{ r.name }}{% endblock %}">
-<div class="frag-head">{% block heading %}<h1>{{ r.name }}</h1>
+{# the place's scene (sky and plants by climate, land by terrain) behind a slim page heading #}
+{% set layers = ["linear-gradient(90deg, #08110df2 0%, #08110dcc 40%, #08110d33 75%)", "url(/static/scene/stadium.svg)"] %}
+{% if r and r.climate %}{% set layers = layers + ["url(/static/scene/flora-" ~ r.climate ~ ".svg)"] %}{% endif %}
+{% if r and r.terrain %}{% set layers = layers + ["url(/static/scene/terrain-" ~ r.terrain ~ ".svg)"] %}{% endif %}
+{% set layers = layers + ["url(/static/scene/sky-" ~ ((r and r.climate) or "night") ~ ".svg)"] %}
+<div class="frag-head" style="background-image: {{ layers | join(', ') }}">
+  {% if trail %}<nav class="trail" aria-label="Breadcrumb">{% for a in trail %}<a href="/w/{{ seed }}/{{ a.id }}">{{ a.name }}</a> › {% endfor %}</nav>{% endif %}
+  {% block heading %}<h1>{{ r.name }}</h1>
   <div class="level">{{ r.level }}</div>{% endblock %}</div>
 {% if error %}<div class="panel err">{{ error }}</div>{% endif %}
 {% if note %}<div class="panel ok">{{ note }}</div>{% endif %}

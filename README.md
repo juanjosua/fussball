@@ -50,6 +50,19 @@ cd ../..
 
 Open http://localhost:8001. Players sign up with a username and password (one club each). The week moves on when every manager in the world
 is ready, or after 24 hours at the latest (`world/tick.py`, an hourly systemd timer); admins see all accounts at /admin (`python -m world.accounts admin <username>`).
+
+## The browser app
+
+Browsers get a React single-page app (`frontend/`, built into `world/static/app/` and committed, so the server needs no
+Node). It draws the shell (top bar, menus, the Continue button), the portal dashboard, the tactics screen and the
+animated match viewer from JSON in `world/api.py`; every other page is the normal server route fetched as a fragment
+(`X-Fragment: 1` makes `base.html` render only the heading and content). Requests that don't ask for HTML (tests,
+curl) still get whole pages. It is laid out for a phone held sideways first.
+
+```
+cd frontend && npm install && npm run build   # after changing anything in frontend/src
+npm run dev                                   # optional hot reload on :5173, proxying to the API on :8011
+```
 Run the web app with `FUSSBALL_DEV=1` to get a button that moves the week on by itself. Matches and leagues: [MATCHES.md](MATCHES.md).
 Pages change without a full reload (`world/static/boost.js`, no framework: plain links and forms still work without JavaScript). Changing the seed in the top bar re-rolls the football stats and people, not the map.
 
