@@ -50,6 +50,20 @@
           "cs_bonus": owner.cs_bonus / 100, "release_clause": (owner.release_clause / 100) if owner.release_clause else "",
           "promo_rise": owner.promo_rise}) }}{% endif %}
     </details>
+    {% if loan %}<div style="margin-top:6px"><b>On loan</b> from {{ loan.parent_name }} until {{ when(loan.until, 7)[:-4] }}.</div>{% endif %}
+    {% if window and not loan %}
+    <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/lend" style="margin-top:8px">
+      <span style="align-self:center">Loan him out to</span>
+      <select name="borrower" aria-label="Club">{% for k in lend_to %}<option value="{{ k.id }}">{{ k.name }}</option>{% endfor %}</select>
+      <select name="weeks" aria-label="Length">{% for w in loan_weeks %}<option value="{{ w }}">{{ w }} weeks</option>{% endfor %}</select>
+      <button>Offer on loan</button>
+      <span class="muted" style="align-self:center">They pay his wage; he comes back when it ends (at the latest at season's end).</span>
+    </form>{% endif %}
+    <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap">
+      {% for key, label in talks.items() %}<form method="post" action="/w/{{ seed }}/p/{{ p.id }}/talk"><input type="hidden" name="kind" value="{{ key }}">
+        <button {{ "disabled" if pstate.last_talk == club.week }}>{{ label }}</button></form>{% endfor %}
+      <span class="muted" style="align-self:center">{{ "You've spoken to him this week." if pstate.last_talk == club.week else "One word a week: how it lands depends on his form and character." }}</span>
+    </div>
     <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/release" style="margin-top:8px" data-confirm="Release him? The club pays up {{ release_cost | money }} and he becomes a free agent." onsubmit="return confirm(this.dataset.confirm)">
       <button>Release (pay up {{ release_cost | money }})</button></form>
     <form method="post" action="/club/transfers/list" style="margin-top:8px"><input type="hidden" name="player" value="{{ p.id }}">
@@ -71,7 +85,13 @@
       <p class="muted">Fee agreed. Now offer him personal terms; if he signs, the fee is paid and he joins.</p>
       {{ contract_form("Offer personal terms", {"type": owner.type, "wage": (owner.wage / 100) | round | int, "weeks": 104, "signing_fee": 0,
           "app_bonus": 0, "win_bonus": 0, "goal_bonus": 0, "cs_bonus": 0, "release_clause": "", "promo_rise": 0}, "terms") }}
-    {% elif window %}
+    {% elif window and not loan %}
+      <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/loan" style="margin-top:6px">
+        <span style="align-self:center">Or borrow him:</span>
+        <select name="weeks" aria-label="Loan length">{% for w in loan_weeks %}<option value="{{ w }}">{{ w }} weeks</option>{% endfor %}</select>
+        <label style="align-self:center">fee F$ <input name="fee" inputmode="decimal" size="5" value="{{ ((value_hint[0] * 0.05) / 100) | round | int }}"></label>
+        <label style="align-self:center">you pay <input name="share" type="number" min="0" max="100" value="100" style="width:4em">% of his wage</label>
+        <button>Ask to borrow</button></form>
       <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/bid" style="margin-top:6px">
         <label for="fee" style="align-self:center">Bid F$</label>
         <input id="fee" name="fee" inputmode="decimal" size="8" value="{{ ((bid.asking if bid and bid.status == 'countered' else value_hint[0]) / 100) | round | int }}">

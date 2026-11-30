@@ -1313,6 +1313,9 @@ def test_cup_friendlies_leaders_and_history():
     lead = league.leaders(lg["id"], 1)
     assert lead["goals"] and lead["goals"][0]["goals"] >= lead["goals"][-1]["goals"]
     assert league.history(c["id"]) and league.history(c["id"])[0]["season"] == 1
+    from world import season as sm
+    aw = {a["award"]: a for a in sm.season_awards(lg["id"], 1)}
+    assert "scorer" in aw and aw["scorer"]["value"] == lead["goals"][0]["goals"] and "player" in aw
     web = web_for(tok)
     assert web.get(f"/w/{seed}/cup/{u['id']}").status_code == 200
     assert "Season leaders" in web.get(f"/w/{seed}/league/{lg['id']}?season=1").text
@@ -1337,3 +1340,72 @@ def test_news_and_chat():
     c.post("/w/demo/chat/delete", data={"id": str(mid)})
     assert not any(m["id"] == mid for m in social.messages("demo"))
     assert isinstance(social.news("demo"), list) and TestClient(app).get("/w/demo/news").status_code == 200
+
+
+def test_notifications_calendar_and_talks():
+    from world import finance as fin, game, league, players, schedule, tick
+    seed = "noteworld"
+    tok = transfer_ready_club(seed, "d1", "Noted FC")
+    c = game.club(tok)
+    tick.tick(seed)
+    assert fin.unread(c["id"]) >= 1  # "a new week has started"
+    web = web_for(tok)
+    assert "🔔" in web.get("/club").text
+    assert web.get("/club/notifications").status_code == 200 and fin.unread(c["id"]) == 0
+    evs = schedule.events(game.club(tok), 20)
+    kinds = {e["kind"] for e in evs}
+    assert "match" in kinds and "season" in kinds and any("League season starts" in e["text"] for e in evs)
+    assert evs == sorted(evs, key=lambda e: (e["week"], e["day"]))
+    assert web.get("/club/calendar").status_code == 200
+    # talking to a player
+    free = [p for d in ("d3", "d2") for p in gen.footballers(seed, d) if not game.signed_by(seed, p["id"])][:1]
+    game.run("INSERT INTO signed (seed, player, club, wage, since, type, end_week) VALUES (?,?,?,0,1,'amateur',999)", (seed, free[0]["id"], c["id"]))
+    game.run("INSERT INTO seen (club, player, district, looks) VALUES (?,?,?,4)", (c["id"], free[0]["id"], free[0]["district"]))
+    players.ensure_state(seed, free[0]["id"])
+    m0 = players.state(seed, free[0]["id"])["morale"]
+    said = players.talk(game.club(tok), free[0]["id"], "encourage")
+    assert said and players.state(seed, free[0]["id"])["last_talk"] == game.club(tok)["week"]
+    with pytest.raises(game.GameError):
+        players.talk(game.club(tok), free[0]["id"], "praise")  # once a week
+    assert players.state(seed, free[0]["id"])["morale"] >= m0 - 2
+    assert web.post(f"/w/{seed}/p/{free[0]['id']}/talk", data={"kind": "praise"}).status_code == 400
+
+
+def test_loans_transfer_list_and_map():
+    from world import game, league, players, tick, transfers
+    seed = "loanworld"
+    tok = transfer_ready_club(seed, "d1", "Borrowers FC")
+    tick.tick(seed)
+    c = game.club(tok)
+    lg = league.club_league(c)
+    size = lambda k: game.run("SELECT COUNT(*) FROM signed WHERE club = ?", (k["id"],))[0][0]
+    ai_club = max((k for k in league.members(lg["id"], 1) if k["ai"]), key=size)
+    for p in [p for d in ("d3", "d2", "d1") for p in gen.footballers(seed, d) if not game.signed_by(seed, p["id"])][:max(0, 19 - size(ai_club))]:
+        game.run("INSERT INTO signed (seed, player, club, wage, since, type, end_week) VALUES (?,?,?,500,1,'amateur',999)", (seed, p["id"], ai_club["id"]))
+        players.ensure_state(seed, p["id"])
+    fringe = min((s["player"] for s in game.run("SELECT player FROM signed WHERE club = ?", (ai_club["id"],))),
+                 key=lambda pid: players.true_player(seed, pid)["overall"])
+    # a public transfer list: AI clubs with big squads list their weakest
+    from world import ai
+    ai.listings(game.club_by_id(ai_club["id"]), game.club(tok)["week"])
+    listed = transfers.transfer_list(seed)
+    assert listed and all(game.signed_by(seed, x["id"])["listed"] for x in listed)
+    # scouting a single player straight from the list
+    game.scout_player(game.club(tok), fringe)
+    assert game.looks_at(game.club(tok), fringe) == 1
+    with pytest.raises(game.GameError):
+        game.scout_player(game.club(tok), fringe)
+    # borrowing him from the AI club
+    b = transfers.ask_loan(game.club(tok), fringe, 13, transfers.value(seed, fringe), 100)
+    assert b["status"] == "completed"
+    loan = transfers.on_loan(seed, fringe)
+    assert loan and game.signed_by(seed, fringe)["club"] == c["id"] and loan["parent"] == ai_club["id"]
+    with pytest.raises(game.GameError):
+        players.release(game.club(tok), fringe)  # not ours to release
+    # it ends and he goes home
+    transfers.end_loans(seed, loan["until"])
+    assert transfers.on_loan(seed, fringe) is None and game.signed_by(seed, fringe)["club"] == ai_club["id"]
+    web = web_for(tok)
+    assert web.get(f"/w/{seed}/transfer-list").status_code == 200
+    page = web.get(f"/w/{seed}/map")
+    assert page.status_code == 200 and "Borrowers FC" in page.text

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading %}
+{% block title %}Calendar · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% block content %}
+  {{ club_nav("calendar", roles) }}
+  <p class="muted">The next 20 weeks. Matches are on Saturdays. The current week runs out in {{ deadline }} (sooner if
+    every manager is ready). Transfer windows: weeks 1-6 and 22-26 of each season.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Week</th><th>Phase</th><th>What's on</th></tr></thead>
+    <tbody>{% for w in weeks %}
+      <tr {% if loop.first %}style="background:#fbf6e4"{% endif %}>
+        <td style="white-space:nowrap"><b>{{ when(w.week, 1)[:-4] }}</b>{% if loop.first %}<br><span class="tag">now</span>{% endif %}</td>
+        <td style="white-space:nowrap">{{ w.phase }}{% if w.window %}<br><span class="muted">window open</span>{% endif %}</td>
+        <td style="white-space:normal">{% for e in w.events %}{{ e.icon }} <span class="muted">{{ days[e.day - 1] }}</span>
+          {% if e.link %}<a href="{{ e.link }}">{{ e.text }}</a>{% else %}{{ e.text }}{% endif %}<br>{% else %}<span class="muted">—</span>{% endfor %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+{% endblock %}

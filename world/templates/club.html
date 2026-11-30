@@ -22,6 +22,15 @@
   </div>
   {% endif %}
 
+  {% if coming %}
+  <div class="panel">
+    <h3>Coming up</h3>
+    {% for e in coming %}{{ e.icon }} <span class="muted">{{ when(e.week, e.day)[:-4] }} {{ days[e.day - 1] }}:</span>
+      {% if e.link %}<a href="{{ e.link }}">{{ e.text }}</a>{% else %}{{ e.text }}{% endif %}<br>{% endfor %}
+    <a href="/club/calendar">Full calendar</a>
+  </div>
+  {% endif %}
+
   <div class="panel">
     <h3>Football</h3>
     {% if lg %}The club plays in the <a href="/w/{{ seed }}/league/{{ lg.id }}">{{ lg.name }}</a>.

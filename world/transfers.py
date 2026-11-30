@@ -1,4 +1,5 @@
-"""Transfers between clubs: valuations, bids, counter-offers, release clauses, personal terms and the move itself.
+"""Transfers and loans between clubs: valuations, bids, counter-offers, release clauses, personal terms, the move
+itself, and loans (a player spends some weeks at another club, which pays part of his wage).
 
 Transfer windows: pre-season (weeks 1-6) and mid-season (weeks 22-26). Outside them bids can't be made or completed.
 
@@ -86,6 +87,8 @@ def bid(buyer: sqlite3.Row, pid: str, fee: int) -> sqlite3.Row:
         raise GameError("The transfer window is closed (open in weeks 1-6 and 22-26 of the season).")
     if not k:
         raise GameError("He has no club: offer him a contract instead.")
+    if on_loan(seed, pid):
+        raise GameError("He is on loan: bid when he is back at his club.")
     if k["club"] == buyer["id"]:
         raise GameError("He's already your player.")
     if not game.looks_at(buyer, pid):
@@ -120,7 +123,7 @@ def bid(buyer: sqlite3.Row, pid: str, fee: int) -> sqlite3.Row:
         if their_price and fee >= their_price:  # meets the price they named
             decide(b, "accepted")
         else:
-            finance.diary(seller["id"], seller["week"], 1, f"{buyer['name']} bid {fee / 100:,.0f} for {name}.")
+            finance.alert(seller["id"], seller["week"], 1, f"{buyer['name']} bid {fee / 100:,.0f} for {name}.", "/club/team/transfers")
     return game.run("SELECT * FROM transfer_bid WHERE id = ?", (b["id"],))[0]
 
 
@@ -134,7 +137,7 @@ def decide(b: sqlite3.Row, status: str, ask: int | None = None, note: str = "") 
                 "countered": f"{name}: the selling club wants {(ask or 0) / 100:,.0f}.",
                 "rejected": f"{name}: the selling club rejected the bid."}.get(status)
         if text:
-            finance.diary(buyer["id"], buyer["week"], 1, text)
+            finance.alert(buyer["id"], buyer["week"], 1, text, f"/w/{b['seed']}/p/{b['player']}")
     elif status == "accepted":  # an AI buyer: the player goes along at once
         complete(b, None)
 
@@ -148,6 +151,9 @@ def respond(seller: sqlite3.Row, bid_id: int, action: str, ask: int | None = Non
     if action == "accept":
         if not window_open(seller["week"]):
             raise GameError("The transfer window is closed.")
+        if b["kind"] == "loan":
+            complete_loan(b)
+            return
         decide(b, "accepted")
     elif action == "reject":
         decide(b, "rejected")
@@ -191,13 +197,13 @@ def complete(b: sqlite3.Row, buyer: sqlite3.Row | None) -> None:
             finance.post(buyer_club["id"], "transfer_fees", -b["fee"], f"{name} from {seller['name']}")
         if not seller["ai"]:
             finance.post(seller["id"], "transfer_income", b["fee"], f"{name} to {buyer_club['name']}")
-            finance.diary(seller["id"], seller["week"], 1, f"{name} has joined {buyer_club['name']} for {b['fee'] / 100:,.0f}.")
+            finance.alert(seller["id"], seller["week"], 1, f"{name} has joined {buyer_club['name']} for {b['fee'] / 100:,.0f}.", "/club/team/transfers")
         tactics.drop_player(seller, pid)
         game.run("UPDATE transfer_bid SET status = 'completed' WHERE id = ?", (b["id"],))
         game.run("UPDATE transfer_bid SET status = 'withdrawn' WHERE player = ? AND seed = ? AND status IN ('open', 'countered', 'accepted') AND id != ?",
                  (pid, seed, b["id"]))
     if not buyer_club["ai"]:
-        finance.diary(buyer_club["id"], buyer_club["week"], 1, f"{name} has signed from {seller['name']}.")
+        finance.alert(buyer_club["id"], buyer_club["week"], 1, f"{name} has signed from {seller['name']}.", f"/w/{seed}/p/{pid}")
 
 
 def set_listed(c: sqlite3.Row, pid: str, on: bool) -> None:
@@ -249,6 +255,8 @@ def ai_bids(seed: str, week: int) -> None:
             just_bought = {r["player"] for r in game.run(
                 "SELECT player FROM transfer_bid WHERE buyer = ? AND status = 'completed' AND week > ?", (h["id"], week - 13))}
             for sg in sellers_squad:
+                if on_loan(seed, sg["player"]):
+                    continue  # a borrowed player isn't theirs to sell
                 if h["ai"] and sg["player"] in just_bought:
                     continue  # an AI club doesn't sell a player it has only just bought
                 p = players.true_player(seed, sg["player"])
@@ -264,7 +272,7 @@ def ai_bids(seed: str, week: int) -> None:
         if not h["ai"]:
             game.run("""INSERT INTO transfer_bid (seed, player, buyer, seller, fee, status, week, expires) VALUES (?,?,?,?,?, 'open', ?, ?)""",
                      (seed, p["id"], k["id"], h["id"], fee, week, week + BID_WEEKS))
-            finance.diary(h["id"], week, 7, f"{k['name']} bid {fee / 100:,.0f} for {p['name']}.")
+            finance.alert(h["id"], week, 7, f"{k['name']} bid {fee / 100:,.0f} for {p['name']}.", "/club/team/transfers")
             continue
         ask = asking(h, p["id"])  # AI to AI: settled on the spot
         if fee < ask:
@@ -277,8 +285,151 @@ def ai_bids(seed: str, week: int) -> None:
 
 
 def end_of_week(seed: str, week: int) -> None:
-    """Bids run out; agreed fees lapse when the window closes."""
+    """Bids run out; agreed fees lapse when the window closes; loans that are over go home."""
+    end_loans(seed, week)
     game.run("UPDATE transfer_bid SET status = 'expired' WHERE seed = ? AND status IN ('open', 'countered') AND expires <= ?",
              (seed, week))
     if not window_open(week + 1):
         game.run("UPDATE transfer_bid SET status = 'expired' WHERE seed = ? AND status = 'accepted'", (seed,))
+
+
+def transfer_list(seed: str, position: str | None = None) -> list[dict]:
+    """Every listed player in the world (public: name, position, age, club and a guide price)."""
+    out = []
+    for s in game.run("""SELECT s.*, c.name AS club_name FROM signed s JOIN club c ON c.id = s.club
+                         WHERE s.seed = ? AND s.listed = 1 AND c.dormant = 0""", (seed,)):
+        p = players.true_player(seed, s["player"])
+        if position and p["position"] != position:
+            continue
+        out.append({"id": p["id"], "name": p["name"], "position": p["position"], "age": p["age"], "club": s["club"],
+                    "club_name": s["club_name"], "district": p["district"], "value": value(seed, p["id"])})
+    return sorted(out, key=lambda x: -x["value"])
+
+
+# ---- loans ----
+
+LOAN_WEEKS = [13, 26, 52]
+
+
+def on_loan(seed: str, pid: str) -> sqlite3.Row | None:
+    rows = game.run("""SELECT l.*, p.name AS parent_name, b.name AS borrower_name FROM player_loan l JOIN club p ON p.id = l.parent
+                       JOIN club b ON b.id = l.borrower WHERE l.seed = ? AND l.player = ? AND l.active = 1""", (seed, pid))
+    return rows[0] if rows else None
+
+
+def season_end_week(week: int) -> int:
+    return finance.season_of(week) * finance.SEASON_WEEKS
+
+
+def ask_loan(borrower: sqlite3.Row, pid: str, weeks: int, fee: int, share: int) -> sqlite3.Row:
+    """Ask a club to lend you a player: for some weeks (never past the season's end), a loan fee, and the share of
+    his wage you'll pay. An AI club answers at once (it lends fringe players from a deep squad if you pay at least
+    half his wage); a human club decides itself."""
+    seed = borrower["seed"]
+    k = game.signed_by(seed, pid)
+    if not window_open(borrower["week"]):
+        raise GameError("Loans are agreed in the transfer windows (weeks 1-6 and 22-26).")
+    if not k or k["club"] == borrower["id"]:
+        raise GameError("Pick a player at another club.")
+    if on_loan(seed, pid):
+        raise GameError("He is already out on loan.")
+    if not game.looks_at(borrower, pid):
+        raise GameError("Your scouts haven't found this player yet.")
+    if weeks not in LOAN_WEEKS or not 0 <= share <= 100 or fee < 0:
+        raise GameError("Pick a length, a fee and a wage share (0-100%).")
+    if game.wage_bill(borrower) + k["wage"] * share // 100 > borrower["wage_budget"]:
+        raise GameError("His wages would break the weekly wage budget the owner set.")
+    if fee > borrower["balance"] + borrower["overdraft"]:
+        raise GameError("The club can't pay that loan fee.")
+    parent = game.club_by_id(k["club"])
+    game.run("""INSERT INTO transfer_bid (seed, player, buyer, seller, fee, status, week, expires, kind, loan_weeks, share)
+                VALUES (?,?,?,?,?, 'open', ?, ?, 'loan', ?, ?)""",
+             (seed, pid, borrower["id"], parent["id"], fee, borrower["week"], borrower["week"] + BID_WEEKS, weeks, share))
+    b = game.run("SELECT * FROM transfer_bid WHERE id = last_insert_rowid()")[0]
+    if parent["ai"]:
+        squad = sorted((players.true_player(seed, x["player"])["overall"]
+                        for x in game.run("SELECT player FROM signed WHERE club = ?", (parent["id"],))), reverse=True)
+        p = players.true_player(seed, pid)
+        fringe = len(squad) >= 17 and p["overall"] < squad[10]
+        if fringe and share >= 50 and fee >= value(seed, pid) * 0.03:
+            complete_loan(b)
+        else:
+            game.run("UPDATE transfer_bid SET status = 'rejected' WHERE id = ?", (b["id"],))
+    else:
+        finance.alert(parent["id"], parent["week"], 1, f"{borrower['name']} would like {players.base(seed, pid)['name']} on loan "
+                                                       f"for {weeks} weeks.", "/club/team/transfers")
+    return game.run("SELECT * FROM transfer_bid WHERE id = ?", (b["id"],))[0]
+
+
+def lend_out(parent: sqlite3.Row, pid: str, borrower_id: int, weeks: int) -> bool:
+    """Offer one of your players on loan to an AI club in your city (it pays his full wage, no fee). It takes him if
+    he would be better than its weakest player in his position."""
+    from world import ai
+    seed = parent["seed"]
+    k = game.signed_by(seed, pid)
+    if not k or k["club"] != parent["id"] or on_loan(seed, pid):
+        raise GameError("He isn't your player to lend.")
+    if not window_open(parent["week"]):
+        raise GameError("Loans are agreed in the transfer windows (weeks 1-6 and 22-26).")
+    if weeks not in LOAN_WEEKS:
+        raise GameError("Pick a length.")
+    rows = game.run("SELECT * FROM club WHERE id = ? AND seed = ? AND ai = 1 AND dormant = 0", (borrower_id, seed))
+    if not rows:
+        raise GameError("Pick a club run by the game.")
+    borrower = rows[0]
+    p = players.true_player(seed, pid)
+    theirs = [q["overall"] for q in ai.squad(borrower) if q["position"] == p["position"]]
+    status = "rejected" if theirs and p["overall"] <= min(theirs) else "open"
+    game.run("""INSERT INTO transfer_bid (seed, player, buyer, seller, fee, status, week, expires, kind, loan_weeks, share)
+                VALUES (?,?,?,?,0,?,?,?,'loan',?,100)""", (seed, pid, borrower["id"], parent["id"], status, parent["week"], parent["week"], weeks))
+    if status == "rejected":
+        return False
+    complete_loan(game.run("SELECT * FROM transfer_bid WHERE id = last_insert_rowid()")[0])
+    return True
+
+
+def complete_loan(b: sqlite3.Row) -> None:
+    from world import tactics
+    seed, pid = b["seed"], b["player"]
+    parent, borrower = game.club_by_id(b["seller"]), game.club_by_id(b["buyer"])
+    k = game.signed_by(seed, pid)
+    until = min(parent["week"] + b["loan_weeks"], season_end_week(parent["week"]))
+    name = players.base(seed, pid)["name"]
+    with game.transaction():
+        game.run("""INSERT INTO player_loan (seed, player, parent, borrower, start, until, wage, share, fee) VALUES (?,?,?,?,?,?,?,?,?)""",
+                 (seed, pid, parent["id"], borrower["id"], parent["week"], until, k["wage"], b["share"], b["fee"]))
+        game.run("UPDATE signed SET club = ?, wage = ?, listed = 0 WHERE seed = ? AND player = ?",
+                 (borrower["id"], k["wage"] * b["share"] // 100, seed, pid))
+        tactics.drop_player(parent, pid)
+        game.run("UPDATE transfer_bid SET status = 'completed' WHERE id = ?", (b["id"],))
+        if b["fee"] and not borrower["ai"]:
+            finance.post(borrower["id"], "transfer_fees", -b["fee"], f"loan fee for {name}")
+        if b["fee"] and not parent["ai"]:
+            finance.post(parent["id"], "transfer_income", b["fee"], f"loan fee for {name}")
+    for club, text in ((borrower, f"{name} joins on loan from {parent['name']} until {finance.when(until, 7)[:-4]}."),
+                       (parent, f"{name} goes on loan to {borrower['name']} until {finance.when(until, 7)[:-4]}.")):
+        if not club["ai"]:
+            finance.alert(club["id"], club["week"], 1, text, f"/w/{seed}/p/{pid}")
+    if borrower["ai"]:
+        tactics.pick_best(borrower, tactics.active(borrower)["id"])
+
+
+def end_loans(seed: str, week: int) -> None:
+    """Loans that run out go home: back to the parent club on his old wage."""
+    from world import tactics
+    for l in game.run("SELECT * FROM player_loan WHERE seed = ? AND active = 1 AND until <= ?", (seed, week + 1)):
+        name = players.base(seed, l["player"])["name"]
+        with game.transaction():
+            if game.signed_by(seed, l["player"]):
+                game.run("UPDATE signed SET club = ?, wage = ? WHERE seed = ? AND player = ?", (l["parent"], l["wage"], seed, l["player"]))
+            game.run("UPDATE player_loan SET active = 0 WHERE id = ?", (l["id"],))
+            tactics.drop_player(game.club_by_id(l["borrower"]), l["player"])
+        for cid, text in ((l["parent"], f"{name} is back from his loan."), (l["borrower"], f"{name}'s loan is over: he returns to his club.")):
+            if not game.club_by_id(cid)["ai"]:
+                finance.alert(cid, week, 7, text, f"/w/{seed}/p/{l['player']}")
+
+
+def parent_wages(c: sqlite3.Row) -> int:
+    """What a club still pays towards the wages of players it has out on loan."""
+    return sum(l["wage"] - l["wage"] * l["share"] // 100
+               for l in game.run("SELECT * FROM player_loan WHERE parent = ? AND active = 1", (c["id"],)))

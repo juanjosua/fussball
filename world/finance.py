@@ -158,6 +158,10 @@ def base_items(c: sqlite3.Row, week: int | None = None) -> list[tuple]:
             from world import staff
             items.append((1, "kit", -players * round5(wi * 1.5 * (1 - staff.kit_saving(c))),
                           f"home and away kits for {players} players"))
+    from world import transfers
+    loaned = transfers.parent_wages(c)
+    if loaned:
+        items.append((5, "player_wages", -loaned, "our share of loaned-out players' wages"))
     if wages:
         items += [(5, "player_wages", -wages, f"{players} players"),
                   (5, "employer_contrib", -round(wages * rate / 100), f"{rate}% of wages")]
@@ -189,6 +193,28 @@ def diary(club_id: int, week: int, day: int, text: str) -> None:
     if game.run("SELECT ai FROM club WHERE id = ?", (club_id,))[0][0]:
         return  # nobody reads an AI club's diary
     game.run("INSERT INTO diary (club, week, day, text) VALUES (?,?,?,?)", (club_id, week, day, text))
+
+
+def alert(club_id: int, week: int, day: int, text: str, link: str = "/club") -> None:
+    """A diary line that also lands in the managers' notifications (shown with an unread count at the top)."""
+    diary(club_id, week, day, text)
+    if game.run("SELECT ai FROM club WHERE id = ?", (club_id,))[0][0]:
+        return
+    import time
+    game.run("INSERT INTO notification (club, week, text, link, created) VALUES (?,?,?,?,?)",
+             (club_id, week, text, link, time.time()))
+
+
+def notifications(club_id: int, limit: int = 50) -> list[sqlite3.Row]:
+    return game.run("SELECT * FROM notification WHERE club = ? ORDER BY id DESC LIMIT ?", (club_id, limit))
+
+
+def unread(club_id: int) -> int:
+    return game.run("SELECT COUNT(*) FROM notification WHERE club = ? AND seen = 0", (club_id,))[0][0]
+
+
+def mark_read(club_id: int) -> None:
+    game.run("UPDATE notification SET seen = 1 WHERE club = ? AND seen = 0", (club_id,))
 
 
 def ledger(c: sqlite3.Row, limit: int = 60) -> list[sqlite3.Row]:

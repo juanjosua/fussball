@@ -9,7 +9,8 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import academy, accounts, bank, cups, social, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training, transfers
+from world import season as season_mod
+from world import academy, accounts, bank, cups, schedule, social, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training, transfers
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 DEV = os.environ.get("FUSSBALL_DEV") == "1"  # local development: a button to run the daily tick now
@@ -84,6 +85,14 @@ def safe_next(nxt: str | None) -> str:
 templates.env.globals["current_user"] = lambda request: me(request)
 
 
+def unread_for(request: Request) -> int:
+    c = game.club(token(request))
+    return finance.unread(c["id"]) if c else 0
+
+
+templates.env.globals["unread"] = unread_for
+
+
 def my_club(request: Request, seed: str | None = None, need: str | None = None):
     """The browser's club; with a seed, only if it plays in that world; with need, only if this browser holds
     that role ('owner' or 'manager')."""
@@ -132,7 +141,7 @@ def league_page(request: Request, seed: str, lid: int, season: int | None = None
         "seed": seed, "r": area_reg, "trail": gen.ancestors(seed, area_id) + [area_reg],
         "club": game.club(token(request)), "lg": lg, "season": season, "current": current, "outcomes": outcomes,
         "promoted": promoted, "ties": ties, "table": league.table(lid, season), "fixtures": league.fixtures(lid, season),
-        "leaders": league.leaders(lid, season), "error": None})
+        "leaders": league.leaders(lid, season), "awards": season_mod.season_awards(lid, season), "error": None})
 
 
 @app.get("/w/{seed}/match/{mid}")
@@ -199,6 +208,56 @@ def chat_delete(request: Request, seed: str, id: int = Form(0)):
         raise HTTPException(404)
     social.delete(id)
     return RedirectResponse(f"/w/{seed}/news", status_code=303)
+
+
+@app.get("/w/{seed}/map")
+def map_page(request: Request, seed: str):
+    check_seed(seed)
+    season = finance.season_of(tick.world_week(seed))
+    rows = game.run("""SELECT DISTINCT c.*, l.name AS league FROM club c LEFT JOIN league_club m ON m.club = c.id AND m.season = ?
+                       LEFT JOIN league l ON l.id = m.league WHERE c.seed = ? AND c.dormant = 0
+                       AND ((c.ai = 0 AND c.owner IS NOT NULL) OR m.club IS NOT NULL)""", (season, seed))
+    clubs, seen_ids = [], set()
+    for k in rows:
+        if k["id"] in seen_ids:
+            continue
+        seen_ids.add(k["id"])
+        d = gen.region(seed, k["district"])
+        if d.lat is None:
+            continue
+        clubs.append({"name": k["name"], "lat": d.lat, "lon": d.lon, "human": not k["ai"], "league": k["league"],
+                      "district": d.name, "url": f"/w/{seed}/club/{k['id']}"})
+    mine = game.club(token(request))
+    focus = None
+    if mine and mine["seed"] == seed:
+        d = gen.region(seed, mine["district"])
+        focus = [d.lat, d.lon] if d.lat is not None else None
+    return templates.TemplateResponse(request, "map.html", {"seed": seed, "r": gen.region(seed, "w"), "trail": [], "club": mine,
+                                                            "clubs": clubs, "focus": focus, "error": None})
+
+
+@app.get("/w/{seed}/transfer-list")
+def transfer_list_page(request: Request, seed: str, pos: str = "", error: str | None = None, note: str | None = None):
+    check_seed(seed)
+    c = game.club(token(request))
+    rows = transfers.transfer_list(seed, pos or None)
+    seen = {r["player"] for r in game.run("SELECT player FROM seen WHERE club = ?", (c["id"],))} if c else set()
+    return templates.TemplateResponse(request, "transfer_list.html", {
+        "seed": seed, "r": gen.region(seed, "w"), "trail": [], "club": c, "rows": rows, "seen": seen, "pos": pos,
+        "district_name": lambda d: gen.region(seed, d).name, "error": error, "note": note,
+        "window": transfers.window_open(c["week"]) if c else False}, status_code=400 if error else 200)
+
+
+@app.post("/w/{seed}/p/{pid}/scout-player")
+def scout_one(request: Request, seed: str, pid: str):
+    c = my_club(request, seed, need="manager")
+    if not c:
+        return RedirectResponse(f"/login?next=/w/{seed}/transfer-list", status_code=303)
+    try:
+        game.scout_player(c, pid)
+    except game.GameError as e:
+        return transfer_list_page(request, seed, error=str(e))
+    return RedirectResponse(f"/w/{seed}/p/{pid}", status_code=303)
 
 
 @app.get("/w/{seed}/cup/{cup_id}")
@@ -474,7 +533,9 @@ def player_page(request: Request, seed: str, pid: str, error: str | None = None,
         "pstate": players.state(seed, pid) if mine else None, "traits": {t: raw[t] for t in players.TRAITS} if mine else None,
         "living": game.round5(game.local_income(c["seed"], c["district"]) / 52 * 100),
         "stats": matchday.season_stats(seed, pid, finance.season_of(c["week"])),
-        "market_value": transfers.value(seed, pid) if mine else 0, "window": transfers.window_open(c["week"]),
+        "talks": players.TALKS, "market_value": transfers.value(seed, pid) if mine else 0,
+        "loan": transfers.on_loan(seed, pid), "loan_weeks": transfers.LOAN_WEEKS,
+        "lend_to": cups.friendly_options(c) if mine else [], "window": transfers.window_open(c["week"]),
         "bid": transfers.open_bid(c["id"], pid), "budget_left": c["transfer_budget"] - transfers.spent(c),
         "value_hint": value_hint(c, pid) if owner and not mine else (0, 0)},
         status_code=400 if error else 200)
@@ -519,6 +580,44 @@ async def offer(request: Request, seed: str, pid: str):
     if not ok:
         return player_page(request, seed, pid, error="He turned your offer down. He won't talk again until next week.")
     return RedirectResponse(f"/w/{seed}/p/{pid}?signed={2 if renewal else 1}", status_code=303)
+
+
+@app.post("/w/{seed}/p/{pid}/loan")
+def loan_ask(request: Request, seed: str, pid: str, weeks: int = Form(13), fee: str = Form("0"), share: int = Form(100)):
+    c = my_club(request, seed, need="manager")
+    if not c:
+        raise HTTPException(404)
+    try:
+        b = transfers.ask_loan(c, pid, weeks, cents(fee or "0"), share)
+    except game.GameError as e:
+        return player_page(request, seed, pid, error=str(e))
+    said = {"completed": "Agreed: he joins you on loan.", "rejected": "They won't lend him on those terms.",
+            "open": "Request sent: his club will answer this week."}[b["status"]]
+    return player_page(request, seed, pid, note=said)
+
+
+@app.post("/w/{seed}/p/{pid}/lend")
+def loan_out(request: Request, seed: str, pid: str, borrower: int = Form(0), weeks: int = Form(13)):
+    c = my_club(request, seed, need="manager")
+    if not c:
+        raise HTTPException(404)
+    try:
+        ok = transfers.lend_out(c, pid, borrower, weeks)
+    except game.GameError as e:
+        return player_page(request, seed, pid, error=str(e))
+    return player_page(request, seed, pid, note="He is off on loan." if ok else "They don't think he'd get a game there.")
+
+
+@app.post("/w/{seed}/p/{pid}/talk")
+def player_talk(request: Request, seed: str, pid: str, kind: str = Form("")):
+    c = my_club(request, seed, need="manager")
+    if not c:
+        raise HTTPException(404)
+    try:
+        said = players.talk(c, pid, kind)
+    except game.GameError as e:
+        return player_page(request, seed, pid, error=str(e))
+    return player_page(request, seed, pid, note=said)
 
 
 @app.post("/w/{seed}/p/{pid}/bid")
@@ -632,11 +731,33 @@ def overview(request: Request, error: str | None = None):
     if not c:
         return no_club()
     ctx = club_ctx(request, c, error)
-    ctx.update(managers=tick.managers(c["seed"]), checklist=checklist(c), cup=cups.club_cup(c), friendlies=cups.friendlies(c),
+    ctx.update(managers=tick.managers(c["seed"]), checklist=checklist(c), coming=schedule.events(c, 3)[:6], cup=cups.club_cup(c), friendlies=cups.friendlies(c),
                friendly_options=cups.friendly_options(c) if finance.week_of_season(c["week"]) <= cups.FRIENDLY_LAST_WEEK else [], time_left=tick.time_left(c["seed"]), week_hours=round(tick.WEEK_HOURS), diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
                squad_size=len(game.squad(c)), owner=finance._owner_cash(c), dev=DEV, lg=league.club_league(c),
                next_match=league.next_fixture(c), matches=engine.recent(c["id"]), form=matchday.form(c))
     return templates.TemplateResponse(request, "club.html", ctx, status_code=400 if error else 200)
+
+
+@app.get("/club/calendar")
+def calendar_page(request: Request):
+    c = my_club(request)
+    if not c:
+        return no_club()
+    ctx = club_ctx(request, c)
+    ctx.update(weeks=schedule.by_week(c, 20), deadline=tick.time_left(c["seed"]))
+    return templates.TemplateResponse(request, "calendar.html", ctx)
+
+
+@app.get("/club/notifications")
+def notifications_page(request: Request):
+    c = my_club(request)
+    if not c:
+        return no_club()
+    ctx = club_ctx(request, c)
+    ctx.update(items=finance.notifications(c["id"]))
+    resp = templates.TemplateResponse(request, "notifications.html", ctx)
+    finance.mark_read(c["id"])
+    return resp
 
 
 @app.get("/club")

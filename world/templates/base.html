@@ -50,6 +50,8 @@
   .who { color: #d9e6dc; font-size: .9rem; }
   .who a { color: var(--gold); }
   .linkish { background: none; border: 0; color: var(--gold); padding: 0 0 0 6px; font-weight: 500; text-decoration: underline; }
+  .bell { position: relative; font-size: 1.2rem; text-decoration: none !important; }
+  .bell span { position: absolute; top: -6px; right: -10px; background: #c0392b; color: #fff; border-radius: 999px; font-size: .7rem; padding: 1px 6px; font-weight: 700; }
   .myclub { color: var(--gold); border: 1px solid var(--gold); border-radius: 6px; padding: 5px 10px; margin-left: auto; }
   .panel { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: 8px; padding: 12px 14px; margin: 16px 0; }
   .panel form { display: inline-flex; flex-wrap: wrap; }
@@ -78,8 +80,9 @@
   <header>
     <a class="brand" href="/w/{{ seed }}"><img src="/static/logo.png" alt=""><span>Fussball<small>World “{{ seed }}”</small></span></a>
     {% set u = current_user(request) %}
-    {% if club %}<a class="myclub" href="/club">{{ club.name }}</a>{% endif %}
-    <span class="who"><a href="/w/{{ seed }}/news">news &amp; chat</a> · <a href="/guide">how to play</a> · {% if u %}<a href="/account">{{ u.username or "account" }}</a>{% if u.is_admin %} · <a href="/admin">admin</a>{% endif %}
+    {% if club %}<a class="myclub" href="/club">{{ club.name }}</a>
+      {% set n = unread(request) %}<a class="bell" href="/club/notifications" aria-label="Notifications">🔔{% if n %}<span>{{ n }}</span>{% endif %}</a>{% endif %}
+    <span class="who"><a href="/w/{{ seed }}/news">news &amp; chat</a> · <a href="/w/{{ seed }}/map">map</a> · <a href="/guide">how to play</a> · {% if u %}<a href="/account">{{ u.username or "account" }}</a>{% if u.is_admin %} · <a href="/admin">admin</a>{% endif %}
       <form method="post" action="/logout" style="display:inline"><button class="linkish">log out</button></form>
       {% else %}<a href="/login">log in</a> · <a href="/signup">sign up</a>{% endif %}</span>
     {% if u and u.is_admin %}<form action="/" method="get" title="Admins only: look at another generated world">

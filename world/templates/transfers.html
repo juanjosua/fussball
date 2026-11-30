@@ -13,12 +13,15 @@
     offer him personal terms there. Bids for your players last until the end of the week. A bid that meets a player's
     release clause is accepted automatically. The owner sets the transfer budget (Business, Finance).</p>
 
+  <p><a href="/w/{{ seed }}/transfer-list">Browse every listed player in the world</a></p>
+
   <h2>Bids for your players</h2>
   {% if incoming %}
   <div class="scroll"><table>
     <thead><tr><th>Player</th><th>From</th><th class="n">Bid</th><th class="n">Value</th><th>Expires</th><th></th></tr></thead>
     <tbody>{% for b in incoming %}
-      <tr><td><a href="/w/{{ seed }}/p/{{ b.player }}">{{ pname(b.player) }}</a></td><td>{{ b.buyer_name }}</td>
+      <tr><td><a href="/w/{{ seed }}/p/{{ b.player }}">{{ pname(b.player) }}</a>{% if b.kind == "loan" %}<span class="tag">loan</span>
+          <div class="muted">{{ b.loan_weeks }} weeks, they pay {{ b.share }}% of his wage</div>{% endif %}</td><td>{{ b.buyer_name }}</td>
         <td class="n">{{ b.fee | money }}</td><td class="n">{{ value(seed, b.player) | money }}</td><td>{{ when(b.expires, 7)[:-4] }}</td>
         <td><form method="post" action="/club/transfers/accept" style="display:inline-flex" data-confirm="Sell him for {{ b.fee | money }}?" onsubmit="return confirm(this.dataset.confirm)">
             <input type="hidden" name="bid" value="{{ b.id }}"><button {{ "disabled" if not window }}>Accept</button></form>

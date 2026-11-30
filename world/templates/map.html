@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Map{% endblock %}
+{% block heading %}<h1>Map</h1><div class="level" style="text-transform:none">Where the clubs of world “{{ seed }}” play</div>{% endblock %}
+{% block content %}
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <p class="muted">Gold: clubs run by managers. Green: clubs run by the game, in leagues that are being played. Click a club for its page.</p>
+  <div id="map" style="height:520px; border-radius:8px; border:1px solid var(--line); margin-top:8px"></div>
+  <script id="map-data" type="application/json">{{ clubs | tojson }}</script>
+  <script>
+  (function () {
+    function draw() {
+      var el = document.getElementById("map");
+      if (!el || !window.L || el._drawn) return;
+      el._drawn = true;
+      var clubs = JSON.parse(document.getElementById("map-data").textContent);
+      var map = L.map(el);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 18, attribution: "© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
+      }).addTo(map);
+      var pts = [];
+      clubs.forEach(function (c) {
+        var m = L.circleMarker([c.lat, c.lon], { radius: c.human ? 9 : 6, color: "#123522", weight: 1,
+          fillColor: c.human ? "#efb226" : "#2a7a45", fillOpacity: .9 }).addTo(map);
+        var a = document.createElement("div");
+        a.innerHTML = "<b></b><br><span></span><br><a>club page</a>";
+        a.querySelector("b").textContent = c.name;
+        a.querySelector("span").textContent = (c.league || "no league") + " · " + c.district;
+        a.querySelector("a").href = c.url;
+        m.bindPopup(a);
+        pts.push([c.lat, c.lon]);
+      });
+      if ({{ focus | tojson }}) map.setView({{ focus | tojson }}, 12);
+      else if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 12 });
+      else map.setView([0, 20], 2);
+    }
+    if (window.L) { draw(); return; }
+    var s = document.createElement("script");
+    s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    s.onload = draw;
+    document.head.appendChild(s);
+  })();
+  </script>
+{% endblock %}

@@ -118,7 +118,7 @@ def make_offer(c: sqlite3.Row, co: dict, slot: str, r, eager: float = 1.0) -> No
              (c["id"], co["id"], slot, fee, weeks, round5(season_value * r.uniform(0.05, 0.15)),
               round5(season_value * r.uniform(0.1, 0.25)), r.randint(0, 3) if SLOTS[slot][1] >= 0.25 else 0,
               round5(fee * r.uniform(1.05, 1.4)), c["week"], c["week"] + OFFER_WEEKS))
-    finance.diary(c["id"], c["week"], 7, f"{co['name']} offered {fee / 100:,.0f} a week for the {SLOTS[slot][0].lower()}.")
+    finance.alert(c["id"], c["week"], 7, f"{co['name']} offered {fee / 100:,.0f} a week for the {SLOTS[slot][0].lower()}.", "/club/business/sponsors")
 
 
 def pitch(c: sqlite3.Row, cid: str, slot: str) -> None:
@@ -215,7 +215,7 @@ def end_of_week(c: sqlite3.Row) -> None:
         name = company(c["seed"], d["company"])["name"]
         if week + 1 >= d["end_week"]:
             game.run("UPDATE sponsor_deal SET ended = ? WHERE id = ?", (week + 1, d["id"]))
-            finance.diary(c["id"], week, 7, f"The deal with {name} ({SLOTS[d['slot']][0].lower()}) has ended.")
+            finance.alert(c["id"], week, 7, f"The deal with {name} ({SLOTS[d['slot']][0].lower()}) has ended.", "/club/business/sponsors")
         elif gen.rng(c["seed"], d["company"], week, "bust").random() < 0.002:
             game.run("UPDATE sponsor_deal SET ended = ? WHERE id = ?", (week + 1, d["id"]))
             finance.diary(c["id"], week, 7, f"{name} went out of business; their sponsorship stops.")

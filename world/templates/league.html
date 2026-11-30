@@ -21,6 +21,10 @@
   </table></div>
   {% else %}<p class="muted">No clubs in this league this season.</p>{% endif %}
 
+  {% if awards %}
+  <h2>Awards</h2>
+  <p>{% for a in awards %}🏅 <b>{{ a.label }}</b>: {{ a.name }} (<a href="/w/{{ seed }}/club/{{ a.club }}">{{ a.club_name }}</a>, {{ a.value }})<br>{% endfor %}</p>
+  {% endif %}
   {% if leaders.goals or leaders.rating %}
   <h2>Season leaders</h2>
   <div class="grid2">

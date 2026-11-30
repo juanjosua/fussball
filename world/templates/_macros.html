@@ -15,6 +15,7 @@
 {% macro club_nav(active, roles) %}
 <nav class="tabs" aria-label="Club">
   <a href="/club" {% if active == "overview" %}aria-current="page"{% endif %}>Overview</a>
+  <a href="/club/calendar" {% if active == "calendar" %}aria-current="page"{% endif %}>Calendar</a>
   {% if "owner" in roles %}<a href="/club/business" {% if active == "business" %}aria-current="page"{% endif %}>Business</a>{% endif %}
   {% if "manager" in roles %}<a href="/club/team" {% if active == "team" %}aria-current="page"{% endif %}>Team</a>
   <a href="/club/team/tactics" {% if active == "tactics" %}aria-current="page"{% endif %}>Tactics</a>

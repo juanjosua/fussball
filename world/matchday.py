@@ -189,11 +189,11 @@ def play_week(seed: str, week: int) -> int:
             for club, side, other in ((home, result["home"], result["away"]), (away, result["away"], result["home"])):
                 notes = apply_player_effects(club, side, side["goals"] - other["goals"], r, week)
                 if not club["ai"]:
-                    finance.diary(club["id"], week, 6, f"Matchday: {home['name']} {result['home']['goals']}-"
+                    finance.alert(club["id"], week, 6, f"Matchday: {home['name']} {result['home']['goals']}-"
                                                        f"{result['away']['goals']} {away['name']}"
-                                                       + (f" ({crowd} watching)." if crowd else "."))
+                                                       + (f" ({crowd} watching)." if crowd else "."), f"/w/{seed}/match/{mid}")
                     for line in notes:
-                        finance.diary(club["id"], week, 6, line)
+                        finance.alert(club["id"], week, 6, line, "/club/team")
             money(home, away, result, crowd)
         n += 1
     return n

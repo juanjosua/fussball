@@ -98,9 +98,9 @@ def play_ties(seed: str, week: int) -> int:
                 matchday.apply_player_effects(club, side, side["goals"] - other["goals"], r, week)
                 if not club["ai"]:
                     label = "Qualifier" if t["kind"] == "qualifier" else "Promotion play-off"
-                    finance.diary(club["id"], week, 6, f"{label}: {home['name']} {hg}-{ag} {away['name']}"
+                    finance.alert(club["id"], week, 6, f"{label}: {home['name']} {hg}-{ag} {away['name']}"
                                                        + (f" ({pens[0]}-{pens[1]} on penalties)" if pens else "")
-                                                       + (". Through!" if winner["id"] == club["id"] else ". Out."))
+                                                       + (". Through!" if winner["id"] == club["id"] else ". Out."), "/club")
         n += 1
     return n
 
@@ -152,6 +152,42 @@ def hopefuls(lg: sqlite3.Row, season: int, week: int, n: int) -> list[int]:
 
 # ---- season end (week 45) ----
 
+AWARDS = {"player": "Player of the season", "scorer": "Top scorer", "young": "Young player of the season"}
+
+
+def awards(lg: sqlite3.Row, season: int, week: int) -> None:
+    """The league's awards: best average rating (half the games or more), most goals, best player aged 21 or under."""
+    rows = game.run("""SELECT ps.* FROM player_season ps WHERE ps.season = ? AND ps.club IN
+                       (SELECT club FROM league_club WHERE league = ? AND season = ?)""", (season, lg["id"], season))
+    games = max([r["apps"] for r in rows] or [0])
+    regulars = [r for r in rows if r["apps"] >= max(1, games // 2)]
+    picks = {}
+    if regulars:
+        best = max(regulars, key=lambda r: r["rating_sum"] / r["apps"])
+        picks["player"] = (best, round(best["rating_sum"] / best["apps"], 2))
+        young = [r for r in regulars if players.true_player(lg["seed"], r["player"])["age"] <= 21]
+        if young:
+            y = max(young, key=lambda r: r["rating_sum"] / r["apps"])
+            picks["young"] = (y, round(y["rating_sum"] / y["apps"], 2))
+    scorers = [r for r in rows if r["goals"]]
+    if scorers:
+        top = max(scorers, key=lambda r: (r["goals"], -r["apps"]))
+        picks["scorer"] = (top, top["goals"])
+    for award, (r, val) in picks.items():
+        game.run("INSERT OR REPLACE INTO season_award (league, season, award, player, club, value) VALUES (?,?,?,?,?,?)",
+                 (lg["id"], season, award, r["player"], r["club"], val))
+        if not game.club_by_id(r["club"])["ai"]:
+            finance.alert(r["club"], week, 7, f"{players.base(lg['seed'], r['player'])['name']} wins the {lg['name']} "
+                                              f"{AWARDS[award].lower()} award ({val}).", f"/w/{lg['seed']}/league/{lg['id']}?season={season}")
+
+
+def season_awards(lid: int, season: int) -> list[dict]:
+    out = []
+    for a in game.run("SELECT a.*, c.name AS club_name, c.seed FROM season_award a JOIN club c ON c.id = a.club WHERE a.league = ? AND a.season = ?",
+                      (lid, season)):
+        out.append({**dict(a), "label": AWARDS[a["award"]], "name": players.base(a["seed"], a["player"])["name"]})
+    return sorted(out, key=lambda a: list(AWARDS).index(a["award"]))
+
 def season_end(seed: str, season: int, week: int) -> None:
     for lg in game.run("SELECT * FROM league WHERE seed = ?", (seed,)):
         table = league.table(lg["id"], season)
@@ -176,10 +212,11 @@ def season_end(seed: str, season: int, week: int) -> None:
                     if t["pos"] == 1:
                         for d in game.run("SELECT * FROM sponsor_deal WHERE club = ? AND ended IS NULL AND bonus_title > 0", (c["id"],)):
                             finance.post(c["id"], "sponsorship", d["bonus_title"], "sponsor's title bonus", 7)
-                finance.diary(c["id"], week, 7, f"Season {season} is over: {lg['name']}, {t['pos']} of {size} with {t['pts']} points."
+                finance.alert(c["id"], week, 7, f"Season {season} is over: {lg['name']}, {t['pos']} of {size} with {t['pts']} points."
                                                 + (" Champions!" if t["pos"] == 1 else "")
                                                 + (" Relegated." if outcome == "relegated" else "")
-                                                + (" The club must re-qualify for next season." if outcome == "qualifier" else ""))
+                                                + (" The club must re-qualify for next season." if outcome == "qualifier" else ""), f"/w/{seed}/league/{lg['id']}?season={season}")
+        awards(lg, season, week)
         # promotion play-off for the league above, if it's within reach of a human champion or already exists
         if tier_i + 1 < len(ORDER):
             up_tier = ORDER[tier_i + 1]
@@ -222,7 +259,7 @@ def promote(seed: str, season: int, week: int) -> None:
                     for d in game.run("SELECT * FROM sponsor_deal WHERE club = ? AND ended IS NULL AND bonus_promotion > 0", (cid,)):
                         finance.post(cid, "sponsorship", d["bonus_promotion"], "sponsor's promotion bonus", 7)
                     game.run("UPDATE signed SET wage = wage * (100 + promo_rise) / 100 WHERE club = ? AND promo_rise > 0", (cid,))
-                finance.diary(cid, week, 7, f"PROMOTED to the {lg['name']}!")
+                finance.alert(cid, week, 7, f"PROMOTED to the {lg['name']}!", f"/w/{seed}/league/{lg['id']}")
 
 
 # ---- rollover (week 52) ----
@@ -306,7 +343,7 @@ def draw_qualifiers(seed: str, season: int, week: int) -> None:
         for cid in entrants:
             k = game.club_by_id(cid)
             if not k["ai"]:
-                finance.diary(cid, week, 7, f"Drawn in the {lg['name']} qualifier: two places, one match per round.")
+                finance.alert(cid, week, 7, f"Drawn in the {lg['name']} qualifier: two places, one match per round.", f"/w/{seed}/league/{lg['id']}")
 
 
 def make_fixtures(seed: str, season: int, week: int) -> None:
@@ -329,7 +366,7 @@ def make_fixtures(seed: str, season: int, week: int) -> None:
         league.schedule(lg, season)
         for k in league.members(lg["id"], season):
             if not k["ai"]:
-                finance.diary(k["id"], week, 7, f"The {lg['name']} fixtures for season {season} are out.")
+                finance.alert(k["id"], week, 7, f"The {lg['name']} fixtures for season {season} are out.", f"/w/{seed}/league/{lg['id']}")
 
 
 # ---- the tick hooks ----

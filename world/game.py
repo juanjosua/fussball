@@ -202,6 +202,19 @@ MIGRATIONS = [
         away INTEGER NOT NULL, match INTEGER);""",
     """CREATE TABLE chat (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, person INTEGER NOT NULL, text TEXT NOT NULL, created REAL NOT NULL);
     CREATE INDEX chat_seed ON chat(seed, id);""",
+    """CREATE TABLE notification (id INTEGER PRIMARY KEY, club INTEGER NOT NULL, week INTEGER NOT NULL, text TEXT NOT NULL,
+        link TEXT NOT NULL, created REAL NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX notification_club ON notification(club, seen);
+    ALTER TABLE player_state ADD COLUMN last_talk INTEGER;
+    CREATE TABLE season_award (league INTEGER NOT NULL, season INTEGER NOT NULL, award TEXT NOT NULL, player TEXT NOT NULL,
+        club INTEGER NOT NULL, value REAL NOT NULL, PRIMARY KEY (league, season, award));
+    CREATE TABLE player_loan (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, player TEXT NOT NULL, parent INTEGER NOT NULL,
+        borrower INTEGER NOT NULL, start INTEGER NOT NULL, until INTEGER NOT NULL, wage INTEGER NOT NULL, share INTEGER NOT NULL,
+        fee INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+    CREATE INDEX player_loan_parent ON player_loan(parent, active);
+    ALTER TABLE transfer_bid ADD COLUMN kind TEXT NOT NULL DEFAULT 'transfer';
+    ALTER TABLE transfer_bid ADD COLUMN loan_weeks INTEGER;
+    ALTER TABLE transfer_bid ADD COLUMN share INTEGER;""",
 ]
 
 _lock = threading.RLock()
@@ -222,7 +235,12 @@ def db() -> sqlite3.Connection:
             _con.execute("ALTER TABLE club ADD COLUMN budget INTEGER NOT NULL DEFAULT 5000")
         version = _con.execute("PRAGMA user_version").fetchone()[0]
         for i, sql in enumerate(MIGRATIONS[version:], start=version + 1):
-            _con.executescript(f"BEGIN; {sql}; PRAGMA user_version = {i}; COMMIT;")
+            try:
+                _con.executescript(f"BEGIN; {sql}; PRAGMA user_version = {i}; COMMIT;")
+            except sqlite3.Error:
+                if _con.in_transaction:  # leave the file as it was, never half-migrated or locked
+                    _con.execute("ROLLBACK")
+                raise
         if version == 0:  # once every table exists
             _settle_old_clubs(_con)
     return _con
@@ -432,6 +450,22 @@ def visit(c: sqlite3.Row, district: str, scout_id: int = 0) -> int:
         run("INSERT INTO seen (club, player, district) VALUES (?,?,?)", (c["id"], pid, district))
         _note_judges(c, pid, s)
     return len(found)
+
+
+def scout_player(c: sqlite3.Row, pid: str) -> None:
+    """Send someone to watch one particular player (from a transfer list, say): you if he plays in your city,
+    otherwise a scout posted to his city with a day left."""
+    from world import players, staff
+    if looks_at(c, pid):
+        raise GameError("Your scouts already know him: watch him again from his page.")
+    district = players.base(c["seed"], pid)["district"]
+    who = [s for s in staff.available_here(c, district) if s["days_left"] > 0]
+    if not who:
+        raise GameError("Nobody at your club covers his city with a day left this week.")
+    s = who[0]
+    staff.use_day(c, s, district)
+    run("INSERT INTO seen (club, player, district) VALUES (?,?,?)", (c["id"], pid, district))
+    _note_judges(c, pid, s)
 
 
 def watch(c: sqlite3.Row, pid: str, scout_id: int = 0) -> None:

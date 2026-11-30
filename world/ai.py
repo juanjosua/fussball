@@ -49,8 +49,12 @@ def ensure_plan(c: sqlite3.Row) -> None:
 
 
 def squad(c: sqlite3.Row) -> list[dict]:
+    """The club's own players (not ones it has on loan: those go back, so they don't count for renewals or sales)."""
     out = []
+    borrowed = {r["player"] for r in game.run("SELECT player FROM player_loan WHERE borrower = ? AND active = 1", (c["id"],))}
     for k in game.run("SELECT * FROM signed WHERE club = ?", (c["id"],)):
+        if k["player"] in borrowed:
+            continue
         p = players.true_player(c["seed"], k["player"])
         p["contract"] = dict(k)
         out.append(p)
@@ -166,3 +170,16 @@ def upkeep(seed: str, week: int) -> None:
                         WHERE seed = ? AND player IN (SELECT player FROM signed WHERE club = ?)""", (seed, c["id"]))
             contracts(c, week)
             signings(c, week)
+            listings(c, week)
+
+
+def listings(c: sqlite3.Row, week: int) -> None:
+    """In the windows a club with a big squad puts its two weakest grown-ups on the transfer list; otherwise nobody."""
+    game.run("UPDATE signed SET listed = 0 WHERE club = ?", (c["id"],))
+    if not any(finance.week_of_season(week) in w for w in WINDOWS):
+        return
+    sq = squad(c)
+    if len(sq) < 19:
+        return
+    for p in sorted((p for p in sq if p["age"] > 20), key=lambda p: p["overall"])[:2]:
+        game.run("UPDATE signed SET listed = 1 WHERE seed = ? AND player = ?", (c["seed"], p["id"]))

@@ -88,6 +88,8 @@ def tick(seed: str) -> dict:
             log.error("AI upkeep failed in week %s:\n%s", week, traceback.format_exc())
         game.run("UPDATE club SET week = ? WHERE seed = ? AND ai = 1", (week + 1, seed))  # AI clubs keep the calendar
         game.run("UPDATE club SET ready = 0 WHERE seed = ?", (seed,))  # everyone gets a say on the next week
+        for c in game.run("SELECT * FROM club WHERE seed = ? AND ai = 0 AND owner IS NOT NULL", (seed,)):
+            finance.alert(c["id"], week + 1, 1, f"A new week has started: {finance.when(week + 1, 1)[:-4]}.", "/club")
         game.run("UPDATE world SET week = week + 1, last_tick = ? WHERE seed = ?",
                  (datetime.now(timezone.utc).isoformat(timespec="seconds"), seed))
     finally:

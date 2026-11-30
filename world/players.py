@@ -132,6 +132,10 @@ def offer(c: sqlite3.Row, pid: str, t: dict, transfer_from: int | None = None) -
     p = true_player(c["seed"], pid)
     current = contract(c["seed"], pid)
     renewal = bool(current and current["club"] == c["id"])
+    if renewal:
+        from world import transfers
+        if transfers.on_loan(c["seed"], pid):
+            raise GameError("He is here on loan: his own club handles his contract.")
     if not renewal:
         if not game.looks_at(c, pid):
             raise GameError("Your scouts haven't found this player yet.")
@@ -199,6 +203,9 @@ def release(c: sqlite3.Row, pid: str) -> None:
         k, c = contract(c["seed"], pid), game.club_by_id(c["id"])
         if not k or k["club"] != c["id"]:
             raise GameError("He isn't your player.")
+        from world import transfers
+        if transfers.on_loan(c["seed"], pid):
+            raise GameError("He is here on loan: he goes back to his club when it ends.")
         owed = release_cost(c, pid)
         if owed > c["balance"] + c["overdraft"]:
             raise GameError("The club can't pay up his contract.")
@@ -235,10 +242,10 @@ def end_of_week(c: sqlite3.Row, wages_bounced: bool) -> None:
         if k["end_week"] <= week + 1:
             game.run("DELETE FROM signed WHERE seed = ? AND player = ?", (c["seed"], pid))
             _leave_tactics(c, pid)
-            finance.diary(c["id"], week, 7, f"{name}'s contract ended; he's a free agent.")
+            finance.alert(c["id"], week, 7, f"{name}'s contract ended; he's a free agent.", "/club/team")
             continue
         if k["end_week"] - (week + 1) == 8:
-            finance.diary(c["id"], week, 7, f"{name}'s contract ends in 8 weeks.")
+            finance.alert(c["id"], week, 7, f"{name}'s contract ends in 8 weeks.", f"/w/{c['seed']}/p/{pid}")
         worth = game.wage_ask(c, p)
         h = s["happiness"]
         if wages_bounced and k["wage"]:
@@ -261,8 +268,53 @@ def end_of_week(c: sqlite3.Row, wages_bounced: bool) -> None:
                     WHERE seed = ? AND player = ?""",
                  (h, max(1, min(20, morale)), injury, weeks, c["seed"], pid))
         if h <= 5 and s["happiness"] > 5:
-            finance.diary(c["id"], week, 7, f"{name} is unhappy with his contract and wants to talk.")
+            finance.alert(c["id"], week, 7, f"{name} is unhappy with his contract and wants to talk.", f"/w/{c['seed']}/p/{pid}")
         if h <= 3 and k["type"] == "amateur":
             game.run("DELETE FROM signed WHERE seed = ? AND player = ?", (c["seed"], pid))
             _leave_tactics(c, pid)
-            finance.diary(c["id"], week, 7, f"{name} has had enough and stopped playing for the club.")
+            finance.alert(c["id"], week, 7, f"{name} has had enough and stopped playing for the club.", "/club/team")
+
+
+TALKS = {"praise": "Praise his form", "criticise": "Criticise his form", "encourage": "Encourage him"}
+
+
+def talk(c: sqlite3.Row, pid: str, kind: str) -> str:
+    """Have a word with one of your players (once a week). How it lands depends on how he's been playing and on
+    his personality. Returns what happened."""
+    from world import finance, matchday
+    k = contract(c["seed"], pid)
+    if not k or k["club"] != c["id"]:
+        raise GameError("He isn't your player.")
+    if kind not in TALKS:
+        raise GameError("Pick what to say.")
+    s = ensure_state(c["seed"], pid)
+    if s["last_talk"] == c["week"]:
+        raise GameError("You've already spoken to him this week.")
+    p = true_player(c["seed"], pid)
+    st = matchday.season_stats(c["seed"], pid, finance.season_of(c["week"]))
+    form = st["rating"] if st and st["apps"] >= 2 else 6.5
+    morale, happy = s["morale"], s["happiness"]
+    if kind == "praise":
+        if form >= 6.8:
+            morale, happy, said = morale + 2, happy + 1, "He's delighted you noticed."
+        elif form >= 6.2:
+            morale, said = morale + 1, "He appreciates it."
+        else:
+            morale, said = morale - 1, "He knows he hasn't been good: the praise rings hollow."
+    elif kind == "criticise":
+        if form >= 6.8:
+            morale, happy, said = morale - 2, happy - 1, "He's stung: he thinks he's been playing well."
+        elif p["professionalism"] >= 12:
+            morale, said = morale + 1, "He takes it on board and promises to do better."
+        elif p["temperament"] >= 14:
+            morale, happy, said = morale - 2, happy - 2, "He reacts angrily."
+        else:
+            morale, said = morale - 1, "He takes it badly."
+    else:
+        if morale < 10:
+            morale, said = morale + 2, "It lifts him."
+        else:
+            said = "He's fine as he is, but thanks you."
+    game.run("UPDATE player_state SET morale = ?, happiness = ?, last_talk = ? WHERE seed = ? AND player = ?",
+             (max(1, min(20, morale)), max(1, min(20, happy)), c["week"], c["seed"], pid))
+    return said

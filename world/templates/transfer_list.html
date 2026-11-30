@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Transfer list{% endblock %}
+{% block heading %}<h1>Transfer list</h1><div class="level" style="text-transform:none">Players their clubs will sell · {{ "window open" if window else "window closed" }}</div>{% endblock %}
+{% block content %}
+  <p class="muted">Guide prices are market values; clubs may ask more or take a little less. To bid, your scouts must
+    know the player: scouting one costs a day of someone who covers his city.</p>
+  <p class="subtabs">{% for p, label in [("", "All"), ("GK", "Goalkeepers"), ("DF", "Defenders"), ("MF", "Midfielders"), ("FW", "Forwards")] %}
+    <a href="?pos={{ p }}" {% if pos == p %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</p>
+  {% if rows %}
+  <div class="scroll"><table>
+    <thead><tr><th>Player</th><th>Pos</th><th class="n">Age</th><th>Club</th><th>From</th><th class="n">Guide price</th><th></th></tr></thead>
+    <tbody>{% for x in rows %}
+      <tr><td>{% if x.id in seen %}<a href="/w/{{ seed }}/p/{{ x.id }}">{{ x.name }}</a>{% else %}{{ x.name }}{% endif %}</td><td>{{ x.position }}</td>
+        <td class="n">{{ x.age }}</td><td><a href="/w/{{ seed }}/club/{{ x.club }}">{{ x.club_name }}</a></td><td>{{ district_name(x.district) }}</td>
+        <td class="n">{{ x.value | money }}</td>
+        <td>{% if club and x.club != club.id %}{% if x.id in seen %}<a href="/w/{{ seed }}/p/{{ x.id }}">bid</a>{% else %}
+          <form method="post" action="/w/{{ seed }}/p/{{ x.id }}/scout-player"><button>Scout him (1 day)</button></form>{% endif %}{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">Nobody is listed right now. Clubs list players during the transfer windows.</p>{% endif %}
+{% endblock %}

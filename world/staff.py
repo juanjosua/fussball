@@ -329,7 +329,7 @@ def end_of_week(c: sqlite3.Row) -> None:
             game.run("UPDATE staff SET club = NULL WHERE id = ?", (s["id"],))
             finance.diary(c["id"], week, 7, f"{s['name']} ({s['label'].lower()}) left: contract ended.")
         elif s["contract_end"] - (week + 1) == 4:
-            finance.diary(c["id"], week, 7, f"{s['name']}'s contract ends in 4 weeks.")
+            finance.alert(c["id"], week, 7, f"{s['name']}'s contract ends in 4 weeks.", "/club/team/staff")
         game.run("UPDATE staff SET days_left = ? WHERE id = ?", (SCOUT_DAYS.get(s["role"], 0), s["id"]))
     for a in adverts(c):
         if week < a["closes"]:  # the advert is still running
@@ -339,7 +339,7 @@ def end_of_week(c: sqlite3.Row) -> None:
                                    AND id NOT IN (SELECT staff FROM applicant)""", (a["id"],)):
                 game.run("INSERT INTO applicant (advert, staff) VALUES (?, ?)", (a["id"], row["id"]))
             new = game.run("SELECT COUNT(*) FROM staff WHERE advert = ? AND club IS NULL", (a["id"],))[0][0] - before
-            finance.diary(c["id"], week, 7, f"{new} new applicant{'s' if new != 1 else ''} for {ROLES[a['role']][0].lower()}.")
+            finance.alert(c["id"], week, 7, f"{new} new applicant{'s' if new != 1 else ''} for {ROLES[a['role']][0].lower()}.", "/club/team/staff")
         if week + 1 >= a["closes"] + 2:  # applicants wait two weeks after the closing date, then move on
             game.run("UPDATE advert SET status = 'closed' WHERE id = ?", (a["id"],))
             _clear_applicants(a["id"])

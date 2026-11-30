@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_macros.html" import club_nav, club_heading %}
+{% block title %}Notifications · {{ club.name }}{% endblock %}
+{% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
+{% block content %}
+  {{ club_nav("overview", roles) }}
+  <h2>Notifications</h2>
+  {% if items %}
+  <div class="scroll"><table><tbody>{% for n in items %}
+    <tr><td class="muted" style="width:6em">{{ when(n.week, 1)[:-4] }}</td>
+      <td style="white-space:normal">{% if not n.seen %}<b>{% endif %}<a href="{{ n.link }}">{{ n.text }}</a>{% if not n.seen %}</b>{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">Nothing yet. Bids, results, contracts and the start of each week show up here.</p>{% endif %}
+{% endblock %}
