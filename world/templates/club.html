@@ -12,12 +12,23 @@
     {% if "owner" in roles %}<div class="stat"><span>Your personal cash</span><b>{{ owner.cash | money }}</b></div>{% endif %}
   </section>
 
+  {% set todo = checklist[:-1] | rejectattr("1") | list %}
+  {% if todo %}
+  <div class="panel">
+    <h3>Getting started</h3>
+    <ul style="margin:4px 0 0 18px; padding:0">{% for label, done, link in checklist[:-1] %}
+      <li>{% if done %}<s class="muted">{{ label }}</s>{% else %}<a href="{{ link }}">{{ label }}</a>{% endif %}</li>{% endfor %}</ul>
+    <p class="muted" style="margin:6px 0 0">New here? Read <a href="/guide">how to play</a>.</p>
+  </div>
+  {% endif %}
+
   <div class="panel">
     <h3>Football</h3>
     {% if lg %}The club plays in the <a href="/w/{{ seed }}/league/{{ lg.id }}">{{ lg.name }}</a>.
       {% if next_match %}Next match: {{ when(next_match.week, 6)[:-4] }} (Saturday),
         {{ next_match.home_name }} v {{ next_match.away_name }}.{% endif %}
       {% if form %}Form (latest first): <b>{{ form | join(" ") }}</b>.{% endif %}
+      {% if cup %}<br>Cup: <a href="/w/{{ seed }}/cup/{{ cup.id }}">{{ cup.name }}</a>{% if cup.winner == club.id %} 🏆 winners!{% endif %}{% endif %}
     {% elif wos <= 6 %}The club is entered at the next daily tick: straight into a new district league, or into the
       qualifier (weeks 3-5) if the league already exists. Qualifier entries close after week 2.
     {% else %}Entries for this season's leagues have closed. The club is entered when next season's pre-season starts.{% endif %}
@@ -34,6 +45,22 @@
     </table></div>
     {% endif %}
   </div>
+
+  {% if friendly_options or friendlies %}
+  <div class="panel">
+    <h3>Friendlies</h3>
+    {% for f in friendlies %}{{ when(f.week, 6)[:-4] }}: {{ f.home_name }} v {{ f.away_name }}{% if f.match %} (<a href="/w/{{ seed }}/match/{{ f.match }}">played</a>){% endif %}<br>{% endfor %}
+    {% if friendly_options %}
+    <form method="post" action="/club/friendly" style="margin-top:6px">
+      <select name="other" aria-label="Opponent">{% for k in friendly_options %}<option value="{{ k.id }}">{{ k.name }}</option>{% endfor %}</select>
+      <select name="venue" aria-label="Where"><option value="home">at home</option><option value="away">away</option></select>
+      <button>Arrange for this Saturday</button>
+    </form>
+    <p class="muted" style="margin:6px 0 0">Pre-season only. Friendlies sharpen and tire players (and can injure them);
+      cards and appearances don't count. A home friendly brings a small gate.</p>
+    {% endif %}
+  </div>
+  {% endif %}
 
   <div class="panel">
     <h3>Next week</h3>

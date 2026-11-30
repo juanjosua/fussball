@@ -335,8 +335,10 @@ def make_fixtures(seed: str, season: int, week: int) -> None:
 # ---- the tick hooks ----
 
 def before_week(seed: str, week: int) -> None:
-    """Saturday's knockout ties (qualifiers, play-offs) are played alongside league matches."""
+    """Saturday's knockout ties (qualifiers, play-offs), cup ties and friendlies are played alongside league matches."""
+    from world import cups
     play_ties(seed, week)
+    cups.play_week(seed, week)
     advance_brackets(seed, week)
 
 
@@ -347,6 +349,8 @@ def after_week(seed: str, week: int) -> None:
         draw_qualifiers(seed, season, week)
     if wos == FIXTURE_WEEK:
         make_fixtures(seed, season, week)
+        from world import cups
+        cups.draw(seed, season, week)
     if wos == END_WEEK:
         season_end(seed, season, week)
     if PLAYOFF_WEEK <= wos < ROLLOVER_WEEK:

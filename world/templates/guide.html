@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}How to play{% endblock %}
+{% block heading %}<h1>How to play</h1><div class="level" style="text-transform:none">From a district club to the World League</div>{% endblock %}
+{% block content %}
+  <div class="grid2" style="margin-top:16px">
+    <div class="panel"><h3>1. Found a club</h3>
+      Sign up, open any district in <a href="/w/{{ seed }}">the world</a> and found your club there. You bring savings
+      worth three years of local income; the club itself starts with nothing. As the owner, put money in on
+      <b>Business → Finance</b> (as equity or as a loan), and set the wage and transfer budgets your manager (also you) can spend.</div>
+    <div class="panel"><h3>2. Find players</h3>
+      Open a district in your city and <b>scout</b> it: each day finds up to 10 footballers, shown as rough ranges.
+      Watching a player again narrows them. Then offer a contract: amateur (no wage), semi-pro or pro. You need at
+      least 7 fit players to play a match, 16 or more to get through a season. Scouts and a chief scout (on
+      <b>Staff</b>) give you more days and better judgement, and can be sent to other cities.</div>
+    <div class="panel"><h3>3. Prepare the team</h3>
+      <b>Tactics</b>: pick a formation, roles and instructions, then "Pick best XI". <b>Training</b>: plan the week;
+      amateurs only come in the evenings and at weekends. Tactics sessions build familiarity with your main tactic,
+      which matters in matches. Hire coaches, a physio and an assistant on <b>Staff</b> when you can afford them.</div>
+    <div class="panel"><h3>4. The week and the season</h3>
+      The world moves on a week when every manager presses <b>"I'm ready for next week"</b>, or after 24 hours at the
+      latest. Pre-season is weeks 1-6 (new clubs join their district league, or play a qualifier if it's full), the
+      league runs weeks 7-44 with matches on Saturdays, then the season ends: champions play off for promotion to the
+      city league, and on up to province, nation, continent and the World League. The bottom two drop down or must re-qualify.</div>
+    <div class="panel"><h3>5. Money</h3>
+      Income: member fees, a small grant, gate money and bar sales on home matchdays, sponsors, prize money, transfers.
+      Costs: pitch bookings, wages, staff, insurance, kit, travel. The bank lends against your income and land; bills
+      that bounce hurt your credit score. Buy or lease land to build your own ground and facilities; a club shop, bar
+      and events hall earn money; spare cash can go into savings or the stock market.</div>
+    <div class="panel"><h3>6. Transfers</h3>
+      In the windows (weeks 1-6 and 22-26) you can bid for players at other clubs, agree a fee, then offer personal
+      terms. Clubs run by the game buy and sell too, including your players: put one on the transfer list to invite bids.
+      Your academy (once built and staffed) brings young players every season.</div>
+  </div>
+  <p class="muted">Every page explains its own details. Stuck? The admin can help with your account.</p>
+{% endblock %}

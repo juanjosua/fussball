@@ -7,11 +7,29 @@
     <div class="stat"><span>Reputation</span><b>{{ k.reputation }}/100</b></div>
     <div class="stat"><span>Squad</span><b>{{ squad | length }}</b></div>
   </section>
+  {% set titles = history | selectattr("outcome", "equalto", "champion") | list %}
+  {% set ups = history | selectattr("promoted_to") | list %}
+  {% if titles or ups or cups_won %}
+  <h2>Honours</h2>
+  <p>{% for h in titles %}🏆 {{ h.league_name }} champions, season {{ h.season }}<br>{% endfor %}
+    {% for u in cups_won %}🏆 {{ u.name }} winners, season {{ u.season }}<br>{% endfor %}
+    {% for h in ups %}⬆ Promoted to the {{ h.promoted_to }}, season {{ h.season }}<br>{% endfor %}</p>
+  {% endif %}
+  {% if history %}
+  <h2>Season by season</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Season</th><th>League</th><th class="n">Position</th><th class="n">Points</th><th></th></tr></thead>
+    <tbody>{% for h in history %}<tr><td>{{ h.season }}</td><td><a href="/w/{{ seed }}/league/{{ h.lid }}?season={{ h.season }}">{{ h.league_name }}</a></td>
+      <td class="n">{{ h.position }}</td><td class="n">{{ h.points }}</td>
+      <td>{{ {"champion": "champions", "relegated": "relegated", "qualifier": "had to re-qualify"}.get(h.outcome, "") }}{{ " · promoted" if h.promoted_to }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+
   <h2>Squad</h2>
   {% if squad %}
   <div class="scroll"><table>
     <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th>From</th></tr></thead>
-    <tbody>{% for p in squad %}<tr><td>{{ p.name }}</td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td><td>{{ p.job }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for p in squad %}<tr><td>{% if p.id in seen %}<a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}</td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td><td>{{ p.job }}</td></tr>{% endfor %}</tbody>
   </table></div>
   <p class="muted">Other clubs' players' abilities are only known through your own scouts.</p>
   {% else %}<p class="muted">No players.</p>{% endif %}

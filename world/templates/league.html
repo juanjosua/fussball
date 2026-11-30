@@ -21,6 +21,19 @@
   </table></div>
   {% else %}<p class="muted">No clubs in this league this season.</p>{% endif %}
 
+  {% if leaders.goals or leaders.rating %}
+  <h2>Season leaders</h2>
+  <div class="grid2">
+    {% for key, title, col in [("goals", "Goals", "goals"), ("assists", "Assists", "assists"), ("rating", "Average rating (3+ games)", "avg")] %}
+    <div class="scroll"><table>
+      <thead><tr><th>{{ title }}</th><th>Club</th><th class="n"></th></tr></thead>
+      <tbody>{% for r in leaders[key] %}<tr><td>{{ r.name }}</td><td><a href="/w/{{ seed }}/club/{{ r.club }}">{{ r.club_name }}</a></td>
+        <td class="n"><b>{{ r[col] }}</b></td></tr>{% else %}<tr><td colspan="3" class="muted">nobody yet</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   {% if ties %}
   <h2>{{ "Qualifier" if ties[0].kind == "qualifier" else "Promotion play-off" }}</h2>
   <p class="muted">{{ "Two places in the league: one match per round, penalties after a draw." if ties[0].kind == "qualifier"

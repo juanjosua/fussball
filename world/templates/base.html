@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ r.name }}{% endblock %} · Fussball</title>
 <link rel="icon" type="image/png" href="/static/favicon.png">
+<script src="/static/boost.js" defer></script>
 <style>
   /* colours taken from the logo: pitch green, deep green, gold */
   :root { --green: #18462c; --deep: #123522; --gold: #efb226; --bg: #f6f3e8; --card: #ffffff; --fg: #14261b;
@@ -78,7 +79,7 @@
     <a class="brand" href="/w/{{ seed }}"><img src="/static/logo.png" alt=""><span>Fussball<small>World “{{ seed }}”</small></span></a>
     {% set u = current_user(request) %}
     {% if club %}<a class="myclub" href="/club">{{ club.name }}</a>{% endif %}
-    <span class="who">{% if u %}<a href="/account">{{ u.username or "account" }}</a>{% if u.is_admin %} · <a href="/admin">admin</a>{% endif %}
+    <span class="who"><a href="/guide">how to play</a> · {% if u %}<a href="/account">{{ u.username or "account" }}</a>{% if u.is_admin %} · <a href="/admin">admin</a>{% endif %}
       <form method="post" action="/logout" style="display:inline"><button class="linkish">log out</button></form>
       {% else %}<a href="/login">log in</a> · <a href="/signup">sign up</a>{% endif %}</span>
     {% if u and u.is_admin %}<form action="/" method="get" title="Admins only: look at another generated world">

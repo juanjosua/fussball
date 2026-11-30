@@ -1284,3 +1284,37 @@ def test_ai_clubs_trade_with_each_other():
     n = count()
     transfers.ai_bids(seed, 10)  # window closed: nothing happens
     assert count() == n
+
+
+def test_cup_friendlies_leaders_and_history():
+    from world import cups, game, league, players, tick
+    seed = "cupworld"
+    tok = transfer_ready_club(seed, "d1", "Cup Hopefuls")
+    tick.tick(seed)
+    c = game.club(tok)
+    free = [p for d in ("d3", "d2", "d1") for p in gen.footballers(seed, d) if not game.signed_by(seed, p["id"])][:16]
+    for p in free:
+        game.run("INSERT INTO signed (seed, player, club, wage, since, type, end_week) VALUES (?,?,?,100,?, 'pro', 999)",
+                 (seed, p["id"], c["id"], c["week"]))
+        players.ensure_state(seed, p["id"])
+    opponent = cups.friendly_options(game.club(tok))[0]
+    cups.arrange_friendly(game.club(tok), opponent["id"], True)
+    with pytest.raises(game.GameError):
+        cups.arrange_friendly(game.club(tok), opponent["id"], False)  # one friendly a week
+    tick.tick(seed)
+    f = cups.friendlies(game.club(tok))[0]
+    assert f["match"] and not game.run("SELECT 1 FROM player_season WHERE club = ? AND seed = ?", (c["id"], seed))
+    while tick.world_week(seed) <= 46:
+        tick.tick(seed)
+    u = cups.club_cup(game.club(tok)) or game.run("SELECT * FROM cup WHERE seed = ?", (seed,))[0]
+    ts = cups.ties(u["id"])
+    assert ts and all(t["winner"] for t in ts) and game.run("SELECT winner FROM cup WHERE id = ?", (u["id"],))[0][0]
+    lg = league.club_league(game.club(tok), 1)
+    lead = league.leaders(lg["id"], 1)
+    assert lead["goals"] and lead["goals"][0]["goals"] >= lead["goals"][-1]["goals"]
+    assert league.history(c["id"]) and league.history(c["id"])[0]["season"] == 1
+    web = web_for(tok)
+    assert web.get(f"/w/{seed}/cup/{u['id']}").status_code == 200
+    assert "Season leaders" in web.get(f"/w/{seed}/league/{lg['id']}?season=1").text
+    assert "Season by season" in web.get(f"/w/{seed}/club/{c['id']}").text
+    assert web.get("/guide").status_code == 200

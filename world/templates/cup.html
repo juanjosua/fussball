@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ u.name }}{% endblock %}
+{% block heading %}<h1>{{ u.name }}</h1><div class="level" style="text-transform:none">Season {{ u.season }} · knockout cup for the city's clubs</div>{% endblock %}
+{% block content %}
+  {% if winner %}<div class="panel">🏆 Won by <a href="/w/{{ seed }}/club/{{ winner.id }}"><b>{{ winner.name }}</b></a>.</div>{% endif %}
+  <p class="muted">One match per round, penalties after a draw, played on the Saturdays between league matchdays.
+    When the numbers don't fit, the best-known clubs get a bye.</p>
+  {% set ns = namespace(round=None) %}
+  <div class="scroll"><table><tbody>
+    {% for t in ties %}
+      {% if t.round != ns.round %}{% set ns.round = t.round %}<tr><th colspan="3">Round {{ t.round }}, {{ when(t.week, 6)[:-4] }}</th></tr>{% endif %}
+      {% if t.home == t.away %}
+      <tr><td style="text-align:right"><a href="/w/{{ seed }}/club/{{ t.home }}">{{ t.home_name }}</a></td><td class="muted" style="text-align:center">bye</td><td></td></tr>
+      {% else %}
+      <tr><td style="text-align:right"><a href="/w/{{ seed }}/club/{{ t.home }}">{{ t.home_name }}</a></td>
+        <td class="n" style="text-align:center">{% if t.winner %}<a href="/w/{{ seed }}/match/{{ t.match }}"><b>{{ t.home_goals }} - {{ t.away_goals }}</b></a>{{ " (" ~ t.pens ~ " pens)" if t.pens }}{% else %}v{% endif %}</td>
+        <td><a href="/w/{{ seed }}/club/{{ t.away }}">{{ t.away_name }}</a></td></tr>
+      {% endif %}
+    {% endfor %}
+  </tbody></table></div>
+{% endblock %}

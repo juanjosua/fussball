@@ -258,3 +258,28 @@ def after_tick(c: sqlite3.Row) -> None:
                                              f"{finance.season_of(c['week'])}. The fixtures are out.")
     elif what == "qualifier":
         finance.diary(c["id"], c["week"], 7, "The district league is full: the club is entered in the pre-season qualifier.")
+
+
+def leaders(lid: int, season: int, n: int = 8) -> dict:
+    """Season leaders among this league's clubs: goals, assists, average rating (3+ appearances)."""
+    from world import players
+    rows = game.run("""SELECT ps.*, c.name AS club_name, c.seed FROM player_season ps JOIN club c ON c.id = ps.club
+                       WHERE ps.season = ? AND ps.club IN (SELECT club FROM league_club WHERE league = ? AND season = ?)""",
+                    (season, lid, season))
+    def named(r):
+        return {**dict(r), "name": players.base(r["seed"], r["player"])["name"], "avg": round(r["rating_sum"] / max(1, r["apps"]), 2)}
+    rows = [named(r) for r in rows]
+    return {"goals": sorted((r for r in rows if r["goals"]), key=lambda r: (-r["goals"], r["apps"]))[:n],
+            "assists": sorted((r for r in rows if r["assists"]), key=lambda r: (-r["assists"], r["apps"]))[:n],
+            "rating": sorted((r for r in rows if r["apps"] >= 3), key=lambda r: -r["avg"])[:n]}
+
+
+def history(club_id: int) -> list[dict]:
+    """A club's seasons: league, finish, points, what happened (champions, promoted, relegated...)."""
+    out = []
+    for r in game.run("""SELECT s.*, l.name AS league_name, l.id AS lid FROM season_result s JOIN league l ON l.id = s.league
+                         WHERE s.club = ? ORDER BY s.season DESC""", (club_id,)):
+        promoted = game.run("SELECT l.name FROM promoted p JOIN league l ON l.id = p.league WHERE p.club = ? AND p.season = ?",
+                            (club_id, r["season"]))
+        out.append({**dict(r), "promoted_to": promoted[0][0] if promoted else None})
+    return out

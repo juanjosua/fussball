@@ -4,12 +4,19 @@
 <div class="level" style="text-transform:none">{{ m.kind | capitalize }} · {{ when(m.week, 6)[:-4] }} · {{ d.weather }} · {{ d.minutes }} minutes</div>{% endblock %}
 {% block content %}
   {% set icons = {"goal": "⚽", "yellow": "🟨", "red": "🟥", "sub": "🔁", "injury": "✚", "penalty": "!", "pen_miss": "✗", "save": "🧤", "post": "|", "chance": "»"} %}
+  <div class="panel" id="replay" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center">
+    <b style="font-size:1.3rem"><span id="r-home">{{ d.home.goals }}</span> - <span id="r-away">{{ d.away.goals }}</span></b>
+    <span id="r-clock" class="muted">full time</span>
+    <button type="button" id="r-play">Watch it minute by minute</button>
+    <label class="muted">speed <select id="r-speed"><option value="600">normal</option><option value="250">fast</option><option value="80">very fast</option></select></label>
+    <button type="button" id="r-end">Skip to the end</button>
+  </div>
   <div class="grid2">
     <div>
       <h2>Match</h2>
-      <div class="scroll"><table><tbody>
+      <div class="scroll"><table><tbody id="r-events">
         {% for e in d.events %}
-        <tr><td class="n" style="width:3em">{{ e.minute }}'</td>
+        <tr data-minute="{{ e.minute }}" data-goal="{{ e.side if e.type == 'goal' else '' }}"><td class="n" style="width:3em">{{ e.minute }}'</td>
           <td style="white-space:normal; {{ 'font-weight:700' if e.type in ('goal', 'red', 'penalty') }}; text-align:{{ 'left' if e.side == 0 else 'right' }}">
             {{ icons.get(e.type, "") }} {{ e.text }}{% if e.score %} ({{ e.score[0] }}-{{ e.score[1] }}){% endif %}</td></tr>
         {% endfor %}
@@ -40,4 +47,33 @@
     </table></div>
     {% endfor %}
   </div>
+  <script>
+  (function () {
+    var rows = Array.prototype.slice.call(document.querySelectorAll("#r-events tr"));
+    var end = {{ d.minutes or 90 }}, timer = null, minute = 0;
+    var home = document.getElementById("r-home"), away = document.getElementById("r-away"), clock = document.getElementById("r-clock");
+    function show(upTo) {
+      var h = 0, a = 0;
+      rows.forEach(function (tr) {
+        var on = +tr.dataset.minute <= upTo;
+        tr.style.display = on ? "" : "none";
+        if (on && tr.dataset.goal === "0") h++;
+        if (on && tr.dataset.goal === "1") a++;
+      });
+      home.textContent = h; away.textContent = a;
+      clock.textContent = upTo >= end ? "full time" : upTo === 45 ? "half time" : upTo + "'";
+    }
+    function stop() { if (timer) clearInterval(timer); timer = null; }
+    document.getElementById("r-play").onclick = function () {
+      stop(); minute = 0; show(0);
+      timer = setInterval(function () {
+        minute++; show(minute);
+        if (minute >= end) stop();
+      }, +document.getElementById("r-speed").value);
+    };
+    document.getElementById("r-speed").onchange = function () { if (timer) { var m = minute; stop(); minute = m;
+      timer = setInterval(function () { minute++; show(minute); if (minute >= end) stop(); }, +this.value); } };
+    document.getElementById("r-end").onclick = function () { stop(); show(end); };
+  })();
+  </script>
 {% endblock %}

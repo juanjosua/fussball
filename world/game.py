@@ -193,6 +193,13 @@ MIGRATIONS = [
     CREATE INDEX transfer_bid_buyer ON transfer_bid(buyer, status);
     CREATE INDEX transfer_bid_seller ON transfer_bid(seller, status);
     ALTER TABLE signed ADD COLUMN listed INTEGER NOT NULL DEFAULT 0;""",
+    """CREATE TABLE cup (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, city TEXT NOT NULL, season INTEGER NOT NULL, name TEXT NOT NULL,
+        winner INTEGER, UNIQUE (seed, city, season));
+    CREATE TABLE cup_tie (id INTEGER PRIMARY KEY, cup INTEGER NOT NULL, round INTEGER NOT NULL, week INTEGER NOT NULL,
+        home INTEGER NOT NULL, away INTEGER NOT NULL, home_goals INTEGER, away_goals INTEGER, pens TEXT, winner INTEGER, match INTEGER);
+    CREATE INDEX cup_tie_week ON cup_tie(week);
+    CREATE TABLE friendly (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, week INTEGER NOT NULL, home INTEGER NOT NULL,
+        away INTEGER NOT NULL, match INTEGER);""",
 ]
 
 _lock = threading.RLock()

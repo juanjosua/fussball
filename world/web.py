@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import academy, accounts, bank, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training, transfers
+from world import academy, accounts, bank, cups, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training, transfers
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 DEV = os.environ.get("FUSSBALL_DEV") == "1"  # local development: a button to run the daily tick now
@@ -131,7 +131,8 @@ def league_page(request: Request, seed: str, lid: int, season: int | None = None
     return templates.TemplateResponse(request, "league.html", {
         "seed": seed, "r": area_reg, "trail": gen.ancestors(seed, area_id) + [area_reg],
         "club": game.club(token(request)), "lg": lg, "season": season, "current": current, "outcomes": outcomes,
-        "promoted": promoted, "ties": ties, "table": league.table(lid, season), "fixtures": league.fixtures(lid, season), "error": None})
+        "promoted": promoted, "ties": ties, "table": league.table(lid, season), "fixtures": league.fixtures(lid, season),
+        "leaders": league.leaders(lid, season), "error": None})
 
 
 @app.get("/w/{seed}/match/{mid}")
@@ -166,6 +167,31 @@ def test_match(request: Request):
     return RedirectResponse(f"/w/{c['seed']}/match/{mid}", status_code=303)
 
 
+@app.get("/w/{seed}/cup/{cup_id}")
+def cup_page(request: Request, seed: str, cup_id: int):
+    check_seed(seed)
+    rows = game.run("SELECT * FROM cup WHERE id = ? AND seed = ?", (cup_id, seed))
+    if not rows:
+        raise HTTPException(404, "No such cup.")
+    u = rows[0]
+    return templates.TemplateResponse(request, "cup.html", {
+        "seed": seed, "r": gen.region(seed, u["city"]), "trail": gen.ancestors(seed, u["city"]) + [gen.region(seed, u["city"])],
+        "club": game.club(token(request)), "u": u, "ties": cups.ties(cup_id),
+        "winner": game.club_by_id(u["winner"]) if u["winner"] else None, "error": None})
+
+
+@app.post("/club/friendly")
+def friendly(request: Request, other: int = Form(0), venue: str = Form("home")):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    try:
+        cups.arrange_friendly(c, other, venue == "home")
+    except game.GameError as e:
+        return overview(request, error=str(e))
+    return RedirectResponse("/club", status_code=303)
+
+
 @app.get("/w/{seed}/club/{cid}")
 def club_profile(request: Request, seed: str, cid: int):
     check_seed(seed)
@@ -177,7 +203,10 @@ def club_profile(request: Request, seed: str, cid: int):
     squad.sort(key=lambda p: ("GK DF MF FW".index(p["position"]), p["name"]))
     return templates.TemplateResponse(request, "club_profile.html", {
         "seed": seed, "r": gen.region(seed, k["district"]), "trail": gen.ancestors(seed, k["district"]) + [gen.region(seed, k["district"])],
-        "club": game.club(token(request)), "k": k, "squad": squad, "lg": league.club_league(k), "error": None})
+        "club": game.club(token(request)), "k": k, "squad": squad, "lg": league.club_league(k), "history": league.history(cid),
+        "cups_won": cups.won_by(cid), "seen": {r["player"] for r in game.run("SELECT player FROM seen WHERE club = ?",
+                                                                            ((game.club(token(request)) or {"id": -1})["id"],))},
+        "error": None})
 
 
 @app.get("/")
@@ -211,6 +240,28 @@ def auth_page(request: Request, page: str, error: str | None = None, nxt: str | 
     return templates.TemplateResponse(request, page, {"seed": DEFAULT_SEED, "r": gen.region(DEFAULT_SEED, "w"), "trail": [],
                                                       "club": None, "error": error, "next": safe_next(nxt)},
                                       status_code=400 if error else 200)
+
+
+@app.get("/guide")
+def guide(request: Request):
+    c = game.club(token(request))
+    seed = c["seed"] if c else DEFAULT_SEED
+    return templates.TemplateResponse(request, "guide.html", {"seed": seed, "r": gen.region(seed, "w"), "trail": [], "club": c,
+                                                              "error": None})
+
+
+def checklist(c) -> list[tuple[str, bool, str]]:
+    """Getting started: what a new club still has to do, with where to do it."""
+    t = tactics.active(c)
+    n = game.run("SELECT COUNT(*) FROM signed WHERE club = ?", (c["id"],))[0][0]
+    return [
+        ("Put money into the club", c["balance"] > 0 or bool(finance.ledger(c, 1)), "/club/business"),
+        ("Set the wage and transfer budgets", c["transfer_budget"] > 0, "/club/business"),
+        ("Scout your district", bool(game.run("SELECT 1 FROM seen WHERE club = ? LIMIT 1", (c["id"],))), f"/w/{c['seed']}/{c['district']}"),
+        ("Sign at least 11 players", n >= 11, "/club/team"),
+        ("Pick your starting XI", len(t["lineup"]) >= 11, "/club/team/tactics"),
+        ("Press ready when your week's work is done", False, "/club"),
+    ]
 
 
 @app.get("/signup")
@@ -547,7 +598,8 @@ def overview(request: Request, error: str | None = None):
     if not c:
         return no_club()
     ctx = club_ctx(request, c, error)
-    ctx.update(managers=tick.managers(c["seed"]), time_left=tick.time_left(c["seed"]), week_hours=round(tick.WEEK_HOURS), diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
+    ctx.update(managers=tick.managers(c["seed"]), checklist=checklist(c), cup=cups.club_cup(c), friendlies=cups.friendlies(c),
+               friendly_options=cups.friendly_options(c) if finance.week_of_season(c["week"]) <= cups.FRIENDLY_LAST_WEEK else [], time_left=tick.time_left(c["seed"]), week_hours=round(tick.WEEK_HOURS), diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
                squad_size=len(game.squad(c)), owner=finance._owner_cash(c), dev=DEV, lg=league.club_league(c),
                next_match=league.next_fixture(c), matches=engine.recent(c["id"]), form=matchday.form(c))
     return templates.TemplateResponse(request, "club.html", ctx, status_code=400 if error else 200)

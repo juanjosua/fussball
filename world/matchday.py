@@ -70,8 +70,9 @@ def attendance(home: sqlite3.Row, away: sqlite3.Row, rain: bool, r) -> int:
     return max(0, min(capacity(home), round(base * r.uniform(0.85, 1.15))))
 
 
-def apply_player_effects(c: sqlite3.Row, side: dict, won: int, r, week: int) -> list[str]:
-    """Tiredness, sharpness, injuries, morale, cards and bans, season stats. Returns diary lines."""
+def apply_player_effects(c: sqlite3.Row, side: dict, won: int, r, week: int, competitive: bool = True) -> list[str]:
+    """Tiredness, sharpness, injuries, morale, cards and bans, season stats. Returns diary lines. Friendlies
+    (competitive=False) tire, sharpen and can injure players, but cards and appearances don't count."""
     notes = []
     season = finance.season_of(week)
     played = {p["id"]: p for p in side["players"]}
@@ -93,7 +94,9 @@ def apply_player_effects(c: sqlite3.Row, side: dict, won: int, r, week: int) -> 
                 name, lo, hi, _ = r.choices(INJURIES, [w for *_, w in INJURIES])[0]
                 inj, inj_weeks = name, r.randint(lo, hi)
                 notes.append(f"{p['name']} was injured in the match: {name}, out for {inj_weeks} week{'s' if inj_weeks > 1 else ''}.")
-            if p["red"]:
+            if not competitive:
+                pass
+            elif p["red"]:
                 ban = 1 if p["yellow"] >= 2 else 3
                 banned += ban
                 notes.append(f"{p['name']} is suspended for {ban} match{'es' if ban > 1 else ''} after his red card.")
@@ -102,14 +105,15 @@ def apply_player_effects(c: sqlite3.Row, side: dict, won: int, r, week: int) -> 
                 if yellows >= 5:
                     yellows, banned = 0, banned + 1
                     notes.append(f"{p['name']} has 5 yellow cards: a one-match ban.")
-            game.run("""INSERT INTO player_season (seed, player, season, club, apps, starts, minutes, goals, assists, yellow, red,
-                        rating_sum) VALUES (?,?,?,?,1,?,?,?,?,?,?,?)
-                        ON CONFLICT (seed, player, season, club) DO UPDATE SET apps = apps + 1, starts = starts + excluded.starts,
-                        minutes = minutes + excluded.minutes, goals = goals + excluded.goals, assists = assists + excluded.assists,
-                        yellow = yellow + excluded.yellow, red = red + excluded.red, rating_sum = rating_sum + excluded.rating_sum""",
-                     (c["seed"], pid, season, c["id"], int(p["started"]), p["minutes"], p["goals"], p["assists"],
-                      min(1, p["yellow"]), int(p["red"]), p["rating"]))
-        elif banned:
+            if competitive:
+                game.run("""INSERT INTO player_season (seed, player, season, club, apps, starts, minutes, goals, assists, yellow, red,
+                            rating_sum) VALUES (?,?,?,?,1,?,?,?,?,?,?,?)
+                            ON CONFLICT (seed, player, season, club) DO UPDATE SET apps = apps + 1, starts = starts + excluded.starts,
+                            minutes = minutes + excluded.minutes, goals = goals + excluded.goals, assists = assists + excluded.assists,
+                            yellow = yellow + excluded.yellow, red = red + excluded.red, rating_sum = rating_sum + excluded.rating_sum""",
+                         (c["seed"], pid, season, c["id"], int(p["started"]), p["minutes"], p["goals"], p["assists"],
+                          min(1, p["yellow"]), int(p["red"]), p["rating"]))
+        elif banned and competitive:
             banned -= 1  # sat out a match of his ban
         game.run("""UPDATE player_state SET fatigue = ?, sharpness = ?, morale = ?, injury = ?, injury_weeks = ?, banned = ?,
                     yellows = ? WHERE seed = ? AND player = ?""",
