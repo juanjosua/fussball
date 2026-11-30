@@ -53,7 +53,10 @@
         if (type.indexOf("text/html") === -1) { location.href = r.url; return; }  // a file or something else: let the browser handle it
         return r.text().then(function (html) {
           var landed = new URL(r.url);
-          swap(html, r.url, push, landed.pathname === before && (opts && opts.method === "POST"));
+          var post = opts && opts.method === "POST";
+          // a POST that answered without redirecting (an error page): keep the address bar, the POST URL isn't a page
+          if (post && !r.redirected) { swap(html, location.href, false, false); return; }
+          swap(html, r.url, push, landed.pathname === before && post);
         });
       })
       .catch(function () { location.href = url; })

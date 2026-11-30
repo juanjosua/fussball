@@ -25,7 +25,8 @@
         <td class="n">{{ o.fee | money }}</td><td class="n">{{ o.weeks }}</td>
         <td style="white-space:normal">{{ o.bonus_promotion | money }} on promotion, {{ o.bonus_title | money }} for a title</td>
         <td class="n">{{ o.appearances }}/season</td><td>{{ when(o.expires, 1) }}</td>
-        <td><form method="post" action="/club/business/accept" style="display:inline-flex"><input type="hidden" name="id" value="{{ o.id }}"><button>Accept</button></form>
+        <td><form method="post" action="/club/business/accept" style="display:inline-flex"><input type="hidden" name="id" value="{{ o.id }}"><button {{ "disabled" if o.blocked }} title="{{ o.blocked or '' }}">Accept</button></form>
+          {% if o.blocked %}<div class="muted neg" style="white-space:normal">{{ o.blocked }}</div>{% endif %}
           <form method="post" action="/club/business/counter" style="display:inline-flex"><input type="hidden" name="id" value="{{ o.id }}">
             <input name="fee" inputmode="decimal" size="6" value="{{ (o.fee * 1.2 / 100) | round | int }}" aria-label="Counter fee per week in F$"><button {{ "disabled" if o.countered == club.week }}>Counter</button></form>
           <form method="post" action="/club/business/reject" style="display:inline-flex"><input type="hidden" name="id" value="{{ o.id }}"><button>Reject</button></form></td></tr>

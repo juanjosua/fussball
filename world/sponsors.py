@@ -108,6 +108,8 @@ def can_sponsor(c: sqlite3.Row, co: dict, slot: str) -> str | None:
 
 
 def make_offer(c: sqlite3.Row, co: dict, slot: str, r, eager: float = 1.0) -> None:
+    if can_sponsor(c, co, slot):  # slot full or sector already taken: no point offering
+        return
     fee = round5(fair_fee(c, co, slot) * r.uniform(0.7, 1.0) * eager)
     if fee <= 0:
         return
@@ -180,6 +182,10 @@ def accept(c: sqlite3.Row, offer_id: int) -> None:
         if free_slots(c, o["slot"]) < 1:
             game.run("UPDATE sponsor_offer SET status = 'withdrawn' WHERE club = ? AND slot = ? AND status = 'open'",
                      (c["id"], o["slot"]))
+        # exclusivity: rivals of the new sponsor's sector withdraw their offers
+        for x in offers(c):
+            if company(c["seed"], x["company"])["sector"] == co["sector"]:
+                game.run("UPDATE sponsor_offer SET status = 'withdrawn' WHERE id = ?", (x["id"],))
 
 
 def terminate(c: sqlite3.Row, deal_id: int) -> None:
@@ -249,7 +255,8 @@ def overview(c: sqlite3.Row) -> dict:
         by_slot.setdefault(d["slot"], []).append({**dict(d), "co": company(c["seed"], d["company"])})
     return {
         "slots": [{"key": k, "label": v[0], "count": slot_count(c, k), "deals": by_slot.get(k, [])} for k, v in SLOTS.items()],
-        "offers": [{**dict(o), "co": company(c["seed"], o["company"]), "label": SLOTS[o["slot"]][0]} for o in offers(c)],
+        "offers": [{**dict(o), "co": (co := company(c["seed"], o["company"])), "label": SLOTS[o["slot"]][0],
+                    "blocked": can_sponsor(c, co, o["slot"])} for o in offers(c)],
         "companies": companies(c["seed"], game.city_of(c["seed"], c["district"])), "taken": sectors_taken(c),
         "exposure": round(exposure(c)), "kit_supplier": has_kit_supplier(c),
         "pitched": {p["company"] for p in game.run("SELECT company FROM sponsor_pitch WHERE club = ? AND week = ?",

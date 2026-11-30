@@ -512,7 +512,12 @@ def test_sponsorship():
     assert sponsors.counter(game.club(tok), o["id"], o["max_fee"]).endswith("Accept to sign.")
     with pytest.raises(game.GameError):
         sponsors.counter(game.club(tok), o["id"], o["max_fee"] + 500)  # once a week
+    clash = next((co for co in pool if co["sector"] == bank_co["sector"] and co["id"] != bank_co["id"]), None)
+    if clash:  # a same-sector rival's offer is withdrawn once the deal is signed
+        sponsors.make_offer(game.club(tok), clash, "sleeve", gen.rng("t", 3))
     sponsors.accept(game.club(tok), o["id"])
+    assert all(sponsors.company("demo", x["company"])["sector"] != bank_co["sector"] for x in sponsors.offers(game.club(tok)))
+    assert all(not x["blocked"] for x in sponsors.overview(game.club(tok))["offers"])
     deal = sponsors.deals(game.club(tok))[0]
     assert deal["fee"] == o["max_fee"] and deal["end_week"] == deal["start"] + o["weeks"]
     rival = next(co for co in pool if co["sector"] == bank_co["sector"] and co["id"] != bank_co["id"]) \
