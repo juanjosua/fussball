@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Admin{% endblock %}
+{% block heading %}<h1>Admin</h1><div class="level" style="text-transform:none">Accounts, clubs and worlds</div>{% endblock %}
+{% block content %}
+  <h2>Worlds</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>World</th><th>Week</th><th>Managers ready</th><th>Last moved on</th><th></th></tr></thead>
+    <tbody>{% for w in worlds %}{% set ms = managers[w.seed] %}
+      <tr><td><a href="/w/{{ w.seed }}">{{ w.seed }}</a></td><td>{{ when(w.week, 1)[:-4] }}</td>
+        <td style="white-space:normal">{{ ms | selectattr("ready") | list | length }} of {{ ms | length }}
+          {% for m in ms %}<br><span class="{{ '' if m.ready else 'muted' }}">{{ m.username }} ({{ m.name }}): {{ "ready" if m.ready else "not ready" }}</span>{% endfor %}</td>
+        <td>{{ w.last_tick or "" }}</td>
+        <td><form method="post" action="/admin/tick" data-confirm="Move {{ w.seed }} on a week now, for everyone?" onsubmit="return confirm(this.dataset.confirm)">
+          <input type="hidden" name="seed" value="{{ w.seed }}"><button>Move on a week now</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+
+  <h2>Accounts ({{ accounts | selectattr("username") | list | length }})</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Username</th><th>Club</th><th>World</th><th class="n">Club cash</th><th class="n">Personal cash</th><th>Ready</th><th>Signed up</th><th></th></tr></thead>
+    <tbody>{% for a in accounts if a.username %}
+      <tr><td>{{ a.username }}{{ " (admin)" if a.is_admin }}</td>
+        <td>{% if a.club %}{{ a.club }} <span class="muted">#{{ a.club_id }}</span>{% else %}<span class="muted">none</span>{% endif %}</td>
+        <td>{{ a.seed or "" }}</td><td class="n">{{ a.balance | money if a.club else "" }}</td><td class="n">{{ a.cash | money }}</td>
+        <td>{{ ("yes" if a.ready else "no") if a.club else "" }}</td><td>{{ a.created }}</td>
+        <td><form method="post" action="/admin/admin" style="display:inline-flex"><input type="hidden" name="username" value="{{ a.username }}">
+          <input type="hidden" name="on" value="{{ 0 if a.is_admin else 1 }}"><button>{{ "Remove admin" if a.is_admin else "Make admin" }}</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+
+  {% if unclaimed %}
+  <h2>Clubs from before accounts</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Club</th><th>World</th><th class="n">Cash</th><th></th></tr></thead>
+    <tbody>{% for k in unclaimed %}<tr><td>{{ k.name }} <span class="muted">#{{ k.id }}</span></td><td>{{ k.seed }}</td><td class="n">{{ k.balance | money }}</td>
+      <td><form method="post" action="/admin/assign" style="display:inline-flex"><input type="hidden" name="club" value="{{ k.id }}">
+          <input name="username" placeholder="username" size="10" aria-label="Give to account"><button>Give to account</button></form>
+        <form method="post" action="/admin/ai" style="display:inline-flex" data-confirm="Hand {{ k.name }} to the game?" onsubmit="return confirm(this.dataset.confirm)">
+          <input type="hidden" name="club" value="{{ k.id }}"><button>Hand to the game</button></form></td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+
+  <div class="grid2">
+    <div class="panel"><h3>Give a club to an account</h3>
+      <form method="post" action="/admin/assign"><input name="club" placeholder="club #" size="5" aria-label="Club number">
+        <input name="username" placeholder="username" size="10" aria-label="Username"><button>Give</button></form></div>
+    <div class="panel"><h3>Set an account's password</h3>
+      <form method="post" action="/admin/password"><input name="username" placeholder="username" size="10" aria-label="Username">
+        <input name="password" type="password" placeholder="new password" size="12" aria-label="New password"><button>Set</button></form></div>
+  </div>
+{% endblock %}

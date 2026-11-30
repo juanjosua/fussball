@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block heading %}<h1>Log in</h1>{% endblock %}
+{% block content %}
+  <div class="panel" style="max-width:420px">
+    <form method="post" action="/login" style="display:grid; gap:8px">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label>Username<br><input name="username" required autocomplete="username"></label>
+      <label>Password<br><input name="password" type="password" required autocomplete="current-password"></label>
+      <div><button>Log in</button></div>
+    </form>
+    <p class="muted">No account yet? <a href="/signup?next={{ next }}">Sign up</a>. Forgot your password? Ask the admin to set a new one.</p>
+  </div>
+{% endblock %}

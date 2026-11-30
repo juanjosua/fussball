@@ -46,6 +46,9 @@
   th.n, td.n { text-align: right; font-variant-numeric: tabular-nums; }
   .chips span { display: inline-block; background: var(--green); color: #fff; border: 1px solid var(--gold); border-radius: 999px; padding: 3px 10px; margin: 0 6px 6px 0; font-size: .85rem; }
   .muted { color: var(--muted); font-size: .85rem; }
+  .who { color: #d9e6dc; font-size: .9rem; }
+  .who a { color: var(--gold); }
+  .linkish { background: none; border: 0; color: var(--gold); padding: 0 0 0 6px; font-weight: 500; text-decoration: underline; }
   .myclub { color: var(--gold); border: 1px solid var(--gold); border-radius: 6px; padding: 5px 10px; margin-left: auto; }
   .panel { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: 8px; padding: 12px 14px; margin: 16px 0; }
   .panel form { display: inline-flex; flex-wrap: wrap; }
@@ -73,7 +76,11 @@
 <div class="bar">
   <header>
     <a class="brand" href="/w/{{ seed }}"><img src="/static/logo.png" alt=""><span>Fussball<small>World “{{ seed }}”</small></span></a>
+    {% set u = current_user(request) %}
     {% if club %}<a class="myclub" href="/club">{{ club.name }}</a>{% endif %}
+    <span class="who">{% if u %}<a href="/account">{{ u.username or "account" }}</a>{% if u.is_admin %} · <a href="/admin">admin</a>{% endif %}
+      <form method="post" action="/logout" style="display:inline"><button class="linkish">log out</button></form>
+      {% else %}<a href="/login">log in</a> · <a href="/signup">sign up</a>{% endif %}</span>
     <form action="/" method="get">
       <label for="seed" class="muted" style="align-self:center">Seed</label>
       <input id="seed" name="seed" value="{{ seed }}" size="12" maxlength="40" pattern="[\w\-]+">

@@ -9,11 +9,12 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from world import academy, bank, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training
+from world import academy, accounts, bank, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 DEV = os.environ.get("FUSSBALL_DEV") == "1"  # local development: a button to run the daily tick now
-COOKIE = "club"  # holds the person's token (named before people existed)
+COOKIE = "club"  # the pre-account browser cookie: only read when signing up, to claim that browser's club
+SESSION = "session"
 app = FastAPI(title="Fussball")
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -56,8 +57,31 @@ def place(seed: str, rid: str) -> gen.Region:
         raise HTTPException(404, "No such place in this world.")
 
 
+def me(request: Request):
+    """The logged-in account, or None."""
+    return accounts.person_for_session(request.cookies.get(SESSION))
+
+
 def token(request: Request) -> str | None:
-    return request.cookies.get(COOKIE)
+    p = me(request)
+    return p["token"] if p else None
+
+
+def secure(request: Request) -> bool:
+    return request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+
+
+def logged_in(resp, session_token: str, request: Request):
+    resp.set_cookie(SESSION, session_token, max_age=accounts.SESSION_DAYS * 86400, httponly=True, samesite="lax",
+                    secure=secure(request))
+    return resp
+
+
+def safe_next(nxt: str | None) -> str:
+    return nxt if nxt and nxt.startswith("/") and not nxt.startswith("//") else "/club"
+
+
+templates.env.globals["current_user"] = lambda request: me(request)
 
 
 def my_club(request: Request, seed: str | None = None, need: str | None = None):
@@ -170,14 +194,151 @@ def show(request: Request, seed: str, rid: str = "w", found: int | None = None):
 @app.post("/w/{seed}/{rid}/found")
 def found(request: Request, seed: str, rid: str, name: str = Form("")):
     place(seed, rid)
+    if not me(request):
+        return RedirectResponse(f"/signup?next=/w/{seed}/{rid}", status_code=303)
     try:
-        tok = game.found_club(seed, rid, name, token(request))
+        game.found_club(seed, rid, name, token(request))
     except game.GameError as e:
         return region_page(request, seed, rid, error=str(e))
-    resp = RedirectResponse("/club", status_code=303)
-    resp.set_cookie(COOKIE, tok, max_age=10 * 365 * 86400, httponly=True, samesite="lax",
-                    secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https")
+    return RedirectResponse("/club", status_code=303)
+
+
+# ---- accounts ----
+
+def auth_page(request: Request, page: str, error: str | None = None, nxt: str | None = None):
+    return templates.TemplateResponse(request, page, {"seed": DEFAULT_SEED, "r": gen.region(DEFAULT_SEED, "w"), "trail": [],
+                                                      "club": None, "error": error, "next": safe_next(nxt)},
+                                      status_code=400 if error else 200)
+
+
+@app.get("/signup")
+def signup_page(request: Request, next: str | None = None):
+    return auth_page(request, "signup.html", nxt=next)
+
+
+@app.post("/signup")
+def signup(request: Request, username: str = Form(""), password: str = Form(""), password2: str = Form(""),
+           next: str = Form("/club")):
+    if password != password2:
+        return auth_page(request, "signup.html", "The two passwords don't match.", next)
+    try:
+        sess = accounts.signup(username, password, request.cookies.get(COOKIE))
+    except game.GameError as e:
+        return auth_page(request, "signup.html", str(e), next)
+    resp = logged_in(RedirectResponse(safe_next(next), status_code=303), sess, request)
+    resp.delete_cookie(COOKIE)
     return resp
+
+
+@app.get("/login")
+def login_page(request: Request, next: str | None = None):
+    return auth_page(request, "login.html", nxt=next)
+
+
+@app.post("/login")
+def login(request: Request, username: str = Form(""), password: str = Form(""), next: str = Form("/club")):
+    try:
+        sess = accounts.login(username, password)
+    except game.GameError as e:
+        return auth_page(request, "login.html", str(e), next)
+    return logged_in(RedirectResponse(safe_next(next), status_code=303), sess, request)
+
+
+@app.post("/logout")
+def logout(request: Request):
+    accounts.end_session(request.cookies.get(SESSION))
+    resp = RedirectResponse(f"/w/{DEFAULT_SEED}", status_code=303)
+    resp.delete_cookie(SESSION)
+    return resp
+
+
+def account_view(request: Request, error: str | None = None, note: str | None = None):
+    p = me(request)
+    if not p:
+        return RedirectResponse("/login?next=/account", status_code=303)
+    c = game.club(p["token"])
+    ctx = {"seed": c["seed"] if c else DEFAULT_SEED, "r": gen.region(c["seed"] if c else DEFAULT_SEED, c["district"] if c else "w"),
+           "trail": [], "club": c, "error": error, "note": note, "p": p, "value": accounts.sale_value(c) if c else 0}
+    return templates.TemplateResponse(request, "account.html", ctx, status_code=400 if error else 200)
+
+
+@app.get("/account")
+def account_page(request: Request):
+    return account_view(request)
+
+
+@app.post("/account/{action}")
+async def account_action(request: Request, action: str):
+    p = me(request)
+    if not p:
+        return RedirectResponse("/login?next=/account", status_code=303)
+    f = await request.form()
+    try:
+        if action == "sell":
+            price = accounts.sell(p)
+            return account_view(request, note=f"Club sold for {money(price)}. You can found a new club with it.")
+        if action == "fresh":
+            accounts.fresh_start(p)
+            return account_view(request, note="A fresh start: found a new club whenever you like.")
+        if action == "password":
+            if f.get("new", "") != f.get("new2", ""):
+                raise game.GameError("The two new passwords don't match.")
+            accounts.change_password(p, f.get("old", ""), f.get("new", ""))
+            return logged_in(RedirectResponse("/account", status_code=303), accounts.new_session(p["id"]), request)
+        raise HTTPException(404)
+    except game.GameError as e:
+        return account_view(request, error=str(e))
+
+
+# ---- admin ----
+
+def admin_view(request: Request, error: str | None = None, note: str | None = None):
+    p = me(request)
+    if not p or not p["is_admin"]:
+        raise HTTPException(404)
+    ctx = {"seed": DEFAULT_SEED, "r": gen.region(DEFAULT_SEED, "w"), "trail": [], "club": game.club(p["token"]),
+           "error": error, "note": note, **accounts.admin_overview(),
+           "managers": {w["seed"]: tick.managers(w["seed"]) for w in game.run("SELECT seed FROM world")}}
+    return templates.TemplateResponse(request, "admin.html", ctx, status_code=400 if error else 200)
+
+
+@app.get("/admin")
+def admin_page(request: Request):
+    return admin_view(request)
+
+
+@app.post("/admin/{action}")
+async def admin_action(request: Request, action: str):
+    p = me(request)
+    if not p or not p["is_admin"]:
+        raise HTTPException(404)
+    f = await request.form()
+    try:
+        if action == "tick":
+            r = tick.tick(f.get("seed", ""))
+            return admin_view(request, note=f"World {r.get('seed')} moved on: {r}")
+        if action == "assign":
+            accounts.assign(int(f.get("club") or 0), f.get("username", ""))
+        elif action == "ai":
+            accounts.to_ai(int(f.get("club") or 0))
+        elif action == "admin":
+            accounts.make_admin(f.get("username", ""), f.get("on") == "1")
+        elif action == "password":
+            accounts.set_password(f.get("username", ""), f.get("password", ""))
+        else:
+            raise HTTPException(404)
+    except (game.GameError, ValueError) as e:
+        return admin_view(request, error=str(e))
+    return admin_view(request, note="Done.")
+
+
+@app.post("/club/ready")
+def ready(request: Request, on: int = Form(1)):
+    c = my_club(request)
+    if not c:
+        return no_club()
+    tick.set_ready(c["id"], bool(on))
+    return RedirectResponse("/club", status_code=303)
 
 
 @app.post("/w/{seed}/{rid}/scout")
@@ -284,16 +445,21 @@ def no_club():
     return RedirectResponse(f"/w/{DEFAULT_SEED}", status_code=303)
 
 
+@app.middleware("http")
+async def need_login(request: Request, call_next):
+    """Club pages need an account."""
+    if request.url.path.startswith("/club") and not me(request):
+        return RedirectResponse(f"/login?next={request.url.path}", status_code=303)
+    return await call_next(request)
+
+
 def overview(request: Request, error: str | None = None):
     c = my_club(request)
     if not c:
         return no_club()
     ctx = club_ctx(request, c, error)
-    nt = tick.next_tick()
-    left = nt - datetime.now(nt.tzinfo)
-    ctx.update(diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
-               squad_size=len(game.squad(c)), owner=finance._owner_cash(c), dev=DEV, tick_hour=tick.TICK_HOUR_UTC,
-               next_in=f"{left.seconds // 3600}h {left.seconds % 3600 // 60}m", lg=league.club_league(c),
+    ctx.update(managers=tick.managers(c["seed"]), diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
+               squad_size=len(game.squad(c)), owner=finance._owner_cash(c), dev=DEV, lg=league.club_league(c),
                next_match=league.next_fixture(c), matches=engine.recent(c["id"]), form=matchday.form(c))
     return templates.TemplateResponse(request, "club.html", ctx, status_code=400 if error else 200)
 

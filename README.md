@@ -48,8 +48,9 @@ cd ../..
 .venv/Scripts/python -m pytest      # tests use a tiny built-in world, no downloads needed
 ```
 
-Open http://localhost:8001. The world moves on once a day (`python -m world.tick`, a systemd timer on the server);
-run the web app with `FUSSBALL_DEV=1` to get a button that runs the tick on demand. Matches and leagues: [MATCHES.md](MATCHES.md). Changing the seed in the top bar re-rolls the football stats and people, not the map.
+Open http://localhost:8001. Players sign up with a username and password (one club each). The week moves on when every manager in the world
+is ready (`world/tick.py`); admins see all accounts at /admin (`python -m world.accounts admin <username>`).
+Run the web app with `FUSSBALL_DEV=1` to get a button that moves the week on by itself. Matches and leagues: [MATCHES.md](MATCHES.md). Changing the seed in the top bar re-rolls the football stats and people, not the map.
 
 ## Deploy
 

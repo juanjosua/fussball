@@ -1,9 +1,9 @@
 # Matches, leagues and the world clock v0.1
 
-Decisions made with the project owner on 2026-11-29:
+Decisions made with the project owner on 2026-11-29 (time model changed on 2026-11-30):
 
-- **Shared clock.** Every world (seed) has one calendar. The world moves on by itself: one game week per real day,
-  at a fixed time (12:00 UTC). Managers act between ticks. Human clubs in the same area meet each other in the same
+- **Shared clock, moved on by agreement.** Every world (seed) has one calendar. The week moves on when every manager
+  with an account in that world says they're ready (an admin can also move it on). Managers act between weeks. Human clubs in the same area meet each other in the same
   leagues; absent managers' teams still play, with their main tactic (the assistant fills gaps).
 - **Minute-by-minute text matches.** A simulation of chances, tackles, fouls, cards, injuries, substitutions and goals
   driven by the players, their roles, the tactics, fitness, sharpness, morale and familiarity. Shown as commentary

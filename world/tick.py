@@ -1,10 +1,12 @@
-"""The world clock: every world (seed) moves on one game week per real day, for every club in it.
+"""The world clock: a world (seed) moves on one game week at a time, for every club in it at once.
 
-    python -m world.tick              # every world that has clubs
-    python -m world.tick --seed demo  # one world
+The week moves on when every manager with an account in that world has said they're ready (set_ready); an admin
+can also move a world on. It can be run by hand too:
 
-Run daily by a systemd timer on the server (deploy/fussball-tick.timer, 12:00 UTC). A failing club is logged and
-skipped (its week rolls back and it catches up next time) so one bad club can't stop the world.
+    python -m world.tick --seed fussball
+
+A failing club is logged and skipped (its week rolls back and it catches up next time) so one bad club can't stop
+the world.
 """
 import argparse
 import logging
@@ -69,11 +71,29 @@ def tick(seed: str) -> dict:
         except Exception:
             log.error("AI upkeep failed in week %s:\n%s", week, traceback.format_exc())
         game.run("UPDATE club SET week = ? WHERE seed = ? AND ai = 1", (week + 1, seed))  # AI clubs keep the calendar
+        game.run("UPDATE club SET ready = 0 WHERE seed = ?", (seed,))  # everyone gets a say on the next week
         game.run("UPDATE world SET week = week + 1, last_tick = ? WHERE seed = ?",
                  (datetime.now(timezone.utc).isoformat(timespec="seconds"), seed))
     finally:
         game.run("UPDATE world SET ticking = NULL WHERE seed = ?", (seed,))
     return {"seed": seed, "week": week, "clubs": done, "failed": failed}
+
+
+def managers(seed: str) -> list:
+    """The human clubs that have a say in when the week moves on: those run by an account."""
+    return game.run("""SELECT c.*, p.username FROM club c JOIN person p ON p.id = c.owner
+                       WHERE c.seed = ? AND c.ai = 0 AND p.username IS NOT NULL ORDER BY c.name""", (seed,))
+
+
+def set_ready(club_id: int, on: bool) -> dict | None:
+    """A manager says he's done (or not) with this week. When every manager in the world is ready, the week is
+    played straight away. Returns the tick's result if it ran."""
+    game.run("UPDATE club SET ready = ? WHERE id = ?", (int(on), club_id))
+    seed = game.club_by_id(club_id)["seed"]
+    ms = managers(seed)
+    if on and ms and all(m["ready"] for m in ms):
+        return tick(seed)
+    return None
 
 
 def tick_all() -> list[dict]:

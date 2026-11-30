@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Sign up{% endblock %}
+{% block heading %}<h1>Sign up</h1><div class="level" style="text-transform:none">A username and a password: play from any device.</div>{% endblock %}
+{% block content %}
+  <div class="panel" style="max-width:420px">
+    <form method="post" action="/signup" style="display:grid; gap:8px">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label>Username<br><input name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" autocomplete="username"></label>
+      <label>Password (8 characters or more)<br><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+      <label>Password again<br><input name="password2" type="password" required minlength="8" autocomplete="new-password"></label>
+      <div><button>Create account</button></div>
+    </form>
+    <p class="muted">One club per account. If this browser already has a club from before accounts, signing up here keeps it.
+      Already have an account? <a href="/login?next={{ next }}">Log in</a>.</p>
+  </div>
+{% endblock %}

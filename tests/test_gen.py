@@ -39,6 +39,34 @@ _game.secrets.token_urlsafe = lambda n=24: f"test-token-{next(_tokens)}"  # rand
 S = "test"
 
 
+def web_for(tok):
+    """A test browser logged in as the person with this token."""
+    from fastapi.testclient import TestClient
+    from world import accounts, game
+    from world.web import app
+    pid = game.person(tok)["id"]
+    return TestClient(app, cookies={"session": accounts.new_session(pid)})
+
+
+_users = itertools.count(1)
+
+
+def signed_up():
+    """A test browser with a fresh account."""
+    from fastapi.testclient import TestClient
+    from world.web import app
+    c = TestClient(app)
+    r = c.post("/signup", data={"username": f"user{next(_users)}", "password": "secret123", "password2": "secret123"},
+               follow_redirects=False)
+    assert r.status_code == 303
+    return c
+
+
+def tok_of(c):
+    from world import accounts
+    return accounts.person_for_session(c.cookies["session"])["token"]
+
+
 def test_hierarchy_and_names():
     assert gen.region(S, "w").name == "Fusstopia"
     assert [a.name for a in gen.ancestors(S, "d2")] == ["Fusstopia", "Asia", "Indonesia", "West Java", "Bandung"]
@@ -124,11 +152,11 @@ def test_scouting_flow():
     from fastapi.testclient import TestClient
     from world import game
     from world.web import app
-    c = TestClient(app)
+    c = signed_up()
     assert c.post("/w/demo/d2/scout").status_code == 400  # no club yet
     assert c.post("/w/demo/d2/found", data={"name": "x"}).status_code == 400  # name too short
     r = c.post("/w/demo/d2/found", data={"name": "PS Lembang"}, follow_redirects=False)
-    assert r.status_code == 303 and "club" in r.cookies
+    assert r.status_code == 303 and game.club(tok_of(c))["name"] == "PS Lembang"
     assert "PS Lembang" in c.get("/club").text
     total = len(gen.footballers("demo", "d2"))
     c.post("/w/demo/d2/scout")
@@ -136,20 +164,20 @@ def test_scouting_flow():
     page = c.get("/w/demo/d2").text
     assert f"Found {found} of {total}" in page
     assert c.post("/w/demo/d3/scout").status_code == 400  # another city
-    pid = game.reports(game.club(c.cookies["club"]), "d2")[0]["id"]
+    pid = game.reports(game.club(tok_of(c)), "d2")[0]["id"]
     assert c.get(f"/w/demo/p/{pid}").status_code == 200
-    unseen = next(p["id"] for p in gen.footballers("demo", "d1") if game.looks_at(game.club(c.cookies["club"]), p["id"]) == 0)
+    unseen = next(p["id"] for p in gen.footballers("demo", "d1") if game.looks_at(game.club(tok_of(c)), p["id"]) == 0)
     assert c.get(f"/w/demo/p/{unseen}").status_code == 404  # not scouted yet
     c.post(f"/w/demo/p/{pid}/watch")
-    me = game.club(c.cookies["club"])
+    me = game.club(tok_of(c))
     assert game.looks_at(me, pid) == 2 and me["scout_days"] == game.SCOUT_DAYS - 2
     for _ in range(game.SCOUT_DAYS - 2):  # the manager's other days
         c.post("/w/demo/d1/scout")
     assert c.post("/w/demo/d1/scout").status_code == 400  # out of days
-    finance.next_week(game.club(c.cookies["club"]))  # a new club has no money...
-    me = game.club(c.cookies["club"])
+    finance.next_week(game.club(tok_of(c)))  # a new club has no money...
+    me = game.club(tok_of(c))
     assert me["credit"] < 600 and any("BOUNCED" in d["text"] for d in finance.diary_for(me, 1))  # ...so bills bounce
-    me = game.club(c.cookies["club"])
+    me = game.club(tok_of(c))
     assert me["week"] == 2 and me["scout_days"] == game.SCOUT_DAYS
     other = TestClient(app)
     assert other.get(f"/w/demo/p/{pid}").status_code == 404  # scouting knowledge is per club
@@ -159,13 +187,13 @@ def test_signing():
     from fastapi.testclient import TestClient
     from world import game, players
     from world.web import app
-    a, b = TestClient(app), TestClient(app)
+    a, b = signed_up(), signed_up()
     a.post("/w/demo/d1/found", data={"name": "Bandung Utama"})
     b.post("/w/demo/d1/found", data={"name": "Bandung Raya"})
     a.post("/club/business/money", data={"kind": "equity", "amount": "3000"})
     a.post("/w/demo/d1/scout")
     b.post("/w/demo/d1/scout")
-    ca, cb = game.club(a.cookies["club"]), game.club(b.cookies["club"])
+    ca, cb = game.club(tok_of(a)), game.club(tok_of(b))
     seen_a = {p["id"] for p in game.reports(ca)}
     both = [pid for pid in seen_a if game.looks_at(cb, pid)]
     pid = max(both or seen_a, key=lambda x: gen.footballer("demo", x)["overall"])
@@ -185,25 +213,25 @@ def test_signing():
     if ask > 2000 and kind != "pro":  # low offer is refused, and he won't talk again this week
         assert a.post(f"/w/demo/p/{pid}/offer", data=terms(ask - 1500)).status_code == 400
         assert a.post(f"/w/demo/p/{pid}/offer", data=terms(wage)).status_code == 400
-        finance.next_week(game.club(a.cookies["club"]))
-        ca = game.club(a.cookies["club"])
+        finance.next_week(game.club(tok_of(a)))
+        ca = game.club(tok_of(a))
     r = a.post(f"/w/demo/p/{pid}/offer", data=terms(wage), follow_redirects=False)
     assert r.status_code == 303 and game.signed_by("demo", pid)["club"] == ca["id"]
     assert game.signed_by("demo", pid)["type"] == kind and players.state("demo", pid)
     assert p["name"] in a.get("/club/team").text and str(p["overall"]) in a.get(f"/w/demo/p/{pid}").text
     if game.looks_at(cb, pid):  # the other manager can't sign him now
         assert b.post(f"/w/demo/p/{pid}/offer", data={"type": "pro", "wage": "1000", "weeks": "52"}).status_code == 400
-    ca = game.club(a.cookies["club"])
+    ca = game.club(tok_of(a))
     expected = ca["balance"] + sum(i[2] for i in finance.weekly_items(ca))
-    finance.next_week(game.club(a.cookies["club"]))
-    ca = game.club(a.cookies["club"])
+    finance.next_week(game.club(tok_of(a)))
+    ca = game.club(tok_of(a))
     assert ca["balance"] == expected
     assert finance.totals(ca, ca["week"] - 1, ca["week"] - 1).get("player_wages", 0) == -wage
     cost = players.release_cost(ca, pid)
     a.post(f"/w/demo/p/{pid}/release")
     assert game.signed_by("demo", pid) is None
     if cost:
-        assert finance.totals(game.club(a.cookies["club"]), 1, 10 ** 6)["player_compensation"] == -cost
+        assert finance.totals(game.club(tok_of(a)), 1, 10 ** 6)["player_compensation"] == -cost
 
 
 def test_contract_terms_and_mood():
@@ -247,31 +275,31 @@ def test_contract_terms_and_mood():
     assert game.signed_by("demo", pid) is None and players.state("demo", pid)  # his state stays with him
     from fastapi.testclient import TestClient
     from world.web import app
-    assert TestClient(app, cookies={"club": tok}).get(f"/w/demo/p/{pid}").status_code == 200
+    assert web_for(tok).get(f"/w/demo/p/{pid}").status_code == 200
 
 
 def test_owner_money_and_ledger():
     from fastapi.testclient import TestClient
     from world import game
     from world.web import app
-    c = TestClient(app)
+    c = signed_up()
     c.post("/w/demo/d3/found", data={"name": "Cimahi FC"})
-    club, me = game.club(c.cookies["club"]), game.person(c.cookies["club"])
+    club, me = game.club(tok_of(c)), game.person(tok_of(c))
     assert club["balance"] == 0 and me["cash"] == game.round5(game.local_income("demo", "d3") * 300)
     assert club["members"] > 0 and club["member_fee"] == finance.default_member_fee("demo", "d3")
     assert c.post("/club/business/money", data={"kind": "equity", "amount": str(me["cash"] / 100 + 1)}).status_code == 400
     c.post("/club/business/money", data={"kind": "equity", "amount": "500"})
     c.post("/club/business/money", data={"kind": "loan", "amount": "1000"})
     c.post("/club/business/owner-rate", data={"rate": "5"})
-    club = game.club(c.cookies["club"])
+    club = game.club(tok_of(c))
     assert club["balance"] == 150000 and club["owner_debt"] == 100000 and club["owner_rate"] == 500
-    assert game.person(c.cookies["club"])["cash"] == me["cash"] - 150000
+    assert game.person(tok_of(c))["cash"] == me["cash"] - 150000
     assert c.post("/club/business/money", data={"kind": "repay", "amount": "1001"}).status_code == 400  # owes 1000
     assert c.post("/club/business/money", data={"kind": "dividend", "amount": "1"}).status_code == 400  # no profit yet
     c.post("/club/business/money", data={"kind": "repay", "amount": "200"})
     for _ in range(3):
-        finance.next_week(game.club(c.cookies["club"]))
-    club = game.club(c.cookies["club"])
+        finance.next_week(game.club(tok_of(c)))
+    club = game.club(tok_of(c))
     rows = finance.ledger(club, 1000)
     assert rows[0]["balance"] == club["balance"]  # the ledger explains the balance
     assert sum(r["amount"] for r in rows) == club["balance"]
@@ -454,7 +482,7 @@ def test_facilities_and_businesses():
     assert bank_sheet_ok(c)
     from fastapi.testclient import TestClient
     from world.web import app
-    web = TestClient(app, cookies={"club": tok})
+    web = web_for(tok)
     for page in ("", "/bank", "/property", "/facilities"):
         r = web.get("/club/business" + page)
         assert r.status_code == 200, page
@@ -510,7 +538,7 @@ def test_sponsorship():
     assert "walked away" in sponsors.counter(game.club(tok), o["id"], o["max_fee"] * 2)
     from fastapi.testclient import TestClient
     from world.web import app
-    assert TestClient(app, cookies={"club": tok}).get("/club/business/sponsors").status_code == 200
+    assert web_for(tok).get("/club/business/sponsors").status_code == 200
     assert sum(r["amount"] for r in finance.ledger(game.club(tok), 10 ** 6)) == game.club(tok)["balance"]
 
 
@@ -560,7 +588,7 @@ def test_stock_market():
     assert sum(r["amount"] for r in finance.ledger(c, 10 ** 6)) == c["balance"]
     from fastapi.testclient import TestClient
     from world.web import app
-    assert TestClient(app, cookies={"club": tok}).get("/club/business/market").status_code == 200
+    assert web_for(tok).get("/club/business/market").status_code == 200
 
 
 def test_staff_hiring_and_scouts():
@@ -613,7 +641,7 @@ def test_staff_hiring_and_scouts():
     assert finance.totals(game.club(tok), 1, 10 ** 6)["staff_compensation"] < 0
     from fastapi.testclient import TestClient
     from world.web import app
-    web = TestClient(app, cookies={"club": tok})
+    web = web_for(tok)
     assert web.get("/club/team/staff").status_code == 200 and web.get("/club/team").status_code == 200
     assert sum(r["amount"] for r in finance.ledger(game.club(tok), 10 ** 6)) == game.club(tok)["balance"]
 
@@ -658,7 +686,7 @@ def test_training_develops_and_respects_contracts():
     assert players.true_player("demo", young["id"])["age"] == age + 1
     from fastapi.testclient import TestClient
     from world.web import app
-    web = TestClient(app, cookies={"club": tok})
+    web = web_for(tok)
     assert web.get("/club/team/training").status_code == 200
     form = {f"s{d}{s}": "none" for d in range(7) for s in range(3)} | {"s12": "technique", "i12": "high"}
     assert web.post("/club/training/plan", data=form, follow_redirects=False).status_code == 303
@@ -716,7 +744,7 @@ def test_tactics():
     assert gone not in tactics.get(game.club(tok), dup)["lineup"].values()
     from fastapi.testclient import TestClient
     from world.web import app
-    web = TestClient(app, cookies={"club": tok})
+    web = web_for(tok)
     assert web.get("/club/team/tactics").status_code == 200
     r = web.post("/club/tactics/save", data={"tid": str(dup), "formation": "4-3-3", "width": "wide"}, follow_redirects=False)
     assert r.status_code == 303 and tactics.get(game.club(tok), dup)["formation"] == "4-3-3"
@@ -771,7 +799,7 @@ def test_academy():
     assert not academy.youths(game.club(tok))
     from fastapi.testclient import TestClient
     from world.web import app
-    web = TestClient(app, cookies={"club": tok})
+    web = web_for(tok)
     assert web.get("/club/team/academy").status_code == 200 and web.get(f"/w/demo/p/{boy['id']}").status_code == 200
     assert web.get("/club/team").status_code == 200 and web.get("/club/team/tactics").status_code == 200
 
@@ -797,7 +825,9 @@ def test_world_clock():
     assert tick.next_tick(noon.replace(hour=13)).day == 2
     from fastapi.testclient import TestClient
     from world.web import app
-    assert TestClient(app).post("/club/next-week").status_code == 404  # no manual weeks outside development
+    assert TestClient(app).post("/club/next-week", follow_redirects=False).status_code == 303  # log in first
+    assert web_for(game.club_by_id(a["id"])["token"] and game.run("SELECT token FROM person WHERE id = ?", (a["owner"],))[0][0]).post(
+        "/club/next-week").status_code == 404  # no manual weeks outside development
 
 
 def test_leagues_and_fixtures():
@@ -836,7 +866,7 @@ def test_leagues_and_fixtures():
     assert league.club_league(game.club_by_id(late["id"])) is None
     from fastapi.testclient import TestClient
     from world.web import app
-    web = TestClient(app, cookies={"club": tok})
+    web = web_for(tok)
     assert web.get(f"/w/{seed}/league/{lg['id']}").status_code == 200
     assert web.get(f"/w/{seed}/club/{first_ai['id']}").status_code == 200
     assert lg["name"] in web.get(f"/w/{seed}/d1").text and lg["name"] in web.get("/club").text
@@ -975,7 +1005,7 @@ def test_season_end_promotion_and_qualifier():
             assert t["winner"] in [k["id"] for k in league.members(lg["id"], 2)]
     from fastapi.testclient import TestClient
     from world.web import app
-    web = TestClient(app, cookies={"club": tok})
+    web = web_for(tok)
     assert web.get(f"/w/{seed}/league/{lg['id']}?season=1").status_code == 200
     assert web.get(f"/w/{seed}/league/{lg['id']}?season=2").status_code == 200
     assert web.get(f"/w/{seed}/league/{up['id']}?season=1").status_code == 200
@@ -1042,3 +1072,77 @@ def test_ai_clubs_train_renew_and_sign():
     # the tick runs AI upkeep without errors
     r = tick.tick(seed)
     assert r["failed"] == 0
+
+
+def test_accounts_sessions_and_one_club():
+    from fastapi.testclient import TestClient
+    from world import accounts, game
+    from world.web import app
+    anon = TestClient(app)
+    assert anon.get("/club", follow_redirects=False).headers["location"].startswith("/login")
+    assert anon.post("/w/demo/d1/found", data={"name": "Nope FC"}, follow_redirects=False).headers["location"].startswith("/signup")
+    # sign up, found a club, then log in from a second device and see the same club
+    phone = TestClient(app)
+    assert phone.post("/signup", data={"username": "Juan_1", "password": "longenough", "password2": "longenough"},
+                      follow_redirects=False).status_code == 303
+    assert phone.post("/w/demo/d2/found", data={"name": "Same Club FC"}, follow_redirects=False).status_code == 303
+    pc = TestClient(app)
+    assert pc.post("/login", data={"username": "juan_1", "password": "wrong-one"}).status_code == 400
+    assert pc.post("/login", data={"username": "juan_1", "password": "longenough"}, follow_redirects=False).status_code == 303
+    assert "Same Club FC" in pc.get("/club").text
+    assert TestClient(app).post("/signup", data={"username": "juan_1", "password": "longenough", "password2": "longenough"}).status_code == 400
+    # one club per account
+    assert pc.post("/w/demo/d1/found", data={"name": "Second Club"}).status_code == 400
+    p = accounts.by_username("juan_1")
+    assert p["pw"].startswith("scrypt$") and "longenough" not in p["pw"]
+    # selling: the club plays on as an AI club, the money goes to the owner, a new club can be founded
+    c = game.club(p["token"])
+    value = accounts.sale_value(c)
+    cash = p["cash"]
+    assert pc.post("/account/sell").status_code == 200
+    assert game.club_by_id(c["id"])["ai"] == 1 and game.club(p["token"]) is None
+    assert accounts.by_username("juan_1")["cash"] == cash + value
+    assert pc.post("/w/demo/d3/found", data={"name": "Next Club"}, follow_redirects=False).status_code == 303
+    assert accounts.by_username("juan_1")["cash"] == cash + value  # no second founder's savings after a sale
+    # fresh start: everything goes, the next club gets founder's savings again
+    pc.post("/account/fresh")
+    assert accounts.by_username("juan_1")["cash"] == 0 and accounts.by_username("juan_1")["had_club"] == 0
+    # logging out ends the session
+    pc.post("/logout")
+    assert pc.get("/club", follow_redirects=False).status_code == 303
+    # a browser from before accounts keeps its club by signing up
+    legacy = game.found_club("demo", "d1", "Legacy FC")
+    old = TestClient(app, cookies={"club": legacy})
+    old.post("/signup", data={"username": "oldtimer", "password": "longenough", "password2": "longenough"})
+    assert game.club(accounts.by_username("oldtimer")["token"])["name"] == "Legacy FC"
+    # lockout after too many wrong passwords
+    for _ in range(accounts.MAX_FAILED):
+        TestClient(app).post("/login", data={"username": "oldtimer", "password": "nope-nope"})
+    assert "Too many" in TestClient(app).post("/login", data={"username": "oldtimer", "password": "longenough"}).text
+
+
+def test_ready_up_and_admin():
+    from fastapi.testclient import TestClient
+    from world import accounts, game, tick
+    from world.web import app
+    seed = "readyworld"
+    a, b = signed_up(), signed_up()
+    a.post(f"/w/{seed}/d1/found", data={"name": "Ready A"})
+    b.post(f"/w/{seed}/d2/found", data={"name": "Ready B"})
+    week = tick.world_week(seed)
+    a.post("/club/ready", data={"on": "1"})
+    assert tick.world_week(seed) == week and "Waiting for: Ready B" in a.get("/club").text
+    b.post("/club/ready", data={"on": "1"})
+    assert tick.world_week(seed) == week + 1  # everyone ready: the week was played
+    assert all(not m["ready"] for m in tick.managers(seed))
+    # admin
+    assert a.get("/admin").status_code == 404
+    accounts.make_admin(accounts.person_for_session(a.cookies["session"])["username"])
+    page = a.get("/admin")
+    assert page.status_code == 200 and "Ready A" in page.text and "Ready B" in page.text
+    a.post("/admin/tick", data={"seed": seed})
+    assert tick.world_week(seed) == week + 2
+    b_user = accounts.person_for_session(b.cookies["session"])["username"]
+    a.post("/admin/password", data={"username": b_user, "password": "brandnewpw"})
+    assert b.get("/club", follow_redirects=False).status_code == 303  # logged out everywhere
+    assert TestClient(app).post("/login", data={"username": b_user, "password": "brandnewpw"}, follow_redirects=False).status_code == 303

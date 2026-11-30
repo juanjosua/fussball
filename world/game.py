@@ -176,6 +176,17 @@ MIGRATIONS = [
     CREATE TABLE promotion_entry (league INTEGER NOT NULL, season INTEGER NOT NULL, club INTEGER NOT NULL, PRIMARY KEY (league, season, club));
     CREATE TABLE promoted (league INTEGER NOT NULL, season INTEGER NOT NULL, club INTEGER NOT NULL, PRIMARY KEY (league, season, club));
     CREATE TABLE qualifier_entry (league INTEGER NOT NULL, season INTEGER NOT NULL, club INTEGER NOT NULL, PRIMARY KEY (league, season, club));""",
+    """ALTER TABLE person ADD COLUMN username TEXT;
+    CREATE UNIQUE INDEX person_username ON person(username) WHERE username IS NOT NULL;
+    ALTER TABLE person ADD COLUMN pw TEXT;
+    ALTER TABLE person ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE person ADD COLUMN failed INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE person ADD COLUMN locked_until REAL;
+    ALTER TABLE person ADD COLUMN had_club INTEGER NOT NULL DEFAULT 0;
+    UPDATE person SET had_club = 1 WHERE id IN (SELECT owner FROM club WHERE owner IS NOT NULL);
+    CREATE TABLE session (token TEXT PRIMARY KEY, person INTEGER NOT NULL, created REAL NOT NULL);
+    CREATE INDEX session_person ON session(person);
+    ALTER TABLE club ADD COLUMN ready INTEGER NOT NULL DEFAULT 0;""",
 ]
 
 _lock = threading.RLock()
@@ -292,8 +303,9 @@ def round5(cents: float) -> int:
 
 
 def found_club(seed: str, district: str, name: str, token: str | None = None) -> str:
-    """Found a club owned and managed by this browser's person (created if new). Returns the person's token.
-    A new founder brings personal savings worth three years of local income; the club starts with nothing."""
+    """Found a club owned and managed by this account's person (created if new, for scripts and tests). Returns the
+    person's token. A first-time founder brings personal savings worth three years of local income (someone who
+    sold a club brings the proceeds instead); the club starts with nothing."""
     from world import finance  # finance builds on this module
     name = " ".join(name.split())
     if not 3 <= len(name) <= 40:
@@ -305,8 +317,10 @@ def found_club(seed: str, district: str, name: str, token: str | None = None) ->
         raise GameError("You already run a club.")
     if not me:
         token = secrets.token_urlsafe(24)
-        run("INSERT INTO person (token, cash) VALUES (?, ?)", (token, round5(local_income(seed, district) * 3 * 100)))
+        run("INSERT INTO person (token, cash) VALUES (?, 0)", (token,))
         me = person(token)
+    if not me["had_club"]:
+        run("UPDATE person SET cash = cash + ?, had_club = 1 WHERE id = ?", (round5(local_income(seed, district) * 3 * 100), me["id"]))
     from world import tick
     run("""INSERT INTO club (token, seed, district, name, scout_days, balance, owner, manager, member_fee, wage_budget, week)
            VALUES (?,?,?,?,?,0,?,?,?,?,?)""",

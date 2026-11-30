@@ -31,7 +31,10 @@
   {% if clubs %}
   <h2>Football here</h2>
   <p>About {{ players_total }} people play football in {{ r.name }}.</p>
-  {% if not club %}
+  {% if not club and not current_user(request) %}
+  <div class="panel"><b>Want a club here?</b> <a href="/signup?next=/w/{{ seed }}/{{ r.id }}">Sign up</a> or
+    <a href="/login?next=/w/{{ seed }}/{{ r.id }}">log in</a> first: a username and password, so you can play from any device.</div>
+  {% elif not club %}
   <div class="panel">
     <b>Found your club here.</b> Start with no players and scout the locals of {{ trail[-1].name }}.
     <form method="post" action="/w/{{ seed }}/{{ r.id }}/found" style="margin-top:8px">

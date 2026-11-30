@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Account{% endblock %}
+{% block heading %}<h1>{{ p.username }}</h1><div class="level" style="text-transform:none">Your account{{ " · admin" if p.is_admin }}</div>{% endblock %}
+{% block content %}
+  <section class="stats">
+    <div class="stat"><span>Club</span><b style="text-transform:none">{% if club %}<a href="/club">{{ club.name }}</a>{% else %}none{% endif %}</b></div>
+    <div class="stat"><span>Personal cash</span><b>{{ p.cash | money }}</b></div>
+  </section>
+  {% if club %}
+  <div class="grid2">
+    <div class="panel">
+      <h3>Sell the club</h3>
+      <p class="muted">An investor buys it for {{ value | money }}: its net worth, goodwill from members and reputation, and
+        whatever the club owes you. The money is yours to found a new club with; the club plays on, run by the game.</p>
+      <form method="post" action="/account/sell" data-confirm="Sell {{ club.name }} for {{ value | money }}? This cannot be undone." onsubmit="return confirm(this.dataset.confirm)"><button>Sell for {{ value | money }}</button></form>
+    </div>
+    <div class="panel">
+      <h3>Fresh start</h3>
+      <p class="muted">Walk away from everything: the club passes to the game, your personal cash and shares are gone, and
+        your next club starts like a first one (with a founder's savings).</p>
+      <form method="post" action="/account/fresh" data-confirm="Give up {{ club.name }} and start again from nothing? This cannot be undone." onsubmit="return confirm(this.dataset.confirm)"><button>Start fresh</button></form>
+    </div>
+  </div>
+  {% else %}
+  <div class="panel">No club yet. Pick a district in <a href="/w/{{ seed }}">the world</a> and found one.
+    {% if p.had_club %}You will found it with your personal cash.{% else %}As a first-time founder you bring savings worth three years of local income.{% endif %}</div>
+  {% endif %}
+  <div class="panel" style="max-width:420px">
+    <h3>Change password</h3>
+    <form method="post" action="/account/password" style="display:grid; gap:8px">
+      <label>Current password<br><input name="old" type="password" required autocomplete="current-password"></label>
+      <label>New password<br><input name="new" type="password" required minlength="8" autocomplete="new-password"></label>
+      <label>New password again<br><input name="new2" type="password" required minlength="8" autocomplete="new-password"></label>
+      <div><button>Change password</button></div>
+    </form>
+    <p class="muted">Changing it logs you out on your other devices.</p>
+  </div>
+{% endblock %}
