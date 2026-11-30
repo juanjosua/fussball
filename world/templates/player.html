@@ -133,6 +133,18 @@
   </section>
   {% endif %}
 
+  {% if career or moves %}
+  <h2>Career</h2>
+  {% if career %}
+  <div class="scroll"><table>
+    <thead><tr><th>Season</th><th>Club</th><th class="n">Apps</th><th class="n">Goals</th><th class="n">Assists</th><th class="n">Avg rating</th></tr></thead>
+    <tbody>{% for x in career %}<tr><td>{{ x.season }}</td><td><a href="/w/{{ seed }}/club/{{ x.club }}">{{ x.club_name }}</a></td>
+      <td class="n">{{ x.apps }}</td><td class="n">{{ x.goals }}</td><td class="n">{{ x.assists }}</td>
+      <td class="n">{{ '%.2f' % (x.rating_sum / x.apps) if x.apps else "" }}</td></tr>{% endfor %}</tbody>
+  </table></div>{% endif %}
+  {% for b in moves %}<p class="muted">{{ when(b.week, 1)[:-4] }}: {{ "loaned" if b.kind == "loan" else "moved" }} from {{ b.seller_name }} to {{ b.buyer_name }}{% if b.fee %} ({{ b.fee | money }}){% endif %}.</p>{% endfor %}
+  {% endif %}
+
   <h2>Attributes{% if not mine %} (scout estimates){% endif %}</h2>
   <div class="scroll"><table>
     <thead><tr><th>Attribute</th><th>{{ "Value" if mine else "Estimate" }}</th></tr></thead>

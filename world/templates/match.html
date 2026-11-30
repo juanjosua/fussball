@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ d.home.name }} {{ d.home.goals }}-{{ d.away.goals }} {{ d.away.name }}{% endblock %}
 {% block heading %}<h1 style="font-size:1.6rem">{{ d.home.name }} {{ d.home.goals }} - {{ d.away.goals }} {{ d.away.name }}</h1>
-<div class="level" style="text-transform:none">{{ m.kind | capitalize }} · {{ when(m.week, 6)[:-4] }} · {{ d.weather }} · {{ d.minutes }} minutes</div>{% endblock %}
+<div class="level" style="text-transform:none">{{ "Derby · " if d.derby }}{{ m.kind | capitalize }} · {{ when(m.week, 6)[:-4] }} · {{ d.weather }} · {{ d.minutes }} minutes</div>{% endblock %}
 {% block content %}
   {% set icons = {"goal": "⚽", "yellow": "🟨", "red": "🟥", "sub": "🔁", "injury": "✚", "penalty": "!", "pen_miss": "✗", "save": "🧤", "post": "|", "chance": "»"} %}
   <div class="panel" id="replay" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center">

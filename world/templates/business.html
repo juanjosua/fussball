@@ -77,6 +77,13 @@
     </div>
   </div>
 
+  {% if balance_points %}
+  <h2>Club balance over the last year</h2>
+  <div class="panel"><svg viewBox="0 0 600 90" style="width:100%; height:110px" preserveAspectRatio="none" aria-label="Balance over time">
+    <polyline points="{{ balance_points }}" fill="none" stroke="#18462c" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+    <span class="muted">Lowest {{ balance_range[0] | money }}, highest {{ balance_range[1] | money }}.</span></div>
+  {% endif %}
+
   <h2>Balance sheet</h2>
   <div class="grid2">
     <div class="scroll"><table>

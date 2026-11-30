@@ -35,7 +35,8 @@
     <h3>Football</h3>
     {% if lg %}The club plays in the <a href="/w/{{ seed }}/league/{{ lg.id }}">{{ lg.name }}</a>.
       {% if next_match %}Next match: {{ when(next_match.week, 6)[:-4] }} (Saturday),
-        {{ next_match.home_name }} v {{ next_match.away_name }}.{% endif %}
+        {{ next_match.home_name }} v {{ next_match.away_name }}{{ " (a derby!)" if next_derby }}.
+        <span class="muted">On paper: home {{ next_odds.home }}%, draw {{ next_odds.draw }}%, away {{ next_odds.away }}%.</span>{% endif %}
       {% if form %}Form (latest first): <b>{{ form | join(" ") }}</b>.{% endif %}
       {% if cup %}<br>Cup: <a href="/w/{{ seed }}/cup/{{ cup.id }}">{{ cup.name }}</a>{% if cup.winner == club.id %} 🏆 winners!{% endif %}{% endif %}
     {% elif wos <= 6 %}The club is entered at the next daily tick: straight into a new district league, or into the
@@ -69,6 +70,18 @@
       cards and appearances don't count. A home friendly brings a small gate.</p>
     {% endif %}
   </div>
+  {% endif %}
+
+  {% if "owner" in roles %}
+  <details class="panel"><summary><b>Club colours and crest</b> {{ crest(club, 24) }}</summary>
+    <form method="post" action="/club/colours" style="margin-top:8px">
+      <label>Main <input type="color" name="main" value="{{ my_colours[0] }}" list="palette"></label>
+      <label>Second <input type="color" name="second" value="{{ my_colours[1] }}" list="palette"></label>
+      <select name="shape" aria-label="Crest shape">{% for s in shapes %}<option {{ "selected" if s == my_colours[2] }}>{{ s }}</option>{% endfor %}</select>
+      <button>Save</button>
+      <datalist id="palette">{% for p in palette %}<option value="{{ p }}">{% endfor %}</datalist>
+    </form>
+  </details>
   {% endif %}
 
   <div class="panel">

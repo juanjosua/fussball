@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ p.username }}{% endblock %}
+{% block heading %}<h1>{{ p.username }}</h1><div class="level" style="text-transform:none">Manager{{ " · admin" if p.is_admin }}{% if current %} · now at {{ current.name }}{% endif %}</div>{% endblock %}
+{% block content %}
+  {% if current %}<div class="panel">{{ crest(current, 32) }} Runs <a href="/w/{{ current.seed }}/club/{{ current.id }}"><b>{{ current.name }}</b></a>.</div>{% endif %}
+  <h2>Career</h2>
+  {% for x in career %}
+  <div class="panel">
+    <h3><a href="/w/{{ x.t.seed }}/club/{{ x.t.club }}">{{ x.t.name }}</a></h3>
+    <span class="muted">{{ x.t.how or "manager" }} {{ when(x.t.start, 1)[:-4] }}{% if x.t.end %} until {{ when(x.t.end, 1)[:-4] }}{% else %}, still there{% endif %}</span>
+    {% if x.seasons %}<br>{% for s in x.seasons %}Season {{ s.season }}: {{ s.league_name }}, {{ s.position }}{{ " · champions 🏆" if s.outcome == "champion" }}{{ " · relegated" if s.outcome == "relegated" }}<br>{% endfor %}{% endif %}
+    {% for u in x.cups %}🏆 {{ u.name }}, season {{ u.season }}<br>{% endfor %}
+  </div>
+  {% else %}<p class="muted">No clubs yet.</p>{% endfor %}
+{% endblock %}

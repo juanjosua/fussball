@@ -11,7 +11,7 @@
     <thead><tr><th class="n">#</th><th>Club</th><th class="n">P</th><th class="n">W</th><th class="n">D</th><th class="n">L</th>
       <th class="n">GF</th><th class="n">GA</th><th class="n">GD</th><th class="n">Pts</th></tr></thead>
     <tbody>{% for t in table %}
-      <tr><td class="n">{{ t.pos }}</td><td><a href="/w/{{ seed }}/club/{{ t.club.id }}">{{ t.club.name }}</a>{% if not t.club.ai %}<span class="tag">manager</span>{% endif %}
+      <tr><td class="n">{{ t.pos }}</td><td>{{ crest(t.club, 20) }} <a href="/w/{{ seed }}/club/{{ t.club.id }}">{{ t.club.name }}</a>{% if not t.club.ai %}<span class="tag">manager</span>{% endif %}
         {% if club and club.id == t.club.id %}<span class="tag">yours</span>{% endif %}
         {% if outcomes.get(t.club.id) %}<span class="muted"> {{ {"champion": "champions", "relegated": "relegated", "qualifier": "must re-qualify"}[outcomes[t.club.id]] }}</span>{% endif %}
         {% if t.club.id in promoted %}<span class="muted"> promoted</span>{% endif %}</td>
@@ -21,6 +21,11 @@
   </table></div>
   {% else %}<p class="muted">No clubs in this league this season.</p>{% endif %}
 
+  {% if power %}
+  <h2>Power ranking</h2>
+  <p class="muted">How strong each side looks on paper right now (players, fitness, tactic and familiarity).</p>
+  <p>{% for x in power %}{{ x.rank }}. {{ crest(x.club, 18) }} <a href="/w/{{ seed }}/club/{{ x.club.id }}">{{ x.club.name }}</a> <span class="muted">({{ x.strength }})</span>{{ " · " if not loop.last }}{% endfor %}</p>
+  {% endif %}
   {% if awards %}
   <h2>Awards</h2>
   <p>{% for a in awards %}🏅 <b>{{ a.label }}</b>: {{ a.name }} (<a href="/w/{{ seed }}/club/{{ a.club }}">{{ a.club_name }}</a>, {{ a.value }})<br>{% endfor %}</p>

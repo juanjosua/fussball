@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ k.name }}{% endblock %}
-{% block heading %}<h1>{{ k.name }}</h1><div class="level" style="text-transform:none">{{ r.name }} · {{ "run by the game" if k.ai else "managed by a player" }}</div>{% endblock %}
+{% block heading %}<h1>{{ crest(k, 40) }} {{ k.name }}</h1><div class="level" style="text-transform:none">{{ r.name }} · {{ "run by the game" if k.ai else "managed by a player" }}</div>{% endblock %}
 {% block content %}
   <section class="stats">
     <div class="stat"><span>League</span><b style="text-transform:none">{% if lg %}<a href="/w/{{ seed }}/league/{{ lg.id }}">{{ lg.name }}</a>{% else %}none{% endif %}</b></div>

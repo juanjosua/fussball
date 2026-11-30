@@ -181,15 +181,24 @@ def play_week(seed: str, week: int) -> int:
             r = gen.rng(seed, "matchday", f["id"])
             h_out, a_out = len(available(home)) < MIN_PLAYERS, len(available(away)) < MIN_PLAYERS
             result = forfeit_result(home, away, h_out, a_out) if h_out or a_out else engine.simulate(home, away, f"fixture:{f['id']}")
+            from world import identity
+            derby = identity.is_derby(home, away)
             crowd = 0 if result.get("forfeit") else attendance(home, away, result["weather"] == "rain", r)
+            if derby and crowd:
+                crowd = min(capacity(home), round(crowd * 1.5))
+            result["derby"] = derby
             result["attendance"] = crowd
             mid = engine.save(seed, week, "league", result, f["id"])
             game.run("UPDATE fixture SET home_goals = ?, away_goals = ?, played = 1, match = ? WHERE id = ?",
                      (result["home"]["goals"], result["away"]["goals"], mid, f["id"]))
             for club, side, other in ((home, result["home"], result["away"]), (away, result["away"], result["home"])):
                 notes = apply_player_effects(club, side, side["goals"] - other["goals"], r, week)
+                if derby and side["goals"] != other["goals"]:  # a derby result is felt twice as much
+                    game.run("""UPDATE player_state SET morale = MAX(1, MIN(20, morale + ?)) WHERE seed = ? AND player IN
+                                (SELECT player FROM signed WHERE club = ?)""",
+                             (1 if side["goals"] > other["goals"] else -1, seed, club["id"]))
                 if not club["ai"]:
-                    finance.alert(club["id"], week, 6, f"Matchday: {home['name']} {result['home']['goals']}-"
+                    finance.alert(club["id"], week, 6, ("Derby day! " if derby else "") + f"Matchday: {home['name']} {result['home']['goals']}-"
                                                        f"{result['away']['goals']} {away['name']}"
                                                        + (f" ({crowd} watching)." if crowd else "."), f"/w/{seed}/match/{mid}")
                     for line in notes:

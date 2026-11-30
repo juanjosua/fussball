@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Rankings{% endblock %}
+{% block heading %}<h1>Rankings</h1><div class="level" style="text-transform:none">Clubs and managers of world “{{ seed }}”</div>{% endblock %}
+{% block content %}
+  <div class="grid2" style="margin-top:16px">
+    <div>
+      <h2>Managers</h2>
+      <p class="muted">10 points a title, 8 a promotion, 5 a cup, plus the current club's reputation.</p>
+      <div class="scroll"><table>
+        <thead><tr><th class="n">#</th><th>Manager</th><th>Club</th><th class="n">Titles</th><th class="n">Ups</th><th class="n">Cups</th><th class="n">Points</th></tr></thead>
+        <tbody>{% for m in managers %}<tr><td class="n">{{ loop.index }}</td><td><a href="/u/{{ m.username }}">{{ m.username }}</a></td>
+          <td>{% if m.club %}{{ crest(m.club, 18) }} {{ m.club.name }}{% endif %}</td><td class="n">{{ m.titles }}</td><td class="n">{{ m.promotions }}</td>
+          <td class="n">{{ m.cups }}</td><td class="n"><b>{{ m.score }}</b></td></tr>{% else %}<tr><td colspan="7" class="muted">No managers yet.</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+    <div>
+      <h2>Clubs by reputation</h2>
+      <div class="scroll"><table>
+        <thead><tr><th class="n">#</th><th>Club</th><th>Manager</th><th class="n">Reputation</th></tr></thead>
+        <tbody>{% for k in clubs %}<tr><td class="n">{{ loop.index }}</td><td>{{ crest(k, 18) }} <a href="/w/{{ seed }}/club/{{ k.id }}">{{ k.name }}</a></td>
+          <td>{% if k.username %}<a href="/u/{{ k.username }}">{{ k.username }}</a>{% else %}<span class="muted">the game</span>{% endif %}</td>
+          <td class="n">{{ k.reputation }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+{% endblock %}

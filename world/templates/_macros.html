@@ -27,7 +27,7 @@
 {% endmacro %}
 
 {% macro club_heading(club, r, trail, season, wos, phase) %}
-<h1>{{ club.name }}</h1><div class="level" style="text-transform:none">{{ r.name }}, {{ trail[-1].name }} · Season {{ season }}, week {{ wos }} ({{ phase }})</div>
+<h1>{{ crest(club, 40) }} {{ club.name }}</h1><div class="level" style="text-transform:none">{{ r.name }}, {{ trail[-1].name }} · Season {{ season }}, week {{ wos }} ({{ phase }})</div>
 {% endmacro %}
 
 {% macro biz_nav(section) %}

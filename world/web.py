@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from world import season as season_mod
-from world import academy, accounts, bank, cups, schedule, social, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training, transfers
+from world import academy, accounts, bank, cups, identity, odds, schedule, social, engine, estate, facilities, finance, game, gen, league, market, matchday, players, sponsors, staff, tactics, tick, training, transfers
 
 DEFAULT_SEED = os.environ.get("FUSSBALL_SEED", "fussball")
 DEV = os.environ.get("FUSSBALL_DEV") == "1"  # local development: a button to run the daily tick now
@@ -91,6 +91,7 @@ def unread_for(request: Request) -> int:
 
 
 templates.env.globals["unread"] = unread_for
+templates.env.globals["crest"] = identity.crest
 
 
 def my_club(request: Request, seed: str | None = None, need: str | None = None):
@@ -141,7 +142,8 @@ def league_page(request: Request, seed: str, lid: int, season: int | None = None
         "seed": seed, "r": area_reg, "trail": gen.ancestors(seed, area_id) + [area_reg],
         "club": game.club(token(request)), "lg": lg, "season": season, "current": current, "outcomes": outcomes,
         "promoted": promoted, "ties": ties, "table": league.table(lid, season), "fixtures": league.fixtures(lid, season),
-        "leaders": league.leaders(lid, season), "awards": season_mod.season_awards(lid, season), "error": None})
+        "leaders": league.leaders(lid, season), "awards": season_mod.season_awards(lid, season),
+        "power": odds.power(lid, season) if season == current else [], "error": None})
 
 
 @app.get("/w/{seed}/match/{mid}")
@@ -271,6 +273,65 @@ def cup_page(request: Request, seed: str, cup_id: int):
         "seed": seed, "r": gen.region(seed, u["city"]), "trail": gen.ancestors(seed, u["city"]) + [gen.region(seed, u["city"])],
         "club": game.club(token(request)), "u": u, "ties": cups.ties(cup_id),
         "winner": game.club_by_id(u["winner"]) if u["winner"] else None, "error": None})
+
+
+@app.post("/club/colours")
+def club_colours(request: Request, main: str = Form(""), second: str = Form(""), shape: str = Form("shield")):
+    c = my_club(request, need="owner")
+    if not c:
+        return no_club()
+    try:
+        identity.set_colours(c, main, second, shape)
+    except game.GameError as e:
+        return overview(request, error=str(e))
+    return RedirectResponse("/club", status_code=303)
+
+
+@app.get("/u/{username}")
+def manager_profile(request: Request, username: str):
+    p = accounts.by_username(username)
+    if not p:
+        raise HTTPException(404, "No such manager.")
+    spells = game.run("""SELECT t.*, c.name, c.seed, c.ai FROM tenure t JOIN club c ON c.id = t.club WHERE t.person = ?
+                         ORDER BY t.start DESC, t.id DESC""", (p["id"],))
+    career = []
+    for t in spells:
+        seasons = game.run("""SELECT s.*, l.name AS league_name FROM season_result s JOIN league l ON l.id = s.league
+                              WHERE s.club = ? AND s.season BETWEEN ? AND ? ORDER BY s.season""",
+                           (t["club"], finance.season_of(t["start"]), finance.season_of(t["end"] or 10 ** 6)))
+        cups_won = game.run("SELECT * FROM cup WHERE winner = ? AND season BETWEEN ? AND ?",
+                            (t["club"], finance.season_of(t["start"]), finance.season_of(t["end"] or 10 ** 6)))
+        career.append({"t": t, "seasons": seasons, "cups": cups_won})
+    current = game.club(p["token"])
+    seed = current["seed"] if current else DEFAULT_SEED
+    return templates.TemplateResponse(request, "manager.html", {
+        "seed": seed, "r": gen.region(seed, "w"), "trail": [], "club": game.club(token(request)), "p": p, "current": current,
+        "career": career, "error": None})
+
+
+@app.get("/w/{seed}/rankings")
+def rankings(request: Request, seed: str):
+    check_seed(seed)
+    clubs = game.run("""SELECT c.*, p.username FROM club c LEFT JOIN person p ON p.id = c.owner AND c.ai = 0
+                        WHERE c.seed = ? AND c.dormant = 0 AND (c.ai = 0 AND c.owner IS NOT NULL OR c.id IN
+                        (SELECT club FROM league_club WHERE season >= ?)) ORDER BY c.reputation DESC, c.name LIMIT 100""",
+                     (seed, finance.season_of(tick.world_week(seed))))
+    managers = []
+    for p in game.run("SELECT * FROM person WHERE username IS NOT NULL"):
+        clubs_led = [t["club"] for t in game.run("SELECT club FROM tenure WHERE person = ?", (p["id"],))]
+        if not clubs_led:
+            continue
+        marks = ",".join("?" * len(clubs_led))
+        titles = game.run(f"SELECT COUNT(*) FROM season_result WHERE outcome = 'champion' AND club IN ({marks})", clubs_led)[0][0]
+        ups = game.run(f"SELECT COUNT(*) FROM promoted WHERE club IN ({marks})", clubs_led)[0][0]
+        cups_n = game.run(f"SELECT COUNT(*) FROM cup WHERE winner IN ({marks})", clubs_led)[0][0]
+        current = game.club(p["token"])
+        managers.append({"username": p["username"], "titles": titles, "promotions": ups, "cups": cups_n,
+                         "club": current, "score": 10 * titles + 8 * ups + 5 * cups_n + (current["reputation"] if current else 0)})
+    managers.sort(key=lambda m: -m["score"])
+    return templates.TemplateResponse(request, "rankings.html", {
+        "seed": seed, "r": gen.region(seed, "w"), "trail": [], "club": game.club(token(request)), "clubs": clubs,
+        "managers": managers, "error": None})
 
 
 @app.post("/club/friendly")
@@ -533,6 +594,11 @@ def player_page(request: Request, seed: str, pid: str, error: str | None = None,
         "pstate": players.state(seed, pid) if mine else None, "traits": {t: raw[t] for t in players.TRAITS} if mine else None,
         "living": game.round5(game.local_income(c["seed"], c["district"]) / 52 * 100),
         "stats": matchday.season_stats(seed, pid, finance.season_of(c["week"])),
+        "career": game.run("""SELECT ps.*, k.name AS club_name FROM player_season ps JOIN club k ON k.id = ps.club
+                              WHERE ps.seed = ? AND ps.player = ? ORDER BY ps.season DESC""", (seed, pid)),
+        "moves": game.run("""SELECT b.*, x.name AS buyer_name, y.name AS seller_name FROM transfer_bid b JOIN club x ON x.id = b.buyer
+                             JOIN club y ON y.id = b.seller WHERE b.seed = ? AND b.player = ? AND b.status = 'completed' ORDER BY b.id DESC""",
+                          (seed, pid)),
         "talks": players.TALKS, "market_value": transfers.value(seed, pid) if mine else 0,
         "loan": transfers.on_loan(seed, pid), "loan_weeks": transfers.LOAN_WEEKS,
         "lend_to": cups.friendly_options(c) if mine else [], "window": transfers.window_open(c["week"]),
@@ -734,7 +800,12 @@ def overview(request: Request, error: str | None = None):
     ctx.update(managers=tick.managers(c["seed"]), checklist=checklist(c), coming=schedule.events(c, 3)[:6], cup=cups.club_cup(c), friendlies=cups.friendlies(c),
                friendly_options=cups.friendly_options(c) if finance.week_of_season(c["week"]) <= cups.FRIENDLY_LAST_WEEK else [], time_left=tick.time_left(c["seed"]), week_hours=round(tick.WEEK_HOURS), diary=finance.diary_for(c, c["week"] - 1), items=finance.weekly_items(c),
                squad_size=len(game.squad(c)), owner=finance._owner_cash(c), dev=DEV, lg=league.club_league(c),
-               next_match=league.next_fixture(c), matches=engine.recent(c["id"]), form=matchday.form(c))
+               next_match=league.next_fixture(c), matches=engine.recent(c["id"]), form=matchday.form(c),
+               palette=identity.PALETTE, shapes=identity.SHAPES, my_colours=identity.colours(c))
+    nm = ctx["next_match"]
+    if nm:
+        h, a = game.club_by_id(nm["home"]), game.club_by_id(nm["away"])
+        ctx.update(next_odds=odds.match_odds(h, a), next_derby=identity.is_derby(h, a))
     return templates.TemplateResponse(request, "club.html", ctx, status_code=400 if error else 200)
 
 
@@ -792,7 +863,10 @@ def business(request: Request, section: str = "finance", error: str | None = Non
     if not c:
         return no_club()
     ctx = club_ctx(request, c, error, note)
+    history = finance.balance_history(c)
     ctx.update(finance.summary(c), section=section, sheet=bank.balance_sheet(c), rates=bank.rates(c),
+               balance_points=market.spark([b for _, b in history], 600, 90) if len(history) > 1 else "",
+               balance_range=(min(b for _, b in history), max(b for _, b in history)) if history else (0, 0),
                ticket=matchday.ticket_price(c), typical_ticket=matchday.typical_price(c), capacity=matchday.capacity(c),
                loan_terms=bank.LOAN_TERMS, term_weeks=list(bank.TERM_DEPOSITS), **(extra or {}))
     if section == "bank":

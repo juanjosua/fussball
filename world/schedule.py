@@ -39,7 +39,9 @@ def events(c: sqlite3.Row, weeks: int = 16) -> list[dict]:
     for f in game.run("""SELECT f.*, h.name AS hn, a.name AS an FROM fixture f JOIN club h ON h.id = f.home JOIN club a ON a.id = f.away
                          WHERE (f.home = ? OR f.away = ?) AND f.played = 0 AND f.week BETWEEN ? AND ?""", (c["id"], c["id"], week, until)):
         home = f["home"] == c["id"]
-        out.append((f["week"], 6, "match", f"League: {'v ' + f['an'] + ' (home)' if home else 'at ' + f['hn'] + ' (away)'}", f"/w/{seed}/club/{f['away'] if home else f['home']}"))
+        from world import identity
+        derby = " (derby!)" if identity.is_derby(game.club_by_id(f["home"]), game.club_by_id(f["away"])) else ""
+        out.append((f["week"], 6, "match", f"League: {'v ' + f['an'] + ' (home)' if home else 'at ' + f['hn'] + ' (away)'}{derby}", f"/w/{seed}/club/{f['away'] if home else f['home']}"))
     for t in game.run("""SELECT t.*, h.name AS hn, a.name AS an FROM tie t JOIN club h ON h.id = t.home JOIN club a ON a.id = t.away
                          WHERE (t.home = ? OR t.away = ?) AND t.winner IS NULL AND t.week BETWEEN ? AND ?""", (c["id"], c["id"], week, until)):
         out.append((t["week"], 6, "match", f"{'Qualifier' if t['kind'] == 'qualifier' else 'Promotion play-off'}: {t['hn']} v {t['an']}", f"/w/{seed}/league/{t['target']}"))

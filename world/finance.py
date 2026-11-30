@@ -205,6 +205,13 @@ def alert(club_id: int, week: int, day: int, text: str, link: str = "/club") -> 
              (club_id, week, text, link, time.time()))
 
 
+def balance_history(c: sqlite3.Row, weeks: int = 52) -> list[tuple[int, int]]:
+    """The club's balance at the end of each of the last weeks (from the ledger)."""
+    rows = game.run("""SELECT week, balance FROM ledger WHERE id IN (SELECT MAX(id) FROM ledger WHERE club = ? AND week > ?
+                       GROUP BY week) ORDER BY week""", (c["id"], c["week"] - weeks))
+    return [(r["week"], r["balance"]) for r in rows]
+
+
 def notifications(club_id: int, limit: int = 50) -> list[sqlite3.Row]:
     return game.run("SELECT * FROM notification WHERE club = ? ORDER BY id DESC LIMIT ?", (club_id, limit))
 

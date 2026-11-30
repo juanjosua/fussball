@@ -215,6 +215,11 @@ MIGRATIONS = [
     ALTER TABLE transfer_bid ADD COLUMN kind TEXT NOT NULL DEFAULT 'transfer';
     ALTER TABLE transfer_bid ADD COLUMN loan_weeks INTEGER;
     ALTER TABLE transfer_bid ADD COLUMN share INTEGER;""",
+    """ALTER TABLE club ADD COLUMN colors TEXT;
+    CREATE TABLE tenure (id INTEGER PRIMARY KEY, person INTEGER NOT NULL, club INTEGER NOT NULL, start INTEGER NOT NULL, end INTEGER,
+        how TEXT);
+    CREATE INDEX tenure_person ON tenure(person);
+    INSERT INTO tenure (person, club, start) SELECT owner, id, 1 FROM club WHERE ai = 0 AND owner IS NOT NULL;""",
 ]
 
 _lock = threading.RLock()
@@ -361,6 +366,7 @@ def found_club(seed: str, district: str, name: str, token: str | None = None) ->
          finance.default_member_fee(seed, district), round5(local_income(seed, district) / 52 * 100), tick.world_week(seed)))
     c = club(token)
     run("UPDATE club SET members = ? WHERE id = ?", (finance.member_target(c) // 3, c["id"]))  # founding members
+    run("INSERT INTO tenure (person, club, start, how) VALUES (?,?,?, 'founded')", (me["id"], c["id"], c["week"]))
     return token
 
 

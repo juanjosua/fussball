@@ -1409,3 +1409,42 @@ def test_loans_transfer_list_and_map():
     assert web.get(f"/w/{seed}/transfer-list").status_code == 200
     page = web.get(f"/w/{seed}/map")
     assert page.status_code == 200 and "Borrowers FC" in page.text
+
+
+def test_identity_odds_profiles_and_history():
+    from world import accounts, game, identity, league, odds, tick
+    seed = "identityworld"
+    c = signed_up()
+    accounts.make_admin(accounts.person_for_session(c.cookies["session"])["username"])  # to found outside the main world
+    c.post(f"/w/{seed}/d1/found", data={"name": "Colour Club FC"})
+    tok = tok_of(c)
+    club = game.club(tok)
+    svg = str(identity.crest(club))
+    assert svg.startswith("<svg") and "CC" in svg
+    with pytest.raises(game.GameError):
+        identity.set_colours(club, "red", "#ffffff", "shield")
+    c.post("/club/colours", data={"main": "#112233", "second": "#ffffff", "shape": "round"})
+    assert identity.colours(game.club(tok)) == ("#112233", "#ffffff", "round")
+    assert identity.initials("PS Bojong Rawalumbu") == "BR"
+    tick.tick(seed)
+    lg = league.club_league(game.club(tok))
+    ms = league.members(lg["id"], 1)
+    same = [k for k in ms if k["district"] == club["district"] and k["id"] != club["id"]]
+    if same:
+        assert identity.is_derby(game.club(tok), same[0])
+    o = odds.match_odds(ms[0], ms[1])
+    assert 98 <= o["home"] + o["draw"] + o["away"] <= 102 and all(v >= 0 for v in o.values())
+    power = odds.power(lg["id"], 1)
+    assert len(power) == len(ms) and power[0]["strength"] >= power[-1]["strength"]
+    # manager profile and rankings, and the tenure ends when the club is sold
+    user = accounts.person_for_session(c.cookies["session"])["username"]
+    assert "Colour Club FC" in c.get(f"/u/{user}").text
+    assert user in c.get(f"/w/{seed}/rankings").text
+    finance.put_in(game.club(tok), 100000, as_loan=False)
+    tick.tick(seed)
+    assert finance.balance_history(game.club(tok))
+    assert "Club balance over the last year" in c.get("/club/business").text
+    c.post("/account/sell")
+    t = game.run("SELECT * FROM tenure WHERE club = ?", (club["id"],))[0]
+    assert t["end"] is not None
+    assert c.get(f"/w/{seed}/league/{lg['id']}").status_code == 200

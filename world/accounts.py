@@ -135,6 +135,7 @@ def to_ai(club_id: int) -> None:
     """A human club passes to the game: it plays on as an AI club (its league place and players stay)."""
     from world import tactics
     k = game.club_by_id(club_id)
+    game.run("UPDATE tenure SET end = ? WHERE club = ? AND end IS NULL", (k["week"], club_id))
     game.run("UPDATE club SET owner = NULL, manager = NULL, ai = 1, ready = 0 WHERE id = ?", (club_id,))
     game.run("UPDATE sponsor_deal SET ended = ? WHERE club = ? AND ended IS NULL", (k["week"], club_id))
     game.run("DELETE FROM sponsor_offer WHERE club = ? AND status = 'open'", (club_id,))
@@ -197,7 +198,9 @@ def assign(club_id: int, username: str) -> None:
     rows = game.run("SELECT * FROM club WHERE id = ?", (club_id,))
     if not rows:
         raise GameError("No such club.")
+    game.run("UPDATE tenure SET end = ? WHERE club = ? AND end IS NULL", (rows[0]["week"], club_id))
     game.run("UPDATE club SET owner = ?, manager = ?, ai = 0, dormant = 0 WHERE id = ?", (p["id"], p["id"], club_id))
+    game.run("INSERT INTO tenure (person, club, start, how) VALUES (?,?,?, 'appointed')", (p["id"], club_id, rows[0]["week"]))
     game.run("UPDATE person SET had_club = 1 WHERE id = ?", (p["id"],))
 
 
