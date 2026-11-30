@@ -1453,3 +1453,26 @@ def test_identity_odds_profiles_and_history():
     t = game.run("SELECT * FROM tenure WHERE club = ?", (club["id"],))[0]
     assert t["end"] is not None
     assert c.get(f"/w/{seed}/league/{lg['id']}").status_code == 200
+
+
+def test_compare_and_planner():
+    import json
+    from world import game, tactics
+    tok = rich_club("Planner FC")
+    game.visit(game.club(tok), "d2")
+    c = game.club(tok)
+    reps = game.reports(c)
+    assert len(reps) >= 2
+    data = tactics.planner(c, game.squad(c), reps)
+    scouted = {p["id"]: p for p in data["players"] if not p["mine"]}
+    for r in reps:  # scouted players carry the estimate ranges, never the true attributes
+        s = scouted[r["id"]]
+        assert all(s["lo"][a] == r["est_attrs"][a][0] and s["hi"][a] == r["est_attrs"][a][1] for a in r["attrs"])
+    json.dumps(data)
+    assert tactics.role_fits("GK", {a: 50 for a in reps[0]["attrs"]})[0][0] == "GK"
+    web = web_for(tok)
+    page = web.get("/club/team").text
+    assert 'id="planner-data"' in page and 'id="scout-table"' in page
+    r = web.get("/club/team/compare", params=[("p", reps[0]["id"]), ("p", reps[1]["id"]), ("p", "nobody")])
+    assert r.status_code == 200 and reps[0]["name"] in r.text and reps[1]["name"] in r.text
+    assert "Tick at least two" in web.get("/club/team/compare").text

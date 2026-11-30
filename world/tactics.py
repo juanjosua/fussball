@@ -322,3 +322,26 @@ def drop_player(c: sqlite3.Row, pid: str) -> None:
         sp = {k: (None if v == pid else v) for k, v in t["setpieces"].items()}
         game.run("UPDATE tactic SET lineup = ?, bench = ?, setpieces = ? WHERE id = ?",
                  (json.dumps(lineup), json.dumps(bench), json.dumps(sp), t["id"]))
+
+
+def role_fits(position: str, attrs: dict, top: int = 3) -> list[tuple[str, int]]:
+    """The groups a player suits best, by his best role rating in each (attrs may be scout midpoints)."""
+    q = {"position": position, "attrs": attrs}
+    best = {g: max(role_rating(q, g, r) for r in ROLES[g]) for g in ROLES}
+    return sorted(best.items(), key=lambda x: -x[1])[:top]
+
+
+def planner(c: sqlite3.Row, squad: list[dict], reports: list[dict]) -> dict:
+    """Everything the squad planner needs in the browser. Scouted players carry only the scouts' estimate ranges,
+    never their true attributes."""
+    t = active(c)
+    pool = [{"id": p["id"], "name": p["name"], "pos": p["position"], "age": p["age"], "mine": True,
+             "lo": p["attrs"], "hi": p["attrs"], "ovr": [p["overall"], p["overall"]], "inj": bool(p.get("injury_weeks"))}
+            for p in squad]
+    pool += [{"id": p["id"], "name": p["name"], "pos": p["position"], "age": p["age"], "mine": False,
+              "lo": {a: r[0] for a, r in p["est_attrs"].items()}, "hi": {a: r[1] for a, r in p["est_attrs"].items()},
+              "ovr": list(p["est_overall"]), "inj": False} for p in reports if not p["mine"]]
+    return {"formations": FORMATIONS, "roles": {g: {r: [v[0], v[2]] for r, v in rs.items()} for g, rs in ROLES.items()},
+            "natural": {k: sorted(v) for k, v in NATURAL.items()}, "decent": {k: sorted(v) for k, v in DECENT.items()},
+            "formation": t["formation"], "tactic_roles": t["roles"], "lineup": t["lineup"], "familiarity": t["familiarity"],
+            "keeps": NEW_FORMATION_KEEPS, "players": pool}

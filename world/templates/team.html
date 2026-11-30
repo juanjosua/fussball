@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import report_table, est, club_nav, club_heading %}
+{% from "_macros.html" import est, club_nav, club_heading %}
 {% block title %}Team · {{ club.name }}{% endblock %}
 {% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
 {% block content %}
@@ -22,11 +22,11 @@
   <h2>Squad</h2>
   {% if squad %}
   <div class="scroll"><table>
-    <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th>District</th><th class="n">Overall</th><th>Potential (est.)</th>
+    <thead><tr><th title="Compare">⇄</th><th>Name</th><th>Pos</th><th class="n">Age</th><th>District</th><th class="n">Overall</th><th>Potential (est.)</th>
       <th>Contract</th><th class="n">Wage/week</th><th>Ends</th><th class="n">Morale</th><th class="n">Happy</th><th class="n">Fit</th><th>Injury</th>
       <th class="n">Apps</th><th class="n">Goals</th><th class="n">Avg</th></tr></thead>
     <tbody>{% for p in squad %}
-      <tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td>
+      <tr><td><input type="checkbox" name="p" value="{{ p.id }}" form="cmp" aria-label="Compare {{ p.name }}"></td><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td>
         <td><a href="/w/{{ seed }}/{{ p.district }}">{{ names[p.district] }}</a></td><td class="n">{{ p.overall }}</td>
         <td>{{ est(p.est_potential) }}</td><td>{{ p.contract.type }}</td><td class="n">{{ p.wage | money }}</td>
         <td>{{ when(p.contract.end_week, 1)[:-4] }}</td><td class="n">{{ p.morale }}</td>
@@ -38,7 +38,266 @@
   </table></div>
   {% else %}<p class="muted">No players yet. Open a scouted footballer and offer him a contract; weak amateurs often play for free.</p>{% endif %}
 
-  <h2>Scouted footballers</h2>
-  {% if reports %}{{ report_table(seed, reports, show_district=True, names=names) }}
+  <h2 id="scouted">Scouted footballers</h2>
+  <form id="cmp" method="get" action="/club/team/compare"></form>
+  {% if reports %}
+  <div class="panel filters" id="scout-filters">
+    <input type="search" data-f="name" placeholder="Name" size="12" aria-label="Filter by name">
+    <select data-f="pos" aria-label="Position"><option value="">All positions</option>{% for x in ["GK", "DF", "MF", "FW"] %}<option>{{ x }}</option>{% endfor %}</select>
+    <select data-f="district" aria-label="District"><option value="">All districts</option>
+      {% for d in reports | map(attribute="district") | unique | sort %}<option value="{{ d }}">{{ names[d] }}</option>{% endfor %}</select>
+    <label>Age <input data-f="amin" inputmode="numeric" size="2" aria-label="Minimum age">–<input data-f="amax" inputmode="numeric" size="2" aria-label="Maximum age"></label>
+    <label>Overall ≥ <input data-f="omin" inputmode="numeric" size="2" aria-label="Minimum estimated overall"></label>
+    <label>Potential ≥ <input data-f="pmin" inputmode="numeric" size="2" aria-label="Minimum estimated potential"></label>
+    <button type="submit" form="cmp" id="cmp-btn" disabled>Compare (0)</button>
+    <span class="muted" id="scout-count"></span>
+  </div>
+  <p class="muted">Click a column heading to sort. Tick up to {{ 8 }} players (yours too, in the squad above) to compare them side by side.
+    Estimates sort and filter by the middle of the scouts' range.</p>
+  <div class="scroll"><table id="scout-table" class="sortable">
+    <thead><tr><th title="Compare">⇄</th><th data-k="name">Name</th><th data-k="pos">Pos</th><th class="n" data-k="age">Age</th><th data-k="dname">District</th>
+      <th data-k="ovr">Overall (est.)</th><th data-k="pot">Potential (est.)</th><th class="n" data-k="looks">Looks</th></tr></thead>
+    <tbody>{% for p in reports %}
+      <tr data-name="{{ p.name | lower }}" data-pos="{{ p.position }}" data-age="{{ p.age }}" data-district="{{ p.district }}"
+          data-dname="{{ names[p.district] | lower }}" data-ovr="{{ p.est_overall | sum / 2 }}" data-pot="{{ p.est_potential | sum / 2 }}" data-looks="{{ p.looks }}">
+        <td><input type="checkbox" name="p" value="{{ p.id }}" form="cmp" aria-label="Compare {{ p.name }}"></td>
+        <td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td>
+        <td><a href="/w/{{ seed }}/{{ p.district }}">{{ names[p.district] }}</a></td>
+        <td>{{ est(p.est_overall) }}</td><td>{{ est(p.est_potential) }}</td><td class="n">{{ p.looks }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
   {% else %}<p class="muted">None waiting. Start with your home district, <a href="/w/{{ seed }}/{{ r.id }}">{{ r.name }}</a>.</p>{% endif %}
+
+  <h2 id="planner">Squad planner</h2>
+  <p class="muted">Try an XI with anyone you know: your squad and scouted players. Drag a player onto a position (or tap a
+    player, then tap a position). Drag a player off the pitch, or tap him and press Remove, to take him out. Nothing here
+    changes your real tactic. Scouted players are rated on the scouts' estimates, so their part of the score is a range.</p>
+  <div class="grid2 planner">
+    <div class="panel" style="padding:8px">
+      <div class="pl-bar">
+        <select id="pl-formation" aria-label="Formation"></select>
+        <button type="button" id="pl-current">Current XI</button>
+        <button type="button" id="pl-best">Best XI</button>
+        <button type="button" id="pl-clear">Clear</button>
+        <button type="button" id="pl-remove" hidden>Remove</button>
+      </div>
+      <div id="pl-pitch" class="pl-pitch" aria-label="Pitch"></div>
+      <div class="pl-score" aria-live="polite">
+        <div><span>XI strength</span><b id="pl-strength">–</b></div>
+        <div><span>Current XI</span><b>{{ xi_now }}</b></div>
+        <div><span>With familiarity</span><b id="pl-effective">–</b></div>
+      </div>
+    </div>
+    <div class="panel" style="padding:8px" id="pl-pool-wrap">
+      <div class="pl-bar">
+        <select id="pl-who" aria-label="Which players"><option value="">Everyone</option><option value="mine">Squad</option><option value="scouted">Scouted</option></select>
+        <select id="pl-pos" aria-label="Position"><option value="">All positions</option>{% for x in ["GK", "DF", "MF", "FW"] %}<option>{{ x }}</option>{% endfor %}</select>
+        <span class="muted">Drop here to remove</span>
+      </div>
+      <div id="pl-pool" class="pl-pool"></div>
+    </div>
+  </div>
+  <script type="application/json" id="planner-data">{{ planner | tojson }}</script>
+  <style>
+    .filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .filters label { display: inline-flex; gap: 4px; align-items: center; }
+    table.sortable th[data-k] { cursor: pointer; user-select: none; }
+    table.sortable th[data-k]::after { content: " ↕"; opacity: .5; }
+    table.sortable th.asc::after { content: " ↑"; opacity: 1; }
+    table.sortable th.desc::after { content: " ↓"; opacity: 1; }
+    .pl-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+    .pl-pitch { position: relative; width: 100%; max-width: 440px; margin: auto; aspect-ratio: 100 / 130; border-radius: 4px;
+      background: repeating-linear-gradient(#2a7a45 0 5%, #24703f 5% 10%); outline: 2px solid #e9f3e8; outline-offset: -6px; }
+    .pl-pitch::before { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; border-top: 2px solid rgba(233,243,232,.7); }
+    .pl-slot { position: absolute; transform: translate(-50%, -50%); width: 22%; text-align: center; color: #fff;
+      font-size: .7rem; line-height: 1.15; cursor: pointer; touch-action: manipulation; }
+    .pl-dot { width: 34px; height: 34px; margin: 0 auto 2px; border-radius: 50%; border: 2px solid #fff; display: grid;
+      place-items: center; font-weight: 800; font-size: .8rem; background: var(--deep); color: #fff; }
+    .pl-slot.filled .pl-dot { background: var(--gold); color: var(--deep); }
+    .pl-slot.est .pl-dot { background: #f7d98a; border-style: dashed; }
+    .pl-slot.sel .pl-dot, .pl-chip.sel { box-shadow: 0 0 0 3px #4fa3d9; }
+    .pl-slot.over .pl-dot { box-shadow: 0 0 0 3px #fff; }
+    .pl-slot .nm { font-weight: 700; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pl-slot .rl { opacity: .85; text-shadow: 0 1px 2px #000; }
+    .pl-pool { display: flex; flex-direction: column; gap: 4px; max-height: 560px; overflow-y: auto; min-height: 80px; }
+    .pl-chip { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+      background: var(--card); cursor: grab; font-size: .85rem; touch-action: manipulation; }
+    .pl-chip.used { opacity: .45; }
+    .pl-chip .ps { font-weight: 700; width: 2.2em; color: var(--green); }
+    .pl-chip .nm { flex: 1; }
+    .pl-chip .ov { font-variant-numeric: tabular-nums; }
+    .pl-score { display: flex; gap: 8px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
+    .pl-score div { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; text-align: center; min-width: 90px; }
+    .pl-score span { display: block; font-size: .75rem; color: var(--muted); }
+    .pl-score b { font-size: 1.15rem; }
+  </style>
+  <script>
+  (function () {
+    // scouted table: filter, sort, compare
+    var table = document.getElementById("scout-table");
+    if (table) {
+      var rows = Array.prototype.slice.call(table.tBodies[0].rows);
+      var bar = document.getElementById("scout-filters");
+      var f = function (k) { return bar.querySelector('[data-f="' + k + '"]').value.trim(); };
+      var filter = function () {
+        var name = f("name").toLowerCase(), pos = f("pos"), dist = f("district");
+        var amin = +f("amin") || 0, amax = +f("amax") || 99, omin = +f("omin") || 0, pmin = +f("pmin") || 0, shown = 0;
+        rows.forEach(function (tr) {
+          var d = tr.dataset, ok = d.name.indexOf(name) !== -1 && (!pos || d.pos === pos) && (!dist || d.district === dist) &&
+            +d.age >= amin && +d.age <= amax && +d.ovr >= omin && +d.pot >= pmin;
+          tr.hidden = !ok; if (ok) shown++;
+        });
+        document.getElementById("scout-count").textContent = shown + " of " + rows.length + " shown";
+      };
+      bar.addEventListener("input", filter);
+      filter();
+      table.tHead.addEventListener("click", function (e) {
+        var th = e.target.closest("th[data-k]"); if (!th) return;
+        var k = th.dataset.k, desc = !th.classList.contains("desc");
+        table.tHead.querySelectorAll("th").forEach(function (x) { x.classList.remove("asc", "desc"); });
+        th.classList.add(desc ? "desc" : "asc");
+        var num = ["age", "ovr", "pot", "looks"].indexOf(k) !== -1;
+        rows.sort(function (a, b) {
+          var x = a.dataset[k], y = b.dataset[k];
+          var c = num ? (+x - +y) : (x < y ? -1 : x > y ? 1 : 0);
+          return desc ? -c : c;
+        });
+        rows.forEach(function (tr) { table.tBodies[0].appendChild(tr); });
+      });
+    }
+    var cmpBtn = document.getElementById("cmp-btn");
+    var boxes = document.querySelectorAll('input[form="cmp"]');
+    var syncCmp = function () {
+      var n = document.querySelectorAll('input[form="cmp"]:checked').length;
+      if (cmpBtn) { cmpBtn.textContent = "Compare (" + n + ")"; cmpBtn.disabled = n < 2 || n > 8; }
+    };
+    boxes.forEach(function (b) { b.addEventListener("change", syncCmp); });
+    syncCmp();
+
+    // squad planner
+    var D = JSON.parse(document.getElementById("planner-data").textContent);
+    var byId = {}; D.players.forEach(function (p) { byId[p.id] = p; });
+    var formation = D.formation, roles = {}, lineup = {}, selected = null;  // selected = {id, from: slotKey|null}
+    var pitch = document.getElementById("pl-pitch"), pool = document.getElementById("pl-pool");
+    var fsel = document.getElementById("pl-formation"), removeBtn = document.getElementById("pl-remove");
+    Object.keys(D.formations).forEach(function (f) { var o = document.createElement("option"); o.textContent = f; fsel.appendChild(o); });
+
+    function defaultRoles(f) {
+      var out = {};
+      D.formations[f].forEach(function (s) { out[s[0]] = Object.keys(D.roles[s[1]])[0]; });
+      return out;
+    }
+    function setFormation(f) {
+      formation = f; fsel.value = f;
+      roles = f === D.formation ? Object.fromEntries(Object.keys(D.tactic_roles).map(function (k) { return [k, D.tactic_roles[k][0]]; })) : defaultRoles(f);
+    }
+    function fit(p, g) { return D.natural[p.pos].indexOf(g) !== -1 ? 1 : D.decent[p.pos].indexOf(g) !== -1 ? 0.85 : 0.6; }
+    function rating(p, g, role, attrs) {
+      var w = D.roles[g][role][1], sum = 0, tot = 0;
+      for (var a in w) { sum += attrs[a] * w[a]; tot += w[a]; }
+      return Math.round(sum / tot * fit(p, g));
+    }
+    function slotRating(s, p) { return [rating(p, s[1], roles[s[0]], p.lo), rating(p, s[1], roles[s[0]], p.hi)]; }
+    function fmt(r) { return r[0] === r[1] ? String(r[0]) : r[0] + "–" + r[1]; }
+
+    function assign(pairsFrom) {  // strongest (slot, player) pairs first, like the assistant's pick
+      var pairs = [];
+      D.formations[formation].forEach(function (s) {
+        pairsFrom.forEach(function (p) { var r = slotRating(s, p); pairs.push([(r[0] + r[1]) / 2, s[0], p.id]); });
+      });
+      pairs.sort(function (a, b) { return b[0] - a[0]; });
+      var used = {}; lineup = {};
+      pairs.forEach(function (x) { if (!lineup[x[1]] && !used[x[2]]) { lineup[x[1]] = x[2]; used[x[2]] = 1; } });
+    }
+
+    function render() {
+      pitch.innerHTML = "";
+      var lo = 0, hi = 0, slots = D.formations[formation];
+      slots.forEach(function (s) {
+        var p = byId[lineup[s[0]]], el = document.createElement("div");
+        el.className = "pl-slot" + (p ? " filled" : "") + (p && !p.mine ? " est" : "") +
+          (selected && selected.from === s[0] ? " sel" : "");
+        el.style.left = s[2] + "%"; el.style.top = (100 - (s[3] * 1.1 + 10) / 1.3) + "%";
+        el.dataset.slot = s[0];
+        var r = p ? slotRating(s, p) : [0, 0]; lo += r[0]; hi += r[1];
+        var rl = D.roles[s[1]][roles[s[0]]][0];
+        el.innerHTML = '<div class="pl-dot"></div><div class="nm"></div><div class="rl"></div>';
+        el.querySelector(".pl-dot").textContent = p ? fmt(r) : s[0];
+        el.querySelector(".nm").textContent = p ? p.name.split(" ").slice(-1)[0] : "";
+        el.querySelector(".rl").textContent = rl + (p && fit(p, s[1]) < 1 ? " · " + Math.round(fit(p, s[1]) * 100) + "% fit" : "");
+        el.title = p ? p.name + " (" + p.pos + ") as " + rl : s[0] + ": empty";
+        if (p) { el.draggable = true; el.addEventListener("dragstart", function (e) { e.dataTransfer.setData("text/plain", JSON.stringify({ id: p.id, from: s[0] })); }); }
+        el.addEventListener("dragover", function (e) { e.preventDefault(); el.classList.add("over"); });
+        el.addEventListener("dragleave", function () { el.classList.remove("over"); });
+        el.addEventListener("drop", function (e) { e.preventDefault(); place(JSON.parse(e.dataTransfer.getData("text/plain")), s[0]); });
+        el.addEventListener("click", function () {
+          if (selected) { place(selected, s[0]); return; }
+          if (p) { selected = { id: p.id, from: s[0] }; render(); }
+        });
+        pitch.appendChild(el);
+      });
+      var n = slots.length, s1 = Math.round(lo / n), s2 = Math.round(hi / n);
+      document.getElementById("pl-strength").textContent = fmt([s1, s2]);
+      var fam = formation === D.formation ? D.familiarity : D.familiarity * D.keeps;
+      var e = function (x) { return Math.round(x * (0.85 + 0.15 * fam)); };
+      document.getElementById("pl-effective").textContent = fmt([e(s1), e(s2)]);
+      removeBtn.hidden = !(selected && selected.from);
+      renderPool();
+    }
+
+    function renderPool() {
+      var who = document.getElementById("pl-who").value, pos = document.getElementById("pl-pos").value;
+      var placed = {}; Object.keys(lineup).forEach(function (k) { placed[lineup[k]] = 1; });
+      pool.innerHTML = "";
+      D.players.forEach(function (p) {
+        if ((who === "mine" && !p.mine) || (who === "scouted" && p.mine) || (pos && p.pos !== pos)) return;
+        var el = document.createElement("div");
+        el.className = "pl-chip" + (placed[p.id] ? " used" : "") + (selected && selected.id === p.id && !selected.from ? " sel" : "");
+        el.draggable = true;
+        el.innerHTML = '<span class="ps"></span><span class="nm"></span><span class="muted ag"></span><span class="ov"></span>';
+        el.querySelector(".ps").textContent = p.pos;
+        el.querySelector(".nm").textContent = p.name + (p.mine ? "" : " ·scouted") + (p.inj ? " (injured)" : "");
+        el.querySelector(".ag").textContent = "age " + p.age;
+        el.querySelector(".ov").textContent = fmt(p.ovr);
+        el.addEventListener("dragstart", function (e) { e.dataTransfer.setData("text/plain", JSON.stringify({ id: p.id, from: null })); });
+        el.addEventListener("click", function () {
+          selected = selected && selected.id === p.id && !selected.from ? null : { id: p.id, from: null }; render();
+        });
+        pool.appendChild(el);
+      });
+    }
+
+    function place(sel, key) {
+      var current = lineup[key];
+      Object.keys(lineup).forEach(function (k) { if (lineup[k] === sel.id) delete lineup[k]; });
+      if (sel.from && current && sel.from !== key) lineup[sel.from] = current;  // swap two on the pitch
+      lineup[key] = sel.id;
+      selected = null; render();
+    }
+    var wrap = document.getElementById("pl-pool-wrap");
+    wrap.addEventListener("dragover", function (e) { e.preventDefault(); });
+    wrap.addEventListener("drop", function (e) {
+      e.preventDefault();
+      var sel = JSON.parse(e.dataTransfer.getData("text/plain"));
+      if (sel.from) { delete lineup[sel.from]; selected = null; render(); }
+    });
+    removeBtn.addEventListener("click", function () { if (selected && selected.from) delete lineup[selected.from]; selected = null; render(); });
+    fsel.addEventListener("change", function () {
+      var kept = Object.keys(lineup).map(function (k) { return byId[lineup[k]]; });
+      setFormation(fsel.value); assign(kept); selected = null; render();
+    });
+    document.getElementById("pl-current").addEventListener("click", function () {
+      setFormation(D.formation); lineup = Object.assign({}, D.lineup);
+      Object.keys(lineup).forEach(function (k) { if (!byId[lineup[k]]) delete lineup[k]; });
+      selected = null; render();
+    });
+    document.getElementById("pl-best").addEventListener("click", function () {
+      assign(D.players.filter(function (p) { return !p.inj; })); selected = null; render();
+    });
+    document.getElementById("pl-clear").addEventListener("click", function () { lineup = {}; selected = null; render(); });
+    document.getElementById("pl-who").addEventListener("change", renderPool);
+    document.getElementById("pl-pos").addEventListener("change", renderPool);
+    document.getElementById("pl-current").click();
+  })();
+  </script>
 {% endblock %}
