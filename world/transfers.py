@@ -10,8 +10,9 @@ Transfer windows: pre-season (weeks 1-6) and mid-season (weeks 22-26). Outside t
 - Once the clubs agree, the buying manager offers the player personal terms (the usual contract talks; a player
   dropping to a smaller club wants more). If he signs, the fee moves: out of the buyer's cash (counted against the
   owner's transfer budget for the season) and into the selling club's (AI clubs have no books).
-- AI clubs bid for human clubs' players too, in the windows: players clearly better than their own, or players a
-  human club has transfer-listed. The human club accepts or rejects; the player goes along.
+- AI clubs shop in their city in the windows: players clearly better than their own, or transfer-listed ones, at human
+  clubs (which accept or reject) and at other AI clubs (settled at once at the seller's asking price, if the buyer
+  thinks it's worth it). The player goes along.
 """
 import sqlite3
 
@@ -219,16 +220,17 @@ def outgoing(c: sqlite3.Row) -> list[sqlite3.Row]:
 # ---- the week ----
 
 def ai_bids(seed: str, week: int) -> None:
-    """In the windows, AI clubs bid for human clubs' players: listed ones, or clearly better than their own."""
+    """In the windows, AI clubs go shopping in their city: for players clearly better than their own (or listed ones)
+    at human clubs, and at other AI clubs. A human club decides on its bid; an AI seller answers at once (accepting
+    at its asking price, or the buyer meets a counter if it isn't far above the player's value) and the move happens."""
     from world import ai
     if not window_open(week):
         return
-    humans = game.run("SELECT * FROM club WHERE seed = ? AND ai = 0 AND owner IS NOT NULL", (seed,))
-    if not humans:
-        return
+    clubs = game.run("SELECT * FROM club WHERE seed = ? AND dormant = 0 AND (ai = 1 OR owner IS NOT NULL)", (seed,))
+    active_ai = {k["id"] for k in ai.active_clubs(seed, week)}
     for k in ai.active_clubs(seed, week):
         r = gen.rng(seed, "ai-bid", k["id"], week)
-        if r.random() > 0.15:
+        if r.random() > 0.2:
             continue
         mine = ai.squad(game.club_by_id(k["id"]))
         if not mine:
@@ -236,22 +238,42 @@ def ai_bids(seed: str, week: int) -> None:
         weakest = {pos: min((p["overall"] for p in mine if p["position"] == pos), default=0) for pos in ai.NEEDS}
         city = gen.region(seed, k["district"]).parent_id
         options = []
-        for h in humans:
-            if gen.region(seed, h["district"]).parent_id != city:
+        for h in clubs:
+            if h["id"] == k["id"] or gen.region(seed, h["district"]).parent_id != city:
                 continue
-            for s in game.run("SELECT * FROM signed WHERE club = ?", (h["id"],)):
-                p = players.true_player(seed, s["player"])
+            if h["ai"] and h["id"] not in active_ai:
+                continue
+            sellers_squad = game.run("SELECT * FROM signed WHERE club = ?", (h["id"],))
+            if h["ai"] and len(sellers_squad) <= 16:
+                continue  # an AI club won't sell from a thin squad
+            just_bought = {r["player"] for r in game.run(
+                "SELECT player FROM transfer_bid WHERE buyer = ? AND status = 'completed' AND week > ?", (h["id"], week - 13))}
+            for sg in sellers_squad:
+                if h["ai"] and sg["player"] in just_bought:
+                    continue  # an AI club doesn't sell a player it has only just bought
+                p = players.true_player(seed, sg["player"])
                 if p.get("injury_weeks") or open_bid(k["id"], p["id"]):
                     continue
-                if s["listed"] or p["overall"] >= weakest.get(p["position"], 0) + 8:
-                    options.append((p, s, h))
+                if sg["listed"] or p["overall"] >= weakest.get(p["position"], 0) + 8:
+                    options.append((p, sg, h))
         if not options:
             continue
-        p, s, h = max(options, key=lambda x: x[0]["overall"] + (10 if x[1]["listed"] else 0))
-        fee = round5(value(seed, p["id"]) * r.uniform(0.8, 1.1) * (0.9 if s["listed"] else 1.0))
-        game.run("""INSERT INTO transfer_bid (seed, player, buyer, seller, fee, status, week, expires) VALUES (?,?,?,?,?, 'open', ?, ?)""",
-                 (seed, p["id"], k["id"], h["id"], max(500, fee), week, week + BID_WEEKS))
-        finance.diary(h["id"], week, 7, f"{k['name']} bid {max(500, fee) / 100:,.0f} for {p['name']}.")
+        p, sg, h = max(options, key=lambda x: x[0]["overall"] + (10 if x[1]["listed"] else 0))
+        v = value(seed, p["id"])
+        fee = max(500, round5(v * r.uniform(0.8, 1.1) * (0.9 if sg["listed"] else 1.0)))
+        if not h["ai"]:
+            game.run("""INSERT INTO transfer_bid (seed, player, buyer, seller, fee, status, week, expires) VALUES (?,?,?,?,?, 'open', ?, ?)""",
+                     (seed, p["id"], k["id"], h["id"], fee, week, week + BID_WEEKS))
+            finance.diary(h["id"], week, 7, f"{k['name']} bid {fee / 100:,.0f} for {p['name']}.")
+            continue
+        ask = asking(h, p["id"])  # AI to AI: settled on the spot
+        if fee < ask:
+            if ask > v * 1.4 or fee < ask * 0.7:  # a key player's 30% premium is fine; a thin squad's 50% isn't
+                continue  # too dear, or too far apart: no deal
+            fee = ask
+        game.run("""INSERT INTO transfer_bid (seed, player, buyer, seller, fee, status, week, expires) VALUES (?,?,?,?,?, 'accepted', ?, ?)""",
+                 (seed, p["id"], k["id"], h["id"], fee, week, week))
+        complete(game.run("SELECT * FROM transfer_bid WHERE id = last_insert_rowid()")[0], None)
 
 
 def end_of_week(seed: str, week: int) -> None:

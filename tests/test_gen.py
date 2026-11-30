@@ -1246,3 +1246,41 @@ def test_transfers_between_humans_and_ai_bids():
     web = web_for(seller_tok)
     assert web.get("/club/team/transfers").status_code == 200
     assert web_for(buyer_tok).get(f"/w/{seed}/p/{star}").status_code == 200
+
+
+def test_ai_clubs_trade_with_each_other():
+    from world import game, league, transfers, tick
+    seed = "aitradeworld"
+    tok = game.found_club(seed, "d1", "Spectators FC")
+    tick.tick(seed)
+    lg = league.club_league(game.club(tok))
+    import json as _json
+    from world import players
+    size = lambda k: game.run("SELECT COUNT(*) FROM signed WHERE club = ?", (k["id"],))[0][0]
+    ais = sorted((k for k in league.members(lg["id"], 1) if k["ai"]), key=size, reverse=True)
+    seller = ais[0]  # the tiny test world runs short of players: make one club deep, with a star
+    for p in [p for d in ("d3", "d2", "d1") for p in gen.footballers(seed, d) if not game.signed_by(seed, p["id"])][:max(0, 18 - size(seller))]:
+        game.run("INSERT INTO signed (seed, player, club, wage, since, type, end_week) VALUES (?,?,?,0,1,'amateur',999)", (seed, p["id"], seller["id"]))
+        players.ensure_state(seed, p["id"])
+    star = game.run("SELECT player FROM signed WHERE club = ? LIMIT 1", (seller["id"],))[0][0]
+    game.run("UPDATE player_state SET attrs = ? WHERE seed = ? AND player = ?", (_json.dumps({a: 85 for a in gen.ATTRS}), seed, star))
+    before = {k["id"]: {s["player"] for s in game.run("SELECT player FROM signed WHERE club = ?", (k["id"],))} for k in ais}
+    first = game.run("SELECT COALESCE(MAX(id), 0) FROM transfer_bid")[0][0]  # the tick may already have done business
+    for w in list(range(1, 7)) + list(range(22, 27)):  # both windows
+        transfers.ai_bids(seed, w)
+    moves = game.run("""SELECT b.* FROM transfer_bid b JOIN club x ON x.id = b.buyer JOIN club y ON y.id = b.seller
+                        WHERE b.seed = ? AND b.status = 'completed' AND x.ai = 1 AND y.ai = 1 AND b.id > ?""", (seed, first))
+    assert moves, "AI clubs should do some business with each other in the window"
+    by_player = {}
+    for m in moves:  # a player can move more than once across the two windows
+        by_player.setdefault(m["player"], []).append(m)
+    for pid, ms in by_player.items():
+        ms.sort(key=lambda m: m["id"])
+        assert pid in before[ms[0]["seller"]] and game.signed_by(seed, pid)["club"] == ms[-1]["buyer"]
+    for m in moves:
+        assert game.run("SELECT COUNT(*) FROM signed WHERE club = ?", (m["seller"],))[0][0] >= 15
+    game.run("UPDATE world SET week = 10 WHERE seed = ?", (seed,))
+    count = lambda: game.run("SELECT COUNT(*) FROM transfer_bid WHERE seed = ?", (seed,))[0][0]
+    n = count()
+    transfers.ai_bids(seed, 10)  # window closed: nothing happens
+    assert count() == n
