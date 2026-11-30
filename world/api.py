@@ -130,3 +130,29 @@ def match(mid: int):
                      "spots": lineup_spots(d["away"])},
             "events": d["events"], "motm": d.get("motm"), "weather": d.get("weather"), "minutes": d.get("minutes") or 90,
             "attendance": d.get("attendance"), "derby": d.get("derby", False)}
+
+
+@router.get("/tactics")
+def tactics_data(request: Request, t: int | None = None):
+    """The tactics screen: every saved tactic, the one being edited, the squad as the manager knows it (exactly) and
+    the rules the browser needs to rate players in roles as they're dragged about."""
+    web = _web()
+    c = web.my_club(request, need="manager")
+    if not c:
+        raise HTTPException(403, "Only the manager picks the team.")
+    all_t = tactics.tactics(c)
+    cur = next((x for x in all_t if x["id"] == t), None) or tactics.active(c)
+    a = tactics.assessment(c, cur)
+    squad = [{"id": p["id"], "name": p["name"], "position": p["position"], "age": p["age"], "overall": p["overall"],
+              "attrs": p["attrs"], "fitness": p.get("fitness"), "morale": p.get("morale"), "injury": p.get("injury"),
+              "injury_weeks": p.get("injury_weeks") or 0, "banned": p.get("banned") or 0} for p in game.squad(c)]
+    return {"tactics": [{"id": x["id"], "name": x["name"], "active": bool(x["active"]), "formation": x["formation"],
+                         "familiarity": x["familiarity"]} for x in all_t],
+            "t": {k: cur[k] for k in ("id", "name", "formation", "familiarity", "roles", "lineup", "bench", "instructions", "setpieces")}
+            | {"active": bool(cur["active"])},
+            "notes": a["notes"], "assistant": a["assistant"], "strength": a["strength"], "effective": a["effective"],
+            "squad": squad, "formations": tactics.FORMATIONS,
+            "roles": {g: {r: {"label": v[0], "duties": v[1], "weights": v[2]} for r, v in rs.items()} for g, rs in tactics.ROLES.items()},
+            "natural": {k: sorted(v) for k, v in tactics.NATURAL.items()}, "decent": {k: sorted(v) for k, v in tactics.DECENT.items()},
+            "instructions": tactics.INSTRUCTIONS, "marking": tactics.MARKING, "bench": tactics.BENCH,
+            "keeps": tactics.NEW_FORMATION_KEEPS}

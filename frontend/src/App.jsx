@@ -4,6 +4,7 @@ import { getJSON, money, postForm } from "./api.js";
 import Legacy from "./pages/Legacy.jsx";
 import Portal from "./pages/Portal.jsx";
 import Match from "./pages/Match.jsx";
+import Tactics from "./pages/Tactics.jsx";
 
 export const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -18,7 +19,7 @@ function menu(me) {
       ["Overview", "/club"], ["Calendar", "/club/calendar"], ["Inbox", "/club/notifications"], ["Desk", "/club?desk=1"]] });
     if (manager) {
       m.push({ key: "squad", label: "Squad", items: [["Players", "/club/team"], ["Academy", "/club/team/academy"], ["Compare", "/club/team/compare"]] });
-      m.push({ key: "tactics", label: "Tactics", items: [["Tactics", "/club/team/tactics"]] });
+      m.push({ key: "tactics", label: "Tactics", items: [["Team shape", "/club/team/tactics"], ["Classic view", "/club/team/tactics?classic=1"]] });
       m.push({ key: "recruit", label: "Recruitment", items: [["Transfers", "/club/team/transfers"], ["Transfer list", `/w/${seed}/transfer-list`],
         ["Scouting", `/w/${seed}/${c.district}`]] });
       m.push({ key: "training", label: "Training", items: [["Training", "/club/team/training"], ["Staff", "/club/team/staff"]] });
@@ -98,6 +99,7 @@ function Page() {
   const p = loc.pathname;
   const key = p + loc.search + "#" + version;
   if (p === "/club" && !loc.search.includes("desk")) return <Portal key={key} />;
+  if (p === "/club/team/tactics" && !loc.search.includes("classic")) return <Tactics key={p + "#" + version} />;
   if (/^\/w\/[^/]+\/match\/\d+$/.test(p)) return <Match key={key} id={p.split("/").pop()} />;
   return <Legacy key={key} url={p + loc.search} />;
 }

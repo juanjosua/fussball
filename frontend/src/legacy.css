@@ -75,3 +75,4 @@
 }
 .legacy tr[style*="#fbf6e4"] { background: #efb2261a !important; }
 .legacy .pl-slot .rl, .legacy .pl-slot .nm { color: #fff; }
+@media (max-height: 500px) { .legacy-wrap.own .frag-head:has(h1 .crest) { display: none; } }

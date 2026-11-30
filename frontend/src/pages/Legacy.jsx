@@ -105,7 +105,7 @@ export default function Legacy({ url }) {
   }, [url, nav, refresh]);
 
   return (
-    <div className="legacy-wrap">
+    <div className={"legacy-wrap" + (url.startsWith("/club") ? " own" : "")}>
       {state.html == null && !state.error && <div className="loading"><i /><i /><i /></div>}
       {state.error && <div className="tile err-tile"><h3>Couldn't load this page</h3><p>{state.error}</p></div>}
       <div className="legacy" ref={ref} />
