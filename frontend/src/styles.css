@@ -119,6 +119,10 @@ a.fact:hover { border-color: var(--gold); color: var(--fg); }
 .fact-body .odds { color: var(--muted); }
 .vs { display: flex; gap: 4px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; align-items: start; }
+.tile.wide { grid-column: span 2; }
+@media (max-width: 640px) { .tile.wide { grid-column: auto; } }
+.fact-body .watch { color: var(--gold); font-weight: 700; font-size: 11px; }
+.fact-body b.score .rdot { vertical-align: 3px; }
 .tscroll { max-height: 300px; overflow: auto; margin: 0 -4px; }
 table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.t th { position: sticky; top: 0; background: var(--bg2); color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line2); }

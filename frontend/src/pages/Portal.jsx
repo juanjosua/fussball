@@ -51,7 +51,8 @@ export default function Portal() {
           {d.position ? <><b className="big">{ordinal(d.position.pos)}</b><span>{d.league.name}</span></> : <span className="muted">No league yet</span>}
         </Fact>
         <Fact label="Last result" to={last ? `/w/${seed}/match/${last.id}` : null}>
-          {last ? <><b className="score">{last.home_goals} - {last.away_goals}</b><span>{lastMine ? "v " + last.away_name : "at " + last.home_name}</span></> : <span className="muted">Not played yet</span>}
+          {last ? <><b className="score"><ResultDot m={last} name={c.name} /> {lastMine ? `${last.home_goals} - ${last.away_goals}` : `${last.away_goals} - ${last.home_goals}`}</b>
+            <span>{lastMine ? "v " + last.away_name : "at " + last.home_name}</span><span className="watch">▶ Watch the match</span></> : <span className="muted">Not played yet</span>}
         </Fact>
         <Fact label={"Next match" + (d.next ? " · " + d.next.when : "")}>
           {d.next ? <><span className="vs"><Crest html={d.next.home.crest} size={22} /><Crest html={d.next.away.crest} size={22} /></span>
@@ -64,7 +65,7 @@ export default function Portal() {
       </section>
 
       <div className="tiles">
-        <section className="tile">
+        <section className="tile wide">
           <h3><Link to="/club/team">First team</Link><span>{d.squad.length} players</span></h3>
           <div className="tscroll"><table className="t">
             <thead><tr><th>Pos</th><th>Name</th><th className="n">Ovr</th><th className="n">Fit</th><th className="n">Mor</th><th className="n">Apps</th></tr></thead>
@@ -76,7 +77,7 @@ export default function Portal() {
           </table></div>
         </section>
 
-        <section className="tile">
+        <section className="tile wide">
           <h3>{d.league ? <Link to={`/w/${seed}/league/${d.league.id}`}>{d.league.name}</Link> : "League"}</h3>
           {d.table.length ? <div className="tscroll"><table className="t">
             <thead><tr><th className="n">#</th><th>Club</th><th className="n">P</th><th className="n">W</th><th className="n">D</th><th className="n">L</th><th className="n">GD</th><th className="n">Pts</th></tr></thead>

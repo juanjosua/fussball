@@ -73,3 +73,5 @@
   .legacy .stat b { font-size: 15px; }
   .legacy th, .legacy td { padding: 4px 6px; }
 }
+.legacy tr[style*="#fbf6e4"] { background: #efb2261a !important; }
+.legacy .pl-slot .rl, .legacy .pl-slot .nm { color: #fff; }
