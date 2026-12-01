@@ -395,6 +395,10 @@ tr.in-cmp .cmp-dot { background: var(--c); border-color: var(--c); color: #0b141
 .talks .fact-label { width: 100%; }
 .ghost.on { border-color: var(--gold); color: #fff; background: #efb22626; }
 
+.score-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; width: 100%; color: var(--fg); align-items: center; }
+.score-row span:first-child { text-align: right; } .score-row b { background: #fff; color: #0b1410; border-radius: 4px; padding: 0 6px; }
+.tabs-mini { flex-wrap: wrap; }
+
 /* ---------- rotate hint (phone held upright) ---------- */
 .rotate { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {

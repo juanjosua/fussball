@@ -275,7 +275,7 @@ export default function Match({ id }) {
 
         <aside className="m-side m-right tile">
           <div className="tabs-mini">
-            {["events", "stats", "line-ups"].map((t) => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}
+            {["events", "stats", "line-ups", ...(m.scores.length ? ["scores"] : []), ...(m.table.length ? ["table"] : [])].map((t) => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}
           </div>
           {tab === "events" && <ul className="feed">{shown.filter((e) => e.type !== "foul" || shown.length < 12).slice().reverse().map((e) => (
             <li key={e.i} className={"ev ev-" + e.type + (e.side === 0 ? " h" : " a")}>
@@ -284,6 +284,12 @@ export default function Match({ id }) {
           {tab === "stats" && <div className="mstats">{live.map(([label, h, a]) => (
             <div key={label} className="ms-row"><b>{h}</b><span>{label}</span><b>{a}</b>
               <div className="ms-bar"><i style={{ width: pct(h, a) + "%", background: kits[0].fill }} /><i style={{ width: 100 - pct(h, a) + "%", background: kits[1].fill }} /></div></div>))}</div>}
+          {tab === "scores" && <ul className="feed">{m.scores.map((s, i) => (
+            <li key={i}>{s.id ? <Link to={`/w/${m.seed}/match/${s.id}`} className="score-row"><span>{s.home}</span><b>{s.hg ?? "–"}-{s.ag ?? "–"}</b><span>{s.away}</span></Link>
+              : <span className="score-row"><span>{s.home}</span><b>v</b><span>{s.away}</span></span>}</li>))}</ul>}
+          {tab === "table" && <table className="t"><thead><tr><th className="n">#</th><th>Club</th><th className="n">P</th><th className="n">GD</th><th className="n">Pts</th></tr></thead>
+            <tbody>{m.table.map((t) => <tr key={t.id} className={t.id === m.home.id || t.id === m.away.id ? "me" : ""}><td className="n">{t.pos}</td><td>{t.name}</td>
+              <td className="n">{t.p}</td><td className="n">{t.gd > 0 ? "+" + t.gd : t.gd}</td><td className="n"><b>{t.pts}</b></td></tr>)}</tbody></table>}
           {tab === "line-ups" && <div className="lineups">{[m.home, m.away].map((s, side) => (
             <div key={side}><h4>{s.name}</h4><ol>{s.players.map((p) => (
               <li key={p.id} className={p.started ? "" : "sub"}><span className="pos">{p.position}</span><Link to={`/w/${m.seed}/p/${p.id}`}>{p.name}</Link><span className="foot-mini" title={`${p.foot} foot`}>{p.foot[0].toUpperCase()}</span>

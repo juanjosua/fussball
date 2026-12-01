@@ -917,6 +917,7 @@ def test_match_engine():
     api_m = TestClient(app).get(f"/api/match/{mid}").json()  # the viewer's line-ups carry each player's foot
     assert all(p["foot"] in ("right", "left", "both") for side in ("home", "away") for p in api_m[side]["players"])
     assert all(sp["foot"] in ("right", "left", "both") for side in ("home", "away") for sp in api_m[side]["spots"])
+    assert api_m["scores"] == [] and api_m["table"] == []  # a friendly has no round or table
 
 
 def test_matchday_on_the_tick():

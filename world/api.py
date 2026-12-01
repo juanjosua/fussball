@@ -136,7 +136,15 @@ def match(mid: int):
     for side in (d["home"], d["away"]):  # stored matches predate foot; it never changes, so look it up
         side["players"] = [{**p, "foot": players.foot(m["seed"], p["id"])} for p in side["players"]]
     home, away = game.club_by_id(m["home"]), game.club_by_id(m["away"])
-    return {"id": mid, "seed": m["seed"], "week": m["week"], "kind": m["kind"], "when": finance.when(m["week"], 6)[:-4],
+    scores, table = [], []
+    fx = game.run("SELECT league, season FROM fixture WHERE id = ?", (m["fixture"],)) if m.get("fixture") else []
+    if fx:  # the rest of the round, and where everyone stands now
+        scores = [{"id": f["match"], "home": f["hn"], "away": f["an"], "hg": f["home_goals"], "ag": f["away_goals"]} for f in game.run(
+            """SELECT f.*, h.name AS hn, a.name AS an FROM fixture f JOIN club h ON h.id = f.home JOIN club a ON a.id = f.away
+               WHERE f.league = ? AND f.week = ? AND f.id != ? ORDER BY f.id""", (fx[0]["league"], m["week"], m["fixture"]))]
+        table = [{"pos": t["pos"], "id": t["club"]["id"], "name": t["club"]["name"], "p": t["p"], "gd": t["gd"], "pts": t["pts"]}
+                 for t in league.table(fx[0]["league"], fx[0]["season"])]
+    return {"id": mid, "scores": scores, "table": table, "seed": m["seed"], "week": m["week"], "kind": m["kind"], "when": finance.when(m["week"], 6)[:-4],
             "home": {**club_brief(home), **{k: d["home"][k] for k in ("goals", "stats", "players", "formation")},
                      "spots": lineup_spots(d["home"])},
             "away": {**club_brief(away), **{k: d["away"][k] for k in ("goals", "stats", "players", "formation")},
