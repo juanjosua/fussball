@@ -78,6 +78,14 @@ def portal(request: Request):
         h, a = game.club_by_id(nf["home"]), game.club_by_id(nf["away"])
         nxt = {"home": club_brief(h), "away": club_brief(a), "week": nf["week"], "when": finance.when(nf["week"], 6)[:-4],
                "odds": odds.match_odds(h, a), "derby": identity.is_derby(h, a)}
+        opp = a if h["id"] == c["id"] else h
+        ot = tactics.active(opp)
+        pos = next((t["pos"] for t in table if t["id"] == opp["id"]), None)
+        scorers = [(matchday.season_stats(seed, s["player"], season) or {}).get("goals", 0) for s in
+                   game.run("SELECT player FROM signed WHERE club = ?", (opp["id"],))]
+        nxt["opponent"] = {"name": opp["name"], "id": opp["id"], "formation": ot["formation"], "mentality": ot["instructions"]["mentality"],
+                           "pressing": ot["instructions"]["pressing"], "strength": odds.strength(opp), "mine": odds.strength(c),
+                           "form": matchday.form(opp), "position": pos, "goals": sum(scorers)}
     s = finance.summary(c)
     return {
         "club": {**club_brief(c), "trail": trail, "district": c["district"], "members": c["members"], "reputation": c["reputation"],
@@ -181,3 +189,32 @@ def scouting(request: Request):
     data.update(seed=c["seed"], home=c["district"], xi_now=tactics.assessment(c, tactics.active(c))["strength"],
                 scout_days=c["scout_days"])
     return data
+
+
+@router.get("/search")
+def search(request: Request, q: str = ""):
+    """The top bar's search: clubs and managers in your world, and the players you know (your own and scouted)."""
+    web = _web()
+    q = " ".join(q.split())[:40]
+    if len(q) < 2:
+        return {"clubs": [], "players": [], "managers": []}
+    person = web.me(request)
+    c = game.club(person["token"]) if person else None
+    seed = c["seed"] if c else web.DEFAULT_SEED
+    like = f"%{q}%"
+    clubs = [{"id": k["id"], "name": k["name"], "ai": bool(k["ai"])} for k in game.run(
+        "SELECT id, name, ai FROM club WHERE seed = ? AND dormant = 0 AND name LIKE ? ORDER BY ai, name LIMIT 8", (seed, like))]
+    managers = [{"username": m["username"], "club": m["name"]} for m in game.run(
+        """SELECT p.username, c.name FROM person p JOIN club c ON c.owner = p.id WHERE c.seed = ? AND p.username LIKE ?
+           ORDER BY p.username LIMIT 5""", (seed, like))]
+    found = []
+    if c:
+        known = game.run("SELECT player FROM seen WHERE club = ? UNION SELECT player FROM signed WHERE club = ?", (c["id"], c["id"]))
+        mine = {r["player"] for r in game.run("SELECT player FROM signed WHERE club = ?", (c["id"],))}
+        for r in known:
+            p = players.true_player(seed, r["player"])
+            if q.lower() in p["name"].lower():
+                found.append({"id": p["id"], "name": p["name"], "position": p["position"], "age": p["age"], "mine": p["id"] in mine})
+                if len(found) >= 10:
+                    break
+    return {"seed": seed, "clubs": clubs, "players": found, "managers": managers}

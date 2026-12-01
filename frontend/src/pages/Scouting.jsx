@@ -21,8 +21,29 @@ const HELP = {
   aerial: "Jumping and heading: crosses, set pieces, long balls. For a keeper: claiming crosses.",
   composure: "Staying calm under pressure: finishing, penalties, playing out from the back.",
   roles: "The roles he'd play best in his own position, rated like the tactics screen does (out of 99).",
+  verdict: "Your scouts' recommendation, judged against your own players in his position: A better than your best, B would start, C squad depth, F one for the future (his potential would start), D not good enough. A rough verdict (one look) can be wrong: watch him again to be sure.",
   foot: "His stronger foot. Wide players (full-backs, wing-backs, wide midfielders, wingers) lose 8% on the wrong flank: a left-footer belongs on the left. Inverted roles (inverted full-back, inside forward, inverted winger) want the opposite foot to cut inside. Two-footed players play anywhere.",
 };
+const NEED = { GK: 1, DF: 4, MF: 4, FW: 2 };  // starters per position in a typical shape
+const GRADE_ORDER = "ABCFD";
+// how a scouted player measures up against the players you already have in his position
+function verdicts(players) {
+  const own = {};
+  for (const p of players) if (p.mine) (own[p.pos] = own[p.pos] || []).push(p.ovr[0]);
+  for (const k in own) own[k].sort((a, b) => b - a);
+  const out = {};
+  for (const p of players) {
+    if (p.mine) continue;
+    const mine = own[p.pos] || [], need = NEED[p.pos], m = (p.ovr[0] + p.ovr[1]) / 2, pot = (p.pot[0] + p.pot[1]) / 2;
+    const best = mine[0] ?? 0, bar = mine[need - 1] ?? 0, last = mine[mine.length - 1] ?? 0;
+    const [g, text] = m > best + 3 ? ["A", `Better than your best ${p.pos}`] : m >= bar ? ["B", "Would start"]
+      : (m >= last || mine.length < need + 2) ? ["C", "Squad depth"] : pot >= bar + 5 ? ["F", "One for the future"] : ["D", "Not good enough"];
+    out[p.id] = { g, text, sure: p.looks >= 3 ? "solid" : p.looks === 2 ? "fair" : "rough" };
+  }
+  return out;
+}
+const Verdict = ({ v }) => (v ? <span className={"verdict v-" + v.g} title={`${v.text} (${v.sure} read)`}><b>{v.g}</b>{v.text}{v.sure === "rough" ? " ?" : ""}</span> : <span className="muted">yours</span>);
+
 const COLOURS = ["#efb226", "#4fa3d9", "#e0533f", "#49c27a", "#b77ee0"];
 const MAX = 5;
 const mid = (p, a) => (p.lo[a] + p.hi[a]) / 2;
@@ -60,6 +81,7 @@ export default function Scouting() {
     return out;
   }, [d]);
 
+  const verdict = useMemo(() => (d ? verdicts(d.players) : {}), [d]);
   if (err) return <div className="tile err-tile"><h3>Scouting</h3><p>{err === 403 ? "Only the club's manager scouts." : "Couldn't load scouting."}</p></div>;
   if (!d) return <div className="loading"><i /><i /><i /></div>;
 
@@ -72,8 +94,8 @@ export default function Scouting() {
   return (
     <div className="scouting">
       <div ref={top} />
-      {cmp.length > 0 && <Compare players={cmp.map((id) => byId[id]).filter(Boolean)} roles={roles} onRemove={toggle} onClear={() => setCmp([])} seed={d.seed} />}
-      <ScoutList d={d} roles={roles} cmp={cmp} onToggle={toggle} onTry={tryIt} />
+      {cmp.length > 0 && <Compare players={cmp.map((id) => byId[id]).filter(Boolean)} roles={roles} verdict={verdict} onRemove={toggle} onClear={() => setCmp([])} seed={d.seed} />}
+      <ScoutList d={d} roles={roles} verdict={verdict} cmp={cmp} onToggle={toggle} onTry={tryIt} />
       <div ref={planner} />
       <Planner d={d} byId={byId} fit={fit} rate={rate} tryRef={tryRef} />
     </div>
@@ -99,7 +121,7 @@ function Help({ k }) {
   );
 }
 
-function Compare({ players, roles, onRemove, onClear, seed }) {
+function Compare({ players, roles, verdict, onRemove, onClear, seed }) {
   const [view, setView] = useState("table");
   const rows = [["overall", "Overall", (p) => p.ovr], ["potential", "Potential", (p) => p.pot],
     ...ATTRS.map((a) => [a, a[0].toUpperCase() + a.slice(1), (p) => [p.lo[a], p.hi[a]]])];
@@ -136,6 +158,7 @@ function Compare({ players, roles, onRemove, onClear, seed }) {
                       </td>);
                   })}</tr>);
             })}
+            <tr><th><span>Verdict</span><Help k="verdict" /></th>{players.map((p) => <td key={p.id}><Verdict v={verdict[p.id]} /></td>)}</tr>
             <tr><th><span>Best roles</span><Help k="roles" /></th>{players.map((p) => (
               <td key={p.id} className="roles-cell">{roles[p.id].map(([l, v]) => <span key={l} className="role-chip">{l} <b>{v}</b></span>)}</td>))}</tr>
           </tbody>
@@ -169,13 +192,14 @@ function Radar({ players }) {
   );
 }
 
-function ScoutList({ d, roles, cmp, onToggle, onTry }) {
+function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
   const [f, setF] = useState({ name: "", pos: "", district: "", amin: "", amax: "", omin: "", pmin: "", foot: "", mine: false });
   const [sort, setSort] = useState(["ovr", -1]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const districts = [...new Map(d.players.filter((p) => !p.mine).map((p) => [p.district, p.district_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const key = { name: (p) => p.name, pos: (p) => "GDMF".indexOf(p.pos[0]), age: (p) => p.age, district: (p) => p.district_name,
-    ovr: (p) => p.ovr[0] + p.ovr[1], pot: (p) => p.pot[0] + p.pot[1], looks: (p) => p.looks, foot: (p) => p.foot, role: (p) => roles[p.id][0]?.[1] || 0 };
+    ovr: (p) => p.ovr[0] + p.ovr[1], pot: (p) => p.pot[0] + p.pot[1], looks: (p) => p.looks, foot: (p) => p.foot, role: (p) => roles[p.id][0]?.[1] || 0,
+    verdict: (p) => -(verdict[p.id] ? GRADE_ORDER.indexOf(verdict[p.id].g) : 9) };
   const rows = d.players.filter((p) => (f.mine || !p.mine) && p.name.toLowerCase().includes(f.name.toLowerCase()) && (!f.pos || p.pos === f.pos)
     && (!f.district || p.district === f.district) && (!f.foot || p.foot === f.foot) && p.age >= (+f.amin || 0) && p.age <= (+f.amax || 99)
     && (p.ovr[0] + p.ovr[1]) / 2 >= (+f.omin || 0) && (p.pot[0] + p.pot[1]) / 2 >= (+f.pmin || 0))
@@ -201,7 +225,7 @@ function ScoutList({ d, roles, cmp, onToggle, onTry }) {
       {scouted === 0 && <p className="muted">No one scouted yet. Open your district and send a scout: <Link to={`/w/${d.seed}/${d.home}`}>go scouting</Link>.</p>}
       <div className="tscroll list-scroll"><table className="t scout-t">
         <thead><tr><th /><Th k="name">Name</Th><Th k="pos">Pos</Th><Th k="foot">Foot</Th><Th k="age" n>Age</Th><Th k="district">District</Th>
-          <Th k="ovr">Overall</Th><Th k="pot">Potential</Th><Th k="role">Best role</Th><Th k="looks" n>Looks</Th><th /></tr></thead>
+          <Th k="ovr">Overall</Th><Th k="pot">Potential</Th><Th k="verdict">Verdict</Th><Th k="role">Best role</Th><Th k="looks" n>Looks</Th><th /></tr></thead>
         <tbody>{rows.map((p) => {
           const at = cmp.indexOf(p.id);
           return (
@@ -211,6 +235,7 @@ function ScoutList({ d, roles, cmp, onToggle, onTry }) {
               <td><span className={"pos pos-" + p.pos}>{p.pos}</span></td>
               <td>{p.foot[0].toUpperCase()}</td><td className="n">{p.age}</td><td>{p.district_name}</td>
               <td><Range r={p.ovr} /></td><td><Range r={p.pot} /></td>
+              <td><Verdict v={verdict[p.id]} /></td>
               <td>{roles[p.id][0] && <span className="role-chip">{roles[p.id][0][0]} <b>{roles[p.id][0][1]}</b></span>}</td>
               <td className="n">{p.mine ? "–" : p.looks}</td>
               <td><button className="ghost mini" onClick={(e) => { e.stopPropagation(); onTry(p.id); }}>Try in XI</button></td>

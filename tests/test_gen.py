@@ -1553,3 +1553,16 @@ def test_set_piece_foot():
     assert engine.swing(left, "right") == engine.SWING_GOOD and engine.swing(both, "right") == engine.SWING_GOOD
     assert engine.swing(right, None) == 1.0  # a central free kick
     assert 0.95 < engine.delivery(right) < 1.05
+
+
+def test_search_and_opposition():
+    from world import game
+    tok = rich_club("Searchable FC")
+    web = web_for(tok)
+    r = web.get("/api/search", params={"q": "Searchable"}).json()
+    assert any(k["name"] == "Searchable FC" for k in r["clubs"])
+    game.visit(game.club(tok), "d2")
+    rep = game.reports(game.club(tok))[0]
+    hit = web.get("/api/search", params={"q": rep["name"].split()[0]}).json()["players"]
+    assert any(p["id"] == rep["id"] and not p["mine"] for p in hit)  # scouted players are searchable
+    assert web.get("/api/search", params={"q": "x"}).json()["clubs"] == []  # too short

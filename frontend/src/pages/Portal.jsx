@@ -96,6 +96,21 @@ export default function Portal() {
           </table></div> : <p className="muted">Register for the qualifier to get into a league.</p>}
         </section>
 
+        {d.next?.opponent && (() => { const o = d.next.opponent, diff = o.mine - o.strength; return (
+          <section className="tile">
+            <h3><Link to={`/w/${seed}/club/${o.id}`}>Next opposition</Link><span>{d.next.when}</span></h3>
+            <div className="opp-head"><Crest html={o.id === d.next.home.id ? d.next.home.crest : d.next.away.crest} size={36} />
+              <div><b>{o.name}</b><span className="muted">{o.position ? ordinal(o.position) + " in the league · " : ""}{o.goals} league goals</span></div></div>
+            <div className="kv">
+              <span>Form</span><b><Form form={o.form} /></b>
+              <span>Shape</span><b>{o.formation}</b>
+              <span>Approach</span><b style={{ textTransform: "capitalize" }}>{o.mentality}, {o.pressing} press</b>
+              <span>Their strength</span><b>{o.strength}</b>
+              <span>Yours</span><b className={diff >= 0 ? "pos" : "neg"}>{o.mine} ({diff >= 0 ? "+" : ""}{diff})</b>
+            </div>
+            <p className="muted">{diff >= 5 ? "You should be favourites: keep it tight and don't let them settle." : diff <= -5 ? "They're stronger on paper: a compact, counter-attacking plan might suit." : "Evenly matched on paper: small details will decide it."}</p>
+          </section>); })()}
+
         <section className="tile">
           <h3><Link to="/club/calendar">Fixtures &amp; events</Link></h3>
           <ul className="list">
