@@ -450,16 +450,20 @@ def _note_judges(c: sqlite3.Row, pid: str, s: dict) -> None:
            WHERE club = ? AND player = ?""", (s["judging_ability"], s["judging_potential"], c["id"], pid))
 
 
-def visit(c: sqlite3.Row, district: str, scout_id: int = 0) -> int:
-    """Spend a scouting day in a district; returns how many new footballers were found."""
+def visit(c: sqlite3.Row, district: str, scout_id: int = 0, position: str = "", max_age: int = 0) -> int:
+    """Spend a scouting day in a district; returns how many new footballers were found. A brief (a position, an age
+    limit) sends the scout after those first: they're easy to see on a pitch, so it never costs extra."""
     from world import staff
     s = staff.scout_for(c, scout_id, district)
     seen = {r["player"] for r in run("SELECT player FROM seen WHERE club = ? AND district = ?", (c["id"], district))}
-    people = [p["id"] for p in gen.footballers(c["seed"], district) if p["id"] not in seen]
+    pool = {p["id"]: p for p in gen.footballers(c["seed"], district) if p["id"] not in seen}
+    people = list(pool)
     if not people:
         raise GameError("Your scouts have already found everyone who plays here.")
     staff.use_day(c, s, district)
     gen.rng(c["token"], district, "order").shuffle(people)  # each club stumbles on people in its own order
+    wanted = lambda pid: (not position or pool[pid]["position"] == position) and (not max_age or pool[pid]["age"] <= max_age)
+    people.sort(key=lambda pid: not wanted(pid))  # stable: the brief first, otherwise the club's own order
     found = people[:FOUND_PER_VISIT]
     for pid in found:
         run("INSERT INTO seen (club, player, district) VALUES (?,?,?)", (c["id"], pid, district))

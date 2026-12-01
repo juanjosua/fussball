@@ -571,13 +571,15 @@ def ready(request: Request, on: int = Form(1)):
 
 
 @app.post("/w/{seed}/{rid}/scout")
-def scout(request: Request, seed: str, rid: str, scout_id: int = Form(0)):
+def scout(request: Request, seed: str, rid: str, scout_id: int = Form(0), position: str = Form(""), max_age: int = Form(0)):
     place(seed, rid)
     c = my_club(request, seed, need="manager")
     if not c:
         return region_page(request, seed, rid, error="Only a club's manager can send scouts. Found a club first.")
     try:
-        n = game.visit(c, rid, scout_id)
+        if position not in ("", "GK", "DF", "MF", "FW") or max_age not in (0, 19, 21, 23, 25, 28):
+            raise game.GameError("Pick a position and age from the lists.")
+        n = game.visit(c, rid, scout_id, position, max_age)
     except game.GameError as e:
         return region_page(request, seed, rid, error=str(e))
     return RedirectResponse(f"/w/{seed}/{rid}?found={n}", status_code=303)

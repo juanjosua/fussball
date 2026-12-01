@@ -51,7 +51,10 @@
     Found {{ reports | length }} of {{ players_total }}.
     <form method="post" action="/w/{{ seed }}/{{ r.id }}/scout">
       <select name="scout_id" aria-label="Who goes">{% for s in scouts %}<option value="{{ s.id }}" {{ "disabled" if s.days_left < 1 }}>{{ s.name }} ({{ s.days_left }} day{{ "" if s.days_left == 1 else "s" }} left)</option>{% endfor %}</select>
+      <select name="position" aria-label="Look for position"><option value="">any position</option>{% for x in ["GK", "DF", "MF", "FW"] %}<option>{{ x }}</option>{% endfor %}</select>
+      <select name="max_age" aria-label="Age limit"><option value="0">any age</option>{% for a in [19, 21, 23, 25, 28] %}<option value="{{ a }}">{{ a }} or younger</option>{% endfor %}</select>
       <button {{ "disabled" if reports | length >= players_total }}>Scout here (1 day)</button></form>
+    <p class="muted" style="margin:4px 0 0">A brief sends your scout after those players first; if there aren't enough, he brings back whoever else he sees.</p>
   </div>
   {% else %}
   <div class="panel">Nobody at your club covers this city. You scout your home city; post a scout here from the <a href="/club/team/staff">Staff</a> page.</div>

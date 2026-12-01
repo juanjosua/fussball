@@ -1636,3 +1636,15 @@ def test_portal_contracts_gains_h2h():
     me = next(p for p in j["squad"] if p["id"] == pid)
     assert me["ends"] > j["week"] and me["contract"] == "pro"
     assert all(set(x) >= {"id", "changes", "delta"} for x in j["gains"])  # gains come from the weekly snapshots
+
+
+def test_scout_brief():
+    from world import game, gen as g
+    tok = rich_club("Brief FC")
+    pool = g.footballers("demo", "d2")
+    fw = [p for p in pool if p["position"] == "FW"]
+    n = game.visit(game.club(tok), "d2", 0, "FW")
+    got = [r for r in game.reports(game.club(tok), "d2")]
+    assert n == len(got) and sum(p["position"] == "FW" for p in got) == min(len(fw), n)  # forwards first
+    web = web_for(tok)
+    assert web.post("/w/demo/d2/scout", data={"position": "XX"}).status_code == 400

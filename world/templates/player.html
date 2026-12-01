@@ -18,6 +18,7 @@
   </form>
 {% endmacro %}
 {% block content %}
+  {% if club %}<p style="margin:4px 0"><a href="/club/scouting?cmp={{ p.id }}">Compare him with others in Scouting ›</a></p>{% endif %}
   <section class="stats">
     {% if mine %}
     <div class="stat"><span>Overall</span><b>{{ p.overall }}</b></div>

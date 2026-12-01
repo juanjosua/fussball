@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { footFit, getJSON } from "../api.js";
 
 // Scouting: everyone your scouts have seen, side by side with each other (and with your own players), and a pitch to
@@ -53,7 +53,8 @@ const surname = (n) => n.split(" ").slice(-1)[0];
 export default function Scouting() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
-  const [cmp, setCmp] = useState([]);
+  const loc = useLocation();
+  const [cmp, setCmp] = useState(() => (new URLSearchParams(loc.search).get("cmp") || "").split(",").filter(Boolean).slice(0, MAX));
   useEffect(() => { getJSON("/api/scouting").then(setD).catch((e) => setErr(e.status)); }, []);
   useEffect(() => { document.title = "Scouting · Fussball"; }, []);
   const top = useRef(null);
@@ -95,10 +96,36 @@ export default function Scouting() {
     <div className="scouting">
       <div ref={top} />
       {cmp.length > 0 && <Compare players={cmp.map((id) => byId[id]).filter(Boolean)} roles={roles} verdict={verdict} onRemove={toggle} onClear={() => setCmp([])} seed={d.seed} />}
+      <Depth d={d} verdict={verdict} onPick={toggle} />
       <ScoutList d={d} roles={roles} verdict={verdict} cmp={cmp} onToggle={toggle} onTry={tryIt} />
       <div ref={planner} />
       <Planner d={d} byId={byId} fit={fit} rate={rate} tryRef={tryRef} />
     </div>
+  );
+}
+
+// how deep each position is, and the best candidate your scouts have found for it
+function Depth({ d, verdict, onPick }) {
+  return (
+    <section className="tile">
+      <h3>Squad depth<span>starters needed in a usual shape: 1 GK, 4 DF, 4 MF, 2 FW</span></h3>
+      <div className="depth">{Object.entries(NEED).map(([pos, need]) => {
+        const mine = d.players.filter((p) => p.mine && p.pos === pos).sort((a, b) => b.ovr[0] - a.ovr[0]);
+        const fit = mine.filter((p) => !p.inj);
+        const starters = fit.slice(0, need);
+        const avg = starters.length ? Math.round(starters.reduce((s, p) => s + p.ovr[0], 0) / starters.length) : 0;
+        const cands = d.players.filter((p) => !p.mine && p.pos === pos).sort((a, b) => (b.ovr[0] + b.ovr[1]) - (a.ovr[0] + a.ovr[1]));
+        const best = cands[0], short = Math.max(0, need + Math.ceil(need / 2) - fit.length);
+        return (
+          <div key={pos} className={"depth-col" + (fit.length < need ? " thin" : "")}>
+            <div className="depth-head"><span className={"pos pos-" + pos}>{pos}</span><b>{mine.length}</b><span className="muted">players{fit.length < mine.length ? `, ${mine.length - fit.length} out` : ""}</span></div>
+            <div className="kv"><span>Starters' average</span><b>{avg || "–"}</b><span>Best</span><b>{mine[0] ? `${mine[0].ovr[0]} ${mine[0].name.split(" ").slice(-1)[0]}` : "–"}</b></div>
+            {short > 0 && <p className="neg depth-need">{fit.length < need ? `${need - fit.length} short of a full side` : `${short} more for cover`}</p>}
+            {best ? <button className="depth-cand" onClick={() => onPick(best.id)}>Top find: <b>{best.name}</b> {fmt(best.ovr)} {verdict[best.id] && <span className={"verdict v-" + verdict[best.id].g}><b>{verdict[best.id].g}</b></span>}</button>
+              : <span className="muted">No {pos} scouted yet.</span>}
+          </div>);
+      })}</div>
+    </section>
   );
 }
 

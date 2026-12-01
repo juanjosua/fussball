@@ -401,6 +401,15 @@ tr.in-cmp .cmp-dot { background: var(--c); border-color: var(--c); color: #0b141
 .score-row span:first-child { text-align: right; } .score-row b { background: #fff; color: #0b1410; border-radius: 4px; padding: 0 6px; }
 .tabs-mini { flex-wrap: wrap; }
 
+.depth { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 8px; overflow-x: auto; }
+.depth-col { background: var(--bg0); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+.depth-col.thin { border-color: var(--red); }
+.depth-head { display: flex; align-items: baseline; gap: 6px; } .depth-head b { font: 700 20px var(--head); }
+.depth-col .kv { margin: 0; font-size: 12px; }
+.depth-need { margin: 0; font-size: 12px; font-weight: 600; }
+.depth-cand { background: var(--bg2); border: 1px solid var(--line2); border-radius: 6px; padding: 3px 6px; text-align: left; font-size: 12px; color: var(--fg); }
+.depth-cand:hover { border-color: var(--gold); }
+
 /* ---------- rotate hint (phone held upright) ---------- */
 .rotate { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {
