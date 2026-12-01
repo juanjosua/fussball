@@ -1525,3 +1525,15 @@ def test_foot_on_the_flanks():
     assert tactics.foot_fit(p, "FB", "inverted_fb", 88) == 1.0  # unless he's meant to come inside
     assert tactics.foot_fit(p, "CB", "centre_back", 12) == 1.0 and tactics.foot_fit({**p, "foot": "both"}, "FB", "full_back", 88) == 1.0
     assert tactics.role_rating(p, "FB", "full_back", 88) < tactics.role_rating(p, "FB", "full_back", 12)
+
+
+def test_own_player_page_without_scouting():
+    """Players who joined without being scouted (academy, transfers) still have a profile for their club, with foot."""
+    from world import gen as g
+    tok = rich_club("Profile FC")
+    pid = g.footballers("demo", "d3")[0]["id"]  # never scouted by this club
+    web = web_for(tok)
+    assert web.get(f"/w/demo/p/{pid}").status_code == 404
+    sign_direct(tok, pid)
+    r = web.get(f"/w/demo/p/{pid}")
+    assert r.status_code == 200 and "Stronger foot" in r.text

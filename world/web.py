@@ -574,12 +574,13 @@ def value_hint(c, pid: str) -> tuple[int, int]:
 def player_page(request: Request, seed: str, pid: str, error: str | None = None, note: str | None = None):
     check_seed(seed)
     c = my_club(request, seed)
-    looks = game.looks_at(c, pid) if c else 0
-    if not looks:  # unscouted players stay hidden, so ids can't be used to peek
+    owner = game.signed_by(seed, pid)
+    mine = bool(c and owner and owner["club"] == c["id"])
+    # unscouted players stay hidden, so ids can't be used to peek; your own players (academy, transfers) always show
+    looks = game.MAX_LOOKS if mine else game.looks_at(c, pid) if c else 0
+    if not looks:
         raise HTTPException(404, "Your scouts haven't found this player.")
     raw = players.true_player(seed, pid)
-    owner = game.signed_by(seed, pid)
-    mine = bool(owner and owner["club"] == c["id"])
     s = game.seen_row(c, pid)
     p = game.report(c, raw, game.MAX_LOOKS, 20, staff.potential_judge(c)) if mine else \
         game.report(c, raw, looks, s["judging_ability"], s["judging_potential"])
