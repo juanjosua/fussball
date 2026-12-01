@@ -17,7 +17,7 @@ Calendar (week of season):
 import sqlite3
 
 from world import engine, finance, game, gen, league, players
-from world.game import round5
+from world.game import GameError, round5
 
 ORDER = ["district", "city", "province", "nation", "continent", "world"]
 LEVEL_OF = {"district": "district", "city": "city", "province": "province", "nation": "nation", "continent": "continent", "world": "world"}
@@ -188,6 +188,29 @@ def season_awards(lid: int, season: int) -> list[dict]:
         out.append({**dict(a), "label": AWARDS[a["award"]], "name": players.base(a["seed"], a["player"])["name"]})
     return sorted(out, key=lambda a: list(AWARDS).index(a["award"]))
 
+# the owner's target for the season: (label, met given position and league size, reputation if met, if missed)
+OBJECTIVES = {"title": ("Win the league", lambda pos, size: pos == 1, 3, -1),
+              "promotion": ("Finish in the top three", lambda pos, size: pos <= 3, 2, -1),
+              "top_half": ("Finish in the top half", lambda pos, size: pos <= size // 2, 1, -1),
+              "survive": ("Stay out of the bottom two", lambda pos, size: pos <= size - DOWN, 1, -2)}
+
+
+def set_objective(c: sqlite3.Row, key: str) -> None:
+    if key and key not in OBJECTIVES:
+        raise GameError("Pick an objective.")
+    game.run("UPDATE club SET objective = ? WHERE id = ?", (key or None, c["id"]))
+
+
+def judge_objective(c: sqlite3.Row, pos: int, size: int, week: int) -> None:
+    """At the season's end: did the club meet its owner's target? Hitting it lifts the club's standing a little."""
+    if not c["objective"] or c["objective"] not in OBJECTIVES:
+        return
+    label, met, up, down = OBJECTIVES[c["objective"]]
+    ok = met(pos, size)
+    game.run("UPDATE club SET reputation = MAX(1, MIN(99, reputation + ?)) WHERE id = ?", (up if ok else down, c["id"]))
+    finance.alert(c["id"], week, 7, f"Season objective ({label.lower()}): {'achieved' if ok else 'missed'}, reputation {up if ok else down:+d}.", "/club")
+
+
 def season_end(seed: str, season: int, week: int) -> None:
     for lg in game.run("SELECT * FROM league WHERE seed = ?", (seed,)):
         table = league.table(lg["id"], season)
@@ -206,6 +229,7 @@ def season_end(seed: str, season: int, week: int) -> None:
             game.run("UPDATE club SET reputation = MAX(1, MIN(99, reputation + ?)) WHERE id = ?", (rep, k["id"]))
             if not k["ai"]:
                 c = game.club_by_id(k["id"])
+                judge_objective(c, t["pos"], size, week)
                 prize = round5(finance.week_income(c) * PRIZE[lg["tier"]] * 10 * (size - t["pos"] + 1) / size)
                 with game.transaction():
                     finance.post(c["id"], "prize_money", prize, f"{lg['name']}: finished {t['pos']} of {size}", 7)

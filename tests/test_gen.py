@@ -1648,3 +1648,21 @@ def test_scout_brief():
     assert n == len(got) and sum(p["position"] == "FW" for p in got) == min(len(fw), n)  # forwards first
     web = web_for(tok)
     assert web.post("/w/demo/d2/scout", data={"position": "XX"}).status_code == 400
+
+
+def test_objectives_records_and_moods():
+    from world import game, season
+    tok = rich_club("Ambition FC")
+    web = web_for(tok)
+    assert web.post("/club/objective", data={"objective": "nonsense"}).status_code == 400
+    web.post("/club/objective", data={"objective": "top_half"})
+    c = game.club(tok)
+    assert c["objective"] == "top_half" and web.get("/api/portal").json()["objective"] == "top_half"
+    rep = c["reputation"]
+    season.judge_objective(c, 3, 10, c["week"])
+    assert game.club(tok)["reputation"] == min(99, rep + 1)
+    season.judge_objective(game.club(tok), 9, 10, c["week"])
+    assert game.club(tok)["reputation"] == min(99, rep + 1) - 1
+    assert any("Season objective" in n["text"] for n in finance.notifications(c["id"]))
+    page = web.get(f"/w/demo/club/{c['id']}").text  # records only appear once competitive matches exist
+    assert "Ambition FC" in page

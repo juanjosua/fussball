@@ -355,6 +355,25 @@ def friendly(request: Request, other: int = Form(0), venue: str = Form("home")):
     return RedirectResponse("/club", status_code=303)
 
 
+def club_records(seed: str, cid: int) -> dict:
+    """A club's records from its competitive matches and player seasons."""
+    ms = game.run("""SELECT id, week, home, away, home_goals, away_goals,
+                     CASE WHEN home = ? THEN home_goals - away_goals ELSE away_goals - home_goals END AS margin
+                     FROM match WHERE (home = ? OR away = ?) AND kind != 'friendly'""", (cid, cid, cid))
+    names = lambda m: (game.club_by_id(m["home"])["name"], game.club_by_id(m["away"])["name"])
+    pick = lambda key, rev: (lambda m: {"id": m["id"], "week": m["week"], "teams": names(m), "score": f"{m['home_goals']}-{m['away_goals']}"} if m else None)(
+        max(ms, key=key) if ms and rev else min(ms, key=key) if ms else None)
+    win, loss = pick(lambda m: m["margin"], True), pick(lambda m: m["margin"], False)
+    tops = lambda col: [{"id": r["player"], "name": players.true_player(seed, r["player"])["name"], "n": r["n"]} for r in game.run(
+        f"SELECT player, SUM({col}) AS n FROM player_season WHERE seed = ? AND club = ? GROUP BY player HAVING n > 0 ORDER BY n DESC LIMIT 3",
+        (seed, cid))]
+    best = game.run("SELECT MIN(position) AS p FROM season_result WHERE club = ?", (cid,))[0]["p"]
+    return {"played": len(ms), "won": sum(m["margin"] > 0 for m in ms), "drawn": sum(m["margin"] == 0 for m in ms),
+            "lost": sum(m["margin"] < 0 for m in ms), "biggest_win": win if win and ms and max(m["margin"] for m in ms) > 0 else None,
+            "worst_defeat": loss if loss and ms and min(m["margin"] for m in ms) < 0 else None,
+            "scorers": tops("goals"), "apps": tops("apps"), "best_finish": best}
+
+
 @app.get("/w/{seed}/club/{cid}")
 def club_profile(request: Request, seed: str, cid: int):
     check_seed(seed)
@@ -367,7 +386,7 @@ def club_profile(request: Request, seed: str, cid: int):
     return templates.TemplateResponse(request, "club_profile.html", {
         "seed": seed, "r": gen.region(seed, k["district"]), "trail": gen.ancestors(seed, k["district"]) + [gen.region(seed, k["district"])],
         "club": game.club(token(request)), "k": k, "squad": squad, "lg": league.club_league(k), "history": league.history(cid),
-        "cups_won": cups.won_by(cid), "seen": {r["player"] for r in game.run("SELECT player FROM seen WHERE club = ?",
+        "records": club_records(seed, cid), "cups_won": cups.won_by(cid), "seen": {r["player"] for r in game.run("SELECT player FROM seen WHERE club = ?",
                                                                             ((game.club(token(request)) or {"id": -1})["id"],))},
         "error": None})
 
@@ -547,6 +566,18 @@ async def admin_action(request: Request, action: str):
     except (game.GameError, ValueError) as e:
         return admin_view(request, error=str(e))
     return admin_view(request, note="Done.")
+
+
+@app.post("/club/objective")
+def objective(request: Request, objective: str = Form("")):
+    c = my_club(request, need="owner")
+    if not c:
+        return no_club()
+    try:
+        season_mod.set_objective(c, objective)
+    except game.GameError as e:
+        return overview(request, error=str(e))
+    return RedirectResponse("/club", status_code=303)
 
 
 @app.post("/club/team-talk")
@@ -1214,6 +1245,12 @@ async def academy_action(request: Request, action: str):
     except game.GameError as e:
         return academy_view(request, error=str(e))
     return RedirectResponse("/club/team/academy", status_code=303)
+
+
+@app.get("/club/scouting")
+def scouting_page(request: Request):
+    """Drawn by the browser app (frontend/src/pages/Scouting.jsx); without it, the squad page is the nearest thing."""
+    return RedirectResponse("/club/team", status_code=303)
 
 
 @app.get("/club/team")

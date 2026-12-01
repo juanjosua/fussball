@@ -5,6 +5,7 @@ import json
 
 from fastapi import APIRouter, HTTPException, Request
 
+from world import season as season_mod
 from world import cups, engine, finance, game, gen, identity, league, matchday, odds, players, schedule, social, tactics, tick
 
 router = APIRouter(prefix="/api")
@@ -65,7 +66,8 @@ def portal(request: Request):
         stats.append({"id": p["id"], "name": p["name"], "position": p["position"], "foot": p["foot"], "overall": p["overall"],
                       "fitness": p.get("fitness"), "morale": p.get("morale"), "injury": p.get("injury"),
                       "injury_weeks": p.get("injury_weeks") or 0, "banned": p.get("banned") or 0,
-                      "ends": p["contract"]["end_week"], "contract": p["contract"]["type"],
+                      "ends": p["contract"]["end_week"], "contract": p["contract"]["type"], "happiness": p.get("happiness"),
+                      "mood": players.mood_reason(c, p, p["contract"]) if (p.get("happiness") or 20) <= 8 else None,
                       "apps": s.get("apps", 0), "goals": s.get("goals", 0), "assists": s.get("assists", 0), "rating": s.get("rating")})
     played = [s for s in stats if s["apps"]]
     leaders = {
@@ -107,6 +109,8 @@ def portal(request: Request):
         "coming": schedule.events(c, 3)[:8], "news": social.news(seed)[:6], "notes": [dict(n) for n in finance.notifications(c["id"], 8)],
         "checklist": [{"text": t, "done": d, "link": l} for t, d, l in web.checklist(c)],
         "gains": training_gains(c, squad), "week": c["week"],
+        "objective": c["objective"], "objectives": {k: v[0] for k, v in season_mod.OBJECTIVES.items()},
+        "on_track": (season_mod.OBJECTIVES[c["objective"]][1](mine["pos"], len(table)) if c["objective"] in season_mod.OBJECTIVES and mine else None),
         "money": {"balance": c["balance"], "wages": game.wage_bill(c), "wage_budget": c["wage_budget"],
                   "season_profit": s.get("season_profit", 0), "owner_cash": s["owner"]["cash"] if s.get("owner") else 0},
         "managers": [{"name": m["name"], "username": m["username"], "ready": bool(m["ready"]), "me": m["id"] == c["id"]}

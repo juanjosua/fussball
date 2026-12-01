@@ -141,6 +141,15 @@ export default function Portal() {
             <p className="muted">Open a player to offer him a new contract before he can walk away for nothing.</p>
           </section>); })()}
 
+        {(() => { const sad = d.squad.filter((p) => p.happiness != null && p.happiness <= 8).sort((a, b) => a.happiness - b.happiness); return sad.length > 0 && (
+          <section className="tile">
+            <h3><Link to="/club/team">Unhappy players</Link><span>{sad.length}</span></h3>
+            <ul className="list">{sad.map((p) => (
+              <li key={p.id}><Link to={`/w/${seed}/p/${p.id}`}><span className={"pos pos-" + p.position}>{p.position}</span><span className="grow">{p.name}</span>
+                <span className="muted">{p.mood || "unsettled"}</span><b className={p.happiness <= 5 ? "neg" : ""}>{p.happiness}/20</b></Link></li>))}</ul>
+            <p className="muted">Unhappy amateurs walk out at 3/20. Open a player to talk to him or offer a better contract.</p>
+          </section>); })()}
+
         {d.gains.length > 0 && (
           <section className="tile">
             <h3><Link to="/club/team/training">Training report</Link><span>last week</span></h3>
@@ -174,6 +183,16 @@ export default function Portal() {
               <li key={i}>{n.link ? <Link to={n.link}><span className="when">W{n.week}</span><span className="grow">{n.text}</span></Link>
                 : <div><span className="when">W{n.week}</span><span className="grow">{n.text}</span></div>}</li>))}
           </ul>
+        </section>
+
+        <section className="tile">
+          <h3>Season objective{d.objective && d.on_track != null && <span className={d.on_track ? "pos" : "neg"}>{d.on_track ? "on track" : "off track"}{d.position ? ` · ${ordinal(d.position.pos)} now` : ""}</span>}</h3>
+          {me?.club?.roles?.includes("owner") ? (
+            <div className="talks">{Object.entries(d.objectives).map(([k, label]) => (
+              <button key={k} className={"ghost mini" + (d.objective === k ? " on" : "")} aria-pressed={d.objective === k}
+                onClick={async () => { await postForm("/club/objective", { objective: d.objective === k ? "" : k }); getJSON("/api/portal").then((x) => { lastPortal = x; setD(x); }); }}>{label}</button>))}</div>
+          ) : <p>{d.objective ? d.objectives[d.objective] : "The owner hasn't set one."}</p>}
+          <p className="muted">Judged at the end of the season: hitting the target lifts the club's reputation (more for bolder targets); missing it costs a little.</p>
         </section>
 
         <section className="tile">

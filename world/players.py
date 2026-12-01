@@ -230,6 +230,18 @@ def scout_hint(c: sqlite3.Row, pid: str, looks: int) -> str | None:
             "amateur": "He'd play as an amateur."}[wanted_type(c, true_player(c["seed"], pid))]
 
 
+def mood_reason(c: sqlite3.Row, p: dict, contract) -> str | None:
+    """Why a player is unhappy, in the same terms the weekly mood uses (or None if nothing obvious)."""
+    worth = game.wage_ask(c, p)
+    if contract["type"] == "amateur" and wanted_type(c, p) == "pro":
+        return "wants a pro contract"
+    if worth and contract["wage"] < worth * 0.8:
+        return f"thinks he's worth F${worth / 100:,.0f} a week"
+    if p.get("morale", 12) <= 6:
+        return "low morale: results, or a talk?"
+    return None
+
+
 # ---- the week ----
 
 def end_of_week(c: sqlite3.Row, wages_bounced: bool) -> None:

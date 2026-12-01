@@ -25,6 +25,19 @@
   </table></div>
   {% endif %}
 
+  {% if records.played %}
+  <h2>Records</h2>
+  <div class="grid2">
+    <div class="panel"><h3>All competitive matches</h3>
+      Played {{ records.played }}: won {{ records.won }}, drawn {{ records.drawn }}, lost {{ records.lost }}.
+      {% if records.best_finish %}<br>Best league finish: {{ records.best_finish }}.{% endif %}
+      {% if records.biggest_win %}<br>Biggest win: <a href="/w/{{ seed }}/match/{{ records.biggest_win.id }}">{{ records.biggest_win.teams[0] }} {{ records.biggest_win.score }} {{ records.biggest_win.teams[1] }}</a> ({{ when(records.biggest_win.week, 6)[:-4] }}).{% endif %}
+      {% if records.worst_defeat %}<br>Heaviest defeat: <a href="/w/{{ seed }}/match/{{ records.worst_defeat.id }}">{{ records.worst_defeat.teams[0] }} {{ records.worst_defeat.score }} {{ records.worst_defeat.teams[1] }}</a> ({{ when(records.worst_defeat.week, 6)[:-4] }}).{% endif %}</div>
+    <div class="panel"><h3>Top scorers</h3>{% for x in records.scorers %}{{ x.name }} <b>{{ x.n }}</b>{{ ", " if not loop.last }}{% else %}<span class="muted">No goals yet.</span>{% endfor %}
+      <h3 style="margin-top:8px">Most appearances</h3>{% for x in records.apps %}{{ x.name }} <b>{{ x.n }}</b>{{ ", " if not loop.last }}{% else %}<span class="muted">None yet.</span>{% endfor %}</div>
+  </div>
+  {% endif %}
+
   <h2>Squad</h2>
   {% if squad %}
   <div class="scroll"><table>
