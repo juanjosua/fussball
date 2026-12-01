@@ -286,7 +286,7 @@ export default function Match({ id }) {
               <div className="ms-bar"><i style={{ width: pct(h, a) + "%", background: kits[0].fill }} /><i style={{ width: 100 - pct(h, a) + "%", background: kits[1].fill }} /></div></div>))}</div>}
           {tab === "line-ups" && <div className="lineups">{[m.home, m.away].map((s, side) => (
             <div key={side}><h4>{s.name}</h4><ol>{s.players.map((p) => (
-              <li key={p.id} className={p.started ? "" : "sub"}><span className="pos">{p.position}</span><Link to={`/w/${m.seed}/p/${p.id}`}>{p.name}</Link>
+              <li key={p.id} className={p.started ? "" : "sub"}><span className="pos">{p.position}</span><Link to={`/w/${m.seed}/p/${p.id}`}>{p.name}</Link><span className="foot-mini" title={`${p.foot} foot`}>{p.foot[0].toUpperCase()}</span>
                 {done && <b className={"rt" + (p.id === m.motm ? " motm" : "")}>{p.rating}</b>}
                 {done && <span className="ic">{"⚽".repeat(p.goals)}{p.yellow ? "🟨" : ""}{p.red ? "🟥" : ""}{p.injured ? "✚" : ""}</span>}</li>))}</ol></div>))}
             {!done && <p className="muted">Ratings appear at full time.</p>}</div>}

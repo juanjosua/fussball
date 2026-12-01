@@ -914,6 +914,8 @@ def test_match_engine():
     from fastapi.testclient import TestClient
     from world.web import app
     assert TestClient(app).get(f"/w/{seed}/match/{mid}").status_code == 200
+    api_m = TestClient(app).get(f"/api/match/{mid}").json()  # the viewer's line-ups carry each player's foot
+    assert all(p["foot"] in ("right", "left", "both") for side in ("home", "away") for p in api_m[side]["players"])
 
 
 def test_matchday_on_the_tick():

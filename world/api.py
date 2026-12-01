@@ -5,7 +5,7 @@ import json
 
 from fastapi import APIRouter, HTTPException, Request
 
-from world import cups, engine, finance, game, gen, identity, league, matchday, odds, schedule, social, tactics, tick
+from world import cups, engine, finance, game, gen, identity, league, matchday, odds, players, schedule, social, tactics, tick
 
 router = APIRouter(prefix="/api")
 
@@ -122,6 +122,8 @@ def match(mid: int):
     if not m:
         raise HTTPException(404, "No such match.")
     d = m["data"]
+    for side in (d["home"], d["away"]):  # stored matches predate foot; it never changes, so look it up
+        side["players"] = [{**p, "foot": players.foot(m["seed"], p["id"])} for p in side["players"]]
     home, away = game.club_by_id(m["home"]), game.club_by_id(m["away"])
     return {"id": mid, "seed": m["seed"], "week": m["week"], "kind": m["kind"], "when": finance.when(m["week"], 6)[:-4],
             "home": {**club_brief(home), **{k: d["home"][k] for k in ("goals", "stats", "players", "formation")},
