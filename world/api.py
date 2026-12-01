@@ -65,6 +65,7 @@ def portal(request: Request):
         stats.append({"id": p["id"], "name": p["name"], "position": p["position"], "foot": p["foot"], "overall": p["overall"],
                       "fitness": p.get("fitness"), "morale": p.get("morale"), "injury": p.get("injury"),
                       "injury_weeks": p.get("injury_weeks") or 0, "banned": p.get("banned") or 0,
+                      "ends": p["contract"]["end_week"], "contract": p["contract"]["type"],
                       "apps": s.get("apps", 0), "goals": s.get("goals", 0), "assists": s.get("assists", 0), "rating": s.get("rating")})
     played = [s for s in stats if s["apps"]]
     leaders = {
@@ -86,6 +87,13 @@ def portal(request: Request):
                    game.run("SELECT player FROM signed WHERE club = ?", (opp["id"],))]
         nxt["talk"] = c["talk"] if c["talk_week"] == nf["week"] else None
         nxt["talks"] = matchday.TALKS
+        meetings = game.run("""SELECT id, week, home, home_goals, away_goals FROM match WHERE (home = ? AND away = ?)
+                               OR (home = ? AND away = ?) ORDER BY id DESC""", (c["id"], opp["id"], opp["id"], c["id"]))
+        res = ["W" if (m["home_goals"] - m["away_goals"]) * (1 if m["home"] == c["id"] else -1) > 0 else
+               "L" if m["home_goals"] != m["away_goals"] else "D" for m in meetings]
+        nxt["h2h"] = {"w": res.count("W"), "d": res.count("D"), "l": res.count("L"),
+                      "last": [{"id": m["id"], "score": f"{m['home_goals']}-{m['away_goals']}", "home": m["home"] == c["id"], "r": r}
+                               for m, r in list(zip(meetings, res))[:3]]}
         nxt["opponent"] = {"name": opp["name"], "id": opp["id"], "formation": ot["formation"], "mentality": ot["instructions"]["mentality"],
                            "pressing": ot["instructions"]["pressing"], "strength": odds.strength(opp), "mine": odds.strength(c),
                            "form": matchday.form(opp), "position": pos, "goals": sum(scorers)}
@@ -98,12 +106,29 @@ def portal(request: Request):
         "recent": [dict(m) for m in recent[:5]], "next": nxt, "squad": stats, "leaders": leaders,
         "coming": schedule.events(c, 3)[:8], "news": social.news(seed)[:6], "notes": [dict(n) for n in finance.notifications(c["id"], 8)],
         "checklist": [{"text": t, "done": d, "link": l} for t, d, l in web.checklist(c)],
+        "gains": training_gains(c, squad), "week": c["week"],
         "money": {"balance": c["balance"], "wages": game.wage_bill(c), "wage_budget": c["wage_budget"],
                   "season_profit": s.get("season_profit", 0), "owner_cash": s["owner"]["cash"] if s.get("owner") else 0},
         "managers": [{"name": m["name"], "username": m["username"], "ready": bool(m["ready"]), "me": m["id"] == c["id"]}
                      for m in tick.managers(seed)],
         "time_left": tick.time_left(seed), "cup": bool(cups.club_cup(c)),
     }
+
+
+def training_gains(c, squad: list[dict]) -> list[dict]:
+    """Who changed in last week's training: the two latest weekly snapshots of each of your players."""
+    out = []
+    for p in squad:
+        rows = game.run("SELECT overall, attrs FROM player_history WHERE seed = ? AND player = ? ORDER BY week DESC LIMIT 2",
+                        (c["seed"], p["id"]))
+        if len(rows) < 2:
+            continue
+        now, before = json.loads(rows[0]["attrs"]), json.loads(rows[1]["attrs"])
+        changes = {a: now[a] - before.get(a, now[a]) for a in now if now[a] != before.get(a, now[a])}
+        if changes:
+            out.append({"id": p["id"], "name": p["name"], "position": p["position"], "overall": rows[0]["overall"],
+                        "delta": rows[0]["overall"] - rows[1]["overall"], "changes": changes})
+    return sorted(out, key=lambda x: -sum(x["changes"].values()))
 
 
 GROUP_OF = {"GK": ("GK",), "DF": ("CB", "FB", "WB"), "MF": ("DM", "CM", "WM", "AM"), "FW": ("ST", "W")}

@@ -1623,3 +1623,16 @@ def test_forfeit_match_in_the_viewer_api():
     mid = engine.save("demo", a["week"], "league", matchday.forfeit_result(a, b, True, False))
     j = TestClient(app).get(f"/api/match/{mid}").json()
     assert j["forfeit"] and j["away"]["goals"] == 3 and j["home"]["spots"] == []
+
+
+def test_portal_contracts_gains_h2h():
+    from world import game, gen as g
+    tok = rich_club("Report FC")
+    pid = next(f["id"] for f in g.footballers("demo", "d3") if not game.signed_by("demo", f["id"]))
+    sign_direct(tok, pid)
+    for _ in range(3):
+        finance.next_week(game.club(tok))
+    j = web_for(tok).get("/api/portal").json()
+    me = next(p for p in j["squad"] if p["id"] == pid)
+    assert me["ends"] > j["week"] and me["contract"] == "pro"
+    assert all(set(x) >= {"id", "changes", "delta"} for x in j["gains"])  # gains come from the weekly snapshots

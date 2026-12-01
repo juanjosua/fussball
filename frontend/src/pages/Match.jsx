@@ -203,6 +203,7 @@ export default function Match({ id }) {
       <div className="sb-clock">FT</div></div>
       <div className="tile"><h3>Match awarded</h3><p>{m.events[0]?.text}</p><p className="muted">{m.kind} · {m.when}</p></div></div>);
   const done = at >= beats.length - 1;
+  const ratingOf = Object.fromEntries([...m.home.players, ...m.away.players].map((p) => [p.id, p.rating]));
   const homeKit = m.home.colours[0];
   const awayKit = hexDist(m.home.colours[0], m.away.colours[0]) < 90 ? m.away.colours[1] : m.away.colours[0];
   const kits = [{ fill: homeKit, ring: m.home.colours[1] }, { fill: awayKit, ring: awayKit === m.away.colours[0] ? m.away.colours[1] : m.away.colours[0] }];
@@ -265,6 +266,9 @@ export default function Match({ id }) {
                     <circle r="2.2" fill={fill} stroke={gk ? "#111" : kits[side].ring} strokeWidth="0.45" />
                     <text y="0.75" className="num" fill={textOn(fill)}>{s.num}</text>
                     <text y="4.6" className="nm">{surname(s.name)}{s.foot && s.foot !== "right" ? <tspan className="ft"> {s.foot[0].toUpperCase()}</tspan> : null}</text>
+                    {done && ratingOf[s.id] != null && <g className="ft-rate"><rect x="-2.3" y="-6" width="4.6" height="2.4" rx="0.6"
+                      fill={s.id === m.motm ? "#efb226" : ratingOf[s.id] >= 7 ? "#2f9e5b" : ratingOf[s.id] < 6 ? "#a8342a" : "#0b1410cc"} />
+                      <text y="-4.2" fill={s.id === m.motm ? "#13200f" : "#fff"}>{s.id === m.motm ? "★" : ""}{ratingOf[s.id].toFixed(1)}</text></g>}
                     {beat.cardFor === s.id && beat.card && <rect x="1.4" y="-4.2" width="1.6" height="2.2" rx="0.2" fill={beat.card === "yellow" ? "#f4d03f" : "#e0533f"} className="card" />}
                   </g>);
               }))}

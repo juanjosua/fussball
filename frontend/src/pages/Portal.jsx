@@ -108,6 +108,8 @@ export default function Portal() {
               <span>Approach</span><b style={{ textTransform: "capitalize" }}>{o.mentality}, {o.pressing} press</b>
               <span>Their strength</span><b>{o.strength}</b>
               <span>Yours</span><b className={diff >= 0 ? "pos" : "neg"}>{o.mine} ({diff >= 0 ? "+" : ""}{diff})</b>
+              <span>Head to head</span><b>{d.next.h2h.w + d.next.h2h.d + d.next.h2h.l ? `W${d.next.h2h.w} D${d.next.h2h.d} L${d.next.h2h.l}` : "first meeting"}
+                {d.next.h2h.last.map((x) => <Link key={x.id} to={`/w/${seed}/match/${x.id}`} className={"rdot f-" + x.r} title={x.score} style={{ marginLeft: 3 }}>{x.r}</Link>)}</b>
             </div>
             <div className="talks"><span className="fact-label">Team talk</span>
               {Object.entries(d.next.talks).map(([k, label]) => (
@@ -129,6 +131,24 @@ export default function Portal() {
               <li key={"e" + i}>{e.link ? <Link to={e.link}><Coming e={e} /></Link> : <div><Coming e={e} /></div>}</li>))}
           </ul>
         </section>
+
+        {(() => { const soon = d.squad.filter((p) => p.ends - d.week <= 8).sort((a, b) => a.ends - b.ends); return soon.length > 0 && (
+          <section className="tile">
+            <h3><Link to="/club/team">Contracts ending</Link><span>within 8 weeks</span></h3>
+            <ul className="list">{soon.map((p) => (
+              <li key={p.id}><Link to={`/w/${seed}/p/${p.id}`}><span className={"pos pos-" + p.position}>{p.position}</span><span className="grow">{p.name}</span>
+                <span className="muted">{p.contract}</span><span className={p.ends - d.week <= 3 ? "neg" : ""}>{p.ends - d.week <= 0 ? "ends now" : `${p.ends - d.week} wk`}</span></Link></li>))}</ul>
+            <p className="muted">Open a player to offer him a new contract before he can walk away for nothing.</p>
+          </section>); })()}
+
+        {d.gains.length > 0 && (
+          <section className="tile">
+            <h3><Link to="/club/team/training">Training report</Link><span>last week</span></h3>
+            <ul className="list">{d.gains.slice(0, 8).map((g) => (
+              <li key={g.id}><Link to={`/w/${seed}/p/${g.id}`}><span className={"pos pos-" + g.position}>{g.position}</span><span className="grow">{g.name}</span>
+                <span className="muted">{Object.entries(g.changes).map(([a, v]) => `${a} ${v > 0 ? "+" : ""}${v}`).join(", ")}</span>
+                {g.delta !== 0 && <b className={g.delta > 0 ? "pos" : "neg"}>{g.delta > 0 ? "+" : ""}{g.delta}</b>}</Link></li>))}</ul>
+          </section>)}
 
         {(() => { const out = d.squad.filter((p) => p.injury_weeks > 0 || p.banned > 0 || (p.fitness ?? 100) < 70); return out.length > 0 && (
           <section className="tile">
