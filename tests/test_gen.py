@@ -1531,7 +1531,8 @@ def test_own_player_page_without_scouting():
     """Players who joined without being scouted (academy, transfers) still have a profile for their club, with foot."""
     from world import gen as g
     tok = rich_club("Profile FC")
-    pid = g.footballers("demo", "d3")[0]["id"]  # never scouted by this club
+    from world import game
+    pid = next(f["id"] for f in g.footballers("demo", "d3") if not game.signed_by("demo", f["id"]))  # never scouted by this club
     web = web_for(tok)
     assert web.get(f"/w/demo/p/{pid}").status_code == 404
     sign_direct(tok, pid)
