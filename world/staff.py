@@ -118,6 +118,7 @@ def withdraw_advert(c: sqlite3.Row, advert_id: int) -> None:
 
 
 def _clear_applicants(advert_id: int) -> None:
+    game.run("DELETE FROM applicant WHERE advert = ?", (advert_id,))  # staff ids get reused: no stale rows may stay
     game.run("DELETE FROM staff WHERE club IS NULL AND advert = ?", (advert_id,))
 
 
@@ -166,7 +167,7 @@ def _range(true: int, width: int, key: tuple) -> tuple[int, int]:
 
 def _applicant(c: sqlite3.Row, staff_id: int) -> sqlite3.Row:
     rows = game.run("""SELECT s.*, a.interviewed, a.refused, a.advert AS adv FROM staff s JOIN applicant a ON a.staff = s.id
-                       JOIN advert v ON v.id = a.advert WHERE s.id = ? AND v.club = ? AND s.club IS NULL""", (staff_id, c["id"]))
+                       JOIN advert v ON v.id = s.advert AND v.id = a.advert WHERE s.id = ? AND v.club = ? AND s.club IS NULL""", (staff_id, c["id"]))
     if not rows:
         raise GameError("No such applicant.")
     return rows[0]

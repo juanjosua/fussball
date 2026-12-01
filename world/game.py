@@ -220,6 +220,11 @@ MIGRATIONS = [
         how TEXT);
     CREATE INDEX tenure_person ON tenure(person);
     INSERT INTO tenure (person, club, start) SELECT owner, id, 1 FROM club WHERE ai = 0 AND owner IS NOT NULL;""",
+    # applicant rows outlived their staff rows, and reused staff ids then matched the stale rows: clean up, re-link
+    """DELETE FROM applicant WHERE NOT EXISTS (SELECT 1 FROM staff s WHERE s.id = applicant.staff AND s.club IS NULL
+        AND s.advert = applicant.advert);
+    INSERT INTO applicant (advert, staff) SELECT advert, id FROM staff WHERE club IS NULL AND advert IS NOT NULL
+        AND id NOT IN (SELECT staff FROM applicant);""",
 ]
 
 _lock = threading.RLock()

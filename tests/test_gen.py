@@ -1495,3 +1495,22 @@ def test_app_api_and_fragments():
     spots = api.lineup_spots(side)
     assert len(spots) == 11 and spots[0]["group"] == "GK" and len({s["key"] for s in spots}) == 11
     assert web.get("/api/match/999999").status_code == 404
+
+
+def test_staff_applicants_after_advert_closes():
+    """Staff ids are reused once old applicants are cleared: a new advert's applicants must still be interviewable."""
+    from world import game, staff
+    tok = rich_club("Readvert FC")
+    finance.set_budgets(game.club(tok), 10 ** 9, 0)
+    for _ in range(2):
+        staff.post_advert(game.club(tok), "coach", staff.market_wage(game.club(tok), 14), "none")
+        finance.next_week(game.club(tok))
+        advert = staff.adverts(game.club(tok))[0]
+        assert staff.applicants(game.club(tok), advert["id"])
+        staff.withdraw_advert(game.club(tok), advert["id"])
+    staff.post_advert(game.club(tok), "coach", staff.market_wage(game.club(tok), 14), "none")
+    finance.next_week(game.club(tok))
+    advert = staff.adverts(game.club(tok))[0]
+    apps = staff.applicants(game.club(tok), advert["id"])
+    assert apps
+    staff.interview(game.club(tok), apps[0]["id"])  # used to say "No such applicant."
