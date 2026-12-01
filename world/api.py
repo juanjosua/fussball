@@ -109,7 +109,7 @@ def lineup_spots(side: dict) -> list[dict]:
             if pick is None:
                 break
             free.remove(pick)
-            out.append({"id": p["id"], "name": p["name"], "key": pick[0], "group": pick[1], "x": pick[2], "y": pick[3]})
+            out.append({"id": p["id"], "name": p["name"], "foot": p.get("foot"), "key": pick[0], "group": pick[1], "x": pick[2], "y": pick[3]})
     out.sort(key=lambda s: [k[0] for k in slots].index(s["key"]))
     for i, s in enumerate(out, 1):
         s["num"] = i

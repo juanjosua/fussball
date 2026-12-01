@@ -916,6 +916,7 @@ def test_match_engine():
     assert TestClient(app).get(f"/w/{seed}/match/{mid}").status_code == 200
     api_m = TestClient(app).get(f"/api/match/{mid}").json()  # the viewer's line-ups carry each player's foot
     assert all(p["foot"] in ("right", "left", "both") for side in ("home", "away") for p in api_m[side]["players"])
+    assert all(sp["foot"] in ("right", "left", "both") for side in ("home", "away") for sp in api_m[side]["spots"])
 
 
 def test_matchday_on_the_tick():

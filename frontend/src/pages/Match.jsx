@@ -183,11 +183,11 @@ export default function Match({ id }) {
   const onPitch = useMemo(() => {
     if (!m) return [[], []];
     const sides = [m.home.spots.map((s) => ({ ...s })), m.away.spots.map((s) => ({ ...s }))];
-    const names = Object.fromEntries([...m.home.players, ...m.away.players].map((p) => [p.id, p.name]));
+    const byPid = Object.fromEntries([...m.home.players, ...m.away.players].map((p) => [p.id, p]));
     m.events.forEach((e, i) => {
       if (i > revealed.upto) return;
       const side = sides[e.side] || [];
-      if (e.type === "sub") { const s = side.find((x) => x.id === e.off); if (s) { s.id = e.player; s.name = names[e.player] || s.name; } }
+      if (e.type === "sub") { const s = side.find((x) => x.id === e.off); if (s) { s.id = e.player; s.name = byPid[e.player]?.name || s.name; s.foot = byPid[e.player]?.foot; } }
       if (e.type === "red") { const j = side.findIndex((x) => x.id === e.player); if (j >= 0) side.splice(j, 1); }
     });
     return sides;
@@ -257,7 +257,7 @@ export default function Match({ id }) {
                   <g key={side + "-" + s.key} className="pl" style={{ transform: `translate(${x}px, ${y}px)`, transitionDuration: dur + "ms" }}>
                     <circle r="2.2" fill={fill} stroke={gk ? "#111" : kits[side].ring} strokeWidth="0.45" />
                     <text y="0.75" className="num" fill={textOn(fill)}>{s.num}</text>
-                    <text y="4.6" className="nm">{surname(s.name)}</text>
+                    <text y="4.6" className="nm">{surname(s.name)}{s.foot ? <tspan className="ft"> {s.foot[0].toUpperCase()}</tspan> : null}</text>
                     {beat.cardFor === s.id && beat.card && <rect x="1.4" y="-4.2" width="1.6" height="2.2" rx="0.2" fill={beat.card === "yellow" ? "#f4d03f" : "#e0533f"} className="card" />}
                   </g>);
               }))}

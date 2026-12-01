@@ -185,6 +185,7 @@ svg.mini { width: 100%; display: block; margin-bottom: 6px; }
 .pitch .ball { filter: drop-shadow(0 .4px .3px #000a); }
 .pitch .num { font: 700 2.4px system-ui; text-anchor: middle; }
 .pitch .nm { font: 600 2px system-ui; text-anchor: middle; fill: #f3f7f4; paint-order: stroke; stroke: #0009; stroke-width: .35px; }
+.pitch .nm .ft { fill: #ffd76a; font-weight: 700; }
 .pitch .card { animation: pop .3s ease-out; }
 .pitch .flagtxt { font: 700 2.4px system-ui; fill: #ffe066; text-anchor: middle; }
 .pitch.rain { filter: saturate(.85) brightness(.92); }
