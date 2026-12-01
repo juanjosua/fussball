@@ -79,7 +79,7 @@ export default function Portal() {
             <thead><tr><th>Pos</th><th>Name</th><th className="n">Ovr</th><th className="n">Fit</th><th className="n">Mor</th><th className="n">Apps</th></tr></thead>
             <tbody>{d.squad.map((p) => (
               <tr key={p.id}><td><span className={"pos pos-" + p.position}>{p.position}</span></td>
-                <td><Link to={`/w/${seed}/p/${p.id}`}>{p.name}</Link>{p.injury && <span className="inj" title={p.injury}>✚</span>}</td>
+                <td><Link to={`/w/${seed}/p/${p.id}`}>{p.name}</Link><span className="foot-mini" title={`${p.foot} foot`}>{p.foot[0].toUpperCase()}</span>{p.injury && <span className="inj" title={p.injury}>✚</span>}</td>
                 <td className="n"><span className="rating">{p.overall}</span></td><td className="n">{p.fitness ?? "–"}%</td>
                 <td className="n">{p.morale ?? "–"}</td><td className="n">{p.apps}</td></tr>))}</tbody>
           </table></div>

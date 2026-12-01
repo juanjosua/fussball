@@ -62,7 +62,7 @@ def portal(request: Request):
     stats = []
     for p in squad:
         s = matchday.season_stats(seed, p["id"], season) or {}
-        stats.append({"id": p["id"], "name": p["name"], "position": p["position"], "overall": p["overall"],
+        stats.append({"id": p["id"], "name": p["name"], "position": p["position"], "foot": p["foot"], "overall": p["overall"],
                       "fitness": p.get("fitness"), "morale": p.get("morale"), "injury": p.get("injury"),
                       "apps": s.get("apps", 0), "goals": s.get("goals", 0), "assists": s.get("assists", 0), "rating": s.get("rating")})
     played = [s for s in stats if s["apps"]]

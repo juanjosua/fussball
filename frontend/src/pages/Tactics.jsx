@@ -272,7 +272,7 @@ export default function Tactics() {
             {SP.map(([k, l]) => (
               <label key={k}><span>{l}</span>
                 <select value={draft.setpieces[k] || ""} onChange={(e) => change((x) => ({ ...x, setpieces: { ...x.setpieces, [k]: e.target.value || null } }))}>
-                  <option value="">—</option>{d.squad.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.position})</option>)}</select></label>))}
+                  <option value="">—</option>{d.squad.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.position}, {p.foot} foot)</option>)}</select></label>))}
             <label><span>Marking at set pieces</span>
               <select value={draft.setpieces.marking || "zonal"} onChange={(e) => change((x) => ({ ...x, setpieces: { ...x.setpieces, marking: e.target.value } }))}>
                 {d.marking.map((m) => <option key={m}>{m}</option>)}</select></label>
