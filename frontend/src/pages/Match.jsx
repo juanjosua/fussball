@@ -257,7 +257,7 @@ export default function Match({ id }) {
                   <g key={side + "-" + s.key} className="pl" style={{ transform: `translate(${x}px, ${y}px)`, transitionDuration: dur + "ms" }}>
                     <circle r="2.2" fill={fill} stroke={gk ? "#111" : kits[side].ring} strokeWidth="0.45" />
                     <text y="0.75" className="num" fill={textOn(fill)}>{s.num}</text>
-                    <text y="4.6" className="nm">{surname(s.name)}{s.foot ? <tspan className="ft"> {s.foot[0].toUpperCase()}</tspan> : null}</text>
+                    <text y="4.6" className="nm">{surname(s.name)}{s.foot && s.foot !== "right" ? <tspan className="ft"> {s.foot[0].toUpperCase()}</tspan> : null}</text>
                     {beat.cardFor === s.id && beat.card && <rect x="1.4" y="-4.2" width="1.6" height="2.2" rx="0.2" fill={beat.card === "yellow" ? "#f4d03f" : "#e0533f"} className="card" />}
                   </g>);
               }))}
