@@ -294,14 +294,14 @@ def end_of_week(seed: str, week: int) -> None:
 
 
 def transfer_list(seed: str, position: str | None = None) -> list[dict]:
-    """Every listed player in the world (public: name, position, age, club and a guide price)."""
+    """Every listed player in the world (public: name, position, foot, age, club and a guide price)."""
     out = []
     for s in game.run("""SELECT s.*, c.name AS club_name FROM signed s JOIN club c ON c.id = s.club
                          WHERE s.seed = ? AND s.listed = 1 AND c.dormant = 0""", (seed,)):
         p = players.true_player(seed, s["player"])
         if position and p["position"] != position:
             continue
-        out.append({"id": p["id"], "name": p["name"], "position": p["position"], "age": p["age"], "club": s["club"],
+        out.append({"id": p["id"], "name": p["name"], "position": p["position"], "foot": p["foot"], "age": p["age"], "club": s["club"],
                     "club_name": s["club_name"], "district": p["district"], "value": value(seed, p["id"])})
     return sorted(out, key=lambda x: -x["value"])
 

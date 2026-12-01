@@ -1394,7 +1394,7 @@ def test_loans_transfer_list_and_map():
     from world import ai
     ai.listings(game.club_by_id(ai_club["id"]), game.club(tok)["week"])
     listed = transfers.transfer_list(seed)
-    assert listed and all(game.signed_by(seed, x["id"])["listed"] for x in listed)
+    assert listed and all(game.signed_by(seed, x["id"])["listed"] and x["foot"] in ("right", "left", "both") for x in listed)
     # scouting a single player straight from the list
     game.scout_player(game.club(tok), fringe)
     assert game.looks_at(game.club(tok), fringe) == 1
