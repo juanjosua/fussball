@@ -797,6 +797,9 @@ def test_academy():
     assert any(p["id"] == boy["id"] for p in game.squad(c)) and players.true_player("demo", boy["id"])["name"] == boy["name"]
     assert boy["id"] not in [b["id"] for b in academy.youths(c)]
     other = academy.youths(c)[0]
+    from world import players as pl
+    boys = academy.overview(game.club(tok))["boys"]
+    assert boys and all(b["foot"] == pl.true_player("demo", b["id"])["foot"] for b in boys)  # the academy shows his real foot
     academy.release(c, other["id"])
     assert other["id"] not in [b["id"] for b in academy.youths(game.club(tok))]
     # boys leave at 19

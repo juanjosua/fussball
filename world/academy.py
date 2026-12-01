@@ -205,7 +205,7 @@ def overview(c: sqlite3.Row) -> dict:
     boys = []
     for y in youths(c):
         lo, hi = game.estimate(y["potential"], game.MAX_LOOKS, (c["token"], y["id"], "potential"), spread=1.6, judging=judge)
-        boys.append({**y, "pot": (max(lo, y["overall"]), max(hi, y["overall"]))})
+        boys.append({**y, "foot": players.foot(c["seed"], y["id"]), "pot": (max(lo, y["overall"]), max(hi, y["overall"]))})
     lv, fac = level(c), facilities.open_level(c, "academy")
     return {"level": lv, "category": category(c), "facility_level": fac, "staff_level": staff_level(c), "boys": boys,
             "player_cost": player_cost(c), "sessions": SESSIONS_BY_LEVEL[lv], "catchment_size": len(catchment(c)) if lv else 0}
