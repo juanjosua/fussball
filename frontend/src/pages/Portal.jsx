@@ -14,6 +14,7 @@ function Fact({ label, children, to }) {
 }
 
 let lastPortal = null;  // the previous dashboard, shown while the fresh one loads
+export const forgetPortal = () => { lastPortal = null; };
 
 export default function Portal() {
   const { me } = useApp();

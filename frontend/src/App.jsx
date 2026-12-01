@@ -1,8 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { getJSON, money, postForm } from "./api.js";
-import Legacy from "./pages/Legacy.jsx";
-import Portal from "./pages/Portal.jsx";
+import Legacy, { forgetPages } from "./pages/Legacy.jsx";
+import Portal, { forgetPortal } from "./pages/Portal.jsx";
 import Match from "./pages/Match.jsx";
 import Tactics from "./pages/Tactics.jsx";
 import Scouting from "./pages/Scouting.jsx";
@@ -127,6 +127,8 @@ export default function App() {
   const refresh = useCallback(() => getJSON("/api/me").then(setMe).catch(() => setMe({ user: null })), []);
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => { const t = setInterval(refresh, 60000); return () => clearInterval(t); }, [refresh]);
+  const who = me?.user?.username ?? null;
+  useEffect(() => { forgetPages(); forgetPortal(); }, [who]);
   const m = useMemo(() => menu(me), [me]);
   const active = sectionFor(m, loc);
 

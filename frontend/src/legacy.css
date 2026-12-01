@@ -84,3 +84,4 @@
 .legacy .frag-head .trail a { color: var(--gold); }
 .legacy .frag-head .level { color: #d5e2d9; }
 @media (max-height: 500px) { .legacy .frag-head { min-height: 56px; padding: 6px 10px 8px; } }
+.legacy .logout-row { display: flex; gap: 10px; align-items: center; justify-content: flex-end; margin: 4px 0; }

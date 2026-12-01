@@ -2,6 +2,7 @@
 {% block title %}Account{% endblock %}
 {% block heading %}<h1>{{ p.username }}</h1><div class="level" style="text-transform:none">Your account{{ " · admin" if p.is_admin }}</div>{% endblock %}
 {% block content %}
+  <form method="post" action="/logout" class="logout-row"><button>Log out</button><span class="muted">Signed in as {{ p.username }}.</span></form>
   <section class="stats">
     <div class="stat"><span>Club</span><b style="text-transform:none">{% if club %}<a href="/club">{{ club.name }}</a>{% else %}none{% endif %}</b></div>
     <div class="stat"><span>Personal cash</span><b>{{ p.cash | money }}</b></div>

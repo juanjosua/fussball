@@ -6,6 +6,7 @@ import { useApp } from "../App.jsx";
 // run their scripts and keep their links and forms inside the app.
 // last answer per address: shown straight away on the way back, then refreshed (what makes moving about feel instant)
 const cache = new Map();
+export const forgetPages = () => cache.clear();  // another account signed in: nothing of the last one may show
 
 export default function Legacy({ url }) {
   const ref = useRef(null);
