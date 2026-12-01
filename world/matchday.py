@@ -14,7 +14,7 @@ import random
 import sqlite3
 
 from world import engine, facilities, finance, game, gen, league, players, tactics
-from world.game import round5
+from world.game import GameError, round5
 
 MIN_PLAYERS = 7
 STANDS = [0, 200, 500, 1500, 5000]
@@ -168,6 +168,46 @@ def forfeit_result(home, away, home_out: bool, away_out: bool) -> dict:
             "motm": None, "weather": "-", "minutes": 0, "forfeit": True}
 
 
+TALKS = {"calm": "Calm them down", "motivate": "Fire them up", "demand": "Demand a win", "none": "Say nothing"}
+
+
+def talk_effect(talk: str, win: int, derby: bool) -> int:
+    """How the squad's morale moves after the pre-match talk, given their chance of winning (%). Underdogs respond to
+    being fired up, favourites to being told a win is expected; tense games and derbies want calm heads."""
+    if talk == "calm":
+        return 1 if derby or 35 <= win <= 55 else 0
+    if talk == "motivate":
+        return 2 if win < 40 else 1 if win < 60 else -1  # a favourite told to fight for its life gets jittery
+    if talk == "demand":
+        return 2 if win >= 60 else 0 if win >= 40 else -2
+    return 0
+
+
+def set_talk(c: sqlite3.Row, talk: str) -> None:
+    if talk not in TALKS:
+        raise GameError("Pick a team talk.")
+    nf = league.next_fixture(c)
+    if not nf:
+        raise GameError("There's no match coming up.")
+    game.run("UPDATE club SET talk = ?, talk_week = ? WHERE id = ?", (talk, nf["week"], c["id"]))
+
+
+def give_talks(home: sqlite3.Row, away: sqlite3.Row, week: int, derby: bool) -> None:
+    """Before kick-off: each human manager's chosen talk lifts (or dents) his squad's morale for the match."""
+    from world import odds
+    chances = odds.match_odds(home, away)
+    for k, win in ((home, chances["home"]), (away, chances["away"])):
+        if k["ai"] or k["talk_week"] != week or not k["talk"] or k["talk"] == "none":
+            continue
+        d = talk_effect(k["talk"], win, derby)
+        if d:
+            game.run("""UPDATE player_state SET morale = MAX(1, MIN(20, morale + ?)) WHERE seed = ? AND player IN
+                        (SELECT player FROM signed WHERE club = ?)""", (d, k["seed"], k["id"]))
+        mood = {2: "they looked fired up", 1: "it went down well", 0: "it made little difference",
+                -1: "it seemed to unsettle them", -2: "the pressure got to them"}[d]
+        finance.alert(k["id"], week, 6, f"Team talk ({TALKS[k['talk']].lower()}): {mood} ({d:+d} morale).", "/club")
+
+
 def play_week(seed: str, week: int) -> int:
     """Play every unplayed fixture of this week in this world. Returns how many."""
     n = 0
@@ -179,6 +219,8 @@ def play_week(seed: str, week: int) -> int:
                 if k["ai"]:  # the AI manager picks his best fit XI each week
                     tactics.pick_best(k, tactics.active(k)["id"])
             r = gen.rng(seed, "matchday", f["id"])
+            from world import identity
+            give_talks(home, away, week, identity.is_derby(home, away))
             h_out, a_out = len(available(home)) < MIN_PLAYERS, len(available(away)) < MIN_PLAYERS
             result = forfeit_result(home, away, h_out, a_out) if h_out or a_out else engine.simulate(home, away, f"fixture:{f['id']}")
             from world import identity

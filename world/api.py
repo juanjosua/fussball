@@ -83,6 +83,8 @@ def portal(request: Request):
         pos = next((t["pos"] for t in table if t["id"] == opp["id"]), None)
         scorers = [(matchday.season_stats(seed, s["player"], season) or {}).get("goals", 0) for s in
                    game.run("SELECT player FROM signed WHERE club = ?", (opp["id"],))]
+        nxt["talk"] = c["talk"] if c["talk_week"] == nf["week"] else None
+        nxt["talks"] = matchday.TALKS
         nxt["opponent"] = {"name": opp["name"], "id": opp["id"], "formation": ot["formation"], "mentality": ot["instructions"]["mentality"],
                            "pressing": ot["instructions"]["pressing"], "strength": odds.strength(opp), "mine": odds.strength(c),
                            "form": matchday.form(opp), "position": pos, "goals": sum(scorers)}

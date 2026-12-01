@@ -225,6 +225,8 @@ MIGRATIONS = [
         AND s.advert = applicant.advert);
     INSERT INTO applicant (advert, staff) SELECT advert, id FROM staff WHERE club IS NULL AND advert IS NOT NULL
         AND id NOT IN (SELECT staff FROM applicant);""",
+    """ALTER TABLE club ADD COLUMN talk TEXT;
+    ALTER TABLE club ADD COLUMN talk_week INTEGER;""",
 ]
 
 _lock = threading.RLock()

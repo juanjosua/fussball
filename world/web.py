@@ -540,6 +540,18 @@ async def admin_action(request: Request, action: str):
     return admin_view(request, note="Done.")
 
 
+@app.post("/club/team-talk")
+def team_talk(request: Request, talk: str = Form("")):
+    c = my_club(request, need="manager")
+    if not c:
+        return no_club()
+    try:
+        matchday.set_talk(c, talk)
+    except game.GameError as e:
+        return overview(request, error=str(e))
+    return RedirectResponse("/club", status_code=303)
+
+
 @app.post("/club/ready")
 def ready(request: Request, on: int = Form(1)):
     c = my_club(request)

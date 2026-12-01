@@ -1566,3 +1566,22 @@ def test_search_and_opposition():
     hit = web.get("/api/search", params={"q": rep["name"].split()[0]}).json()["players"]
     assert any(p["id"] == rep["id"] and not p["mine"] for p in hit)  # scouted players are searchable
     assert web.get("/api/search", params={"q": "x"}).json()["clubs"] == []  # too short
+
+
+def test_team_talks():
+    from world import game, matchday
+    assert matchday.talk_effect("motivate", 25, False) == 2 and matchday.talk_effect("motivate", 75, False) == -1
+    assert matchday.talk_effect("demand", 75, False) == 2 and matchday.talk_effect("demand", 25, False) == -2
+    assert matchday.talk_effect("calm", 45, False) == 1 and matchday.talk_effect("calm", 80, True) == 1
+    assert matchday.talk_effect("none", 50, True) == 0
+    tok = rich_club("Talkers FC")
+    with pytest.raises(game.GameError):
+        matchday.set_talk(game.club(tok), "motivate")  # no match coming up yet
+    with pytest.raises(game.GameError):
+        matchday.set_talk(game.club(tok), "shout")
+    other = rich_club("Listeners FC", "d2")
+    week = game.club(tok)["week"]
+    game.run("UPDATE club SET talk = 'calm', talk_week = ? WHERE id = ?", (week, game.club(tok)["id"]))
+    matchday.give_talks(game.club(tok), game.club(other), week, derby=True)
+    assert any("Team talk (calm them down)" in n["text"] for n in finance.notifications(game.club(tok)["id"]))
+    assert not any("Team talk" in n["text"] for n in finance.notifications(game.club(other)["id"]))  # he said nothing

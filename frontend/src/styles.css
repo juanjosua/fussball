@@ -391,6 +391,10 @@ tr.in-cmp .cmp-dot { background: var(--c); border-color: var(--c); color: #0b141
 .search-pop li span { font-size: 11.5px; color: var(--muted); }
 .search-pop .none { padding: 6px; }
 
+.talks { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0; }
+.talks .fact-label { width: 100%; }
+.ghost.on { border-color: var(--gold); color: #fff; background: #efb22626; }
+
 /* ---------- rotate hint (phone held upright) ---------- */
 .rotate { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {

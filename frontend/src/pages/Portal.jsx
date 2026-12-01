@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getJSON, money } from "../api.js";
+import { getJSON, money, postForm } from "../api.js";
 import { useApp } from "../App.jsx";
 
 const Crest = ({ html, size }) => <span className="crest-box" style={size ? { width: size, height: size } : null} dangerouslySetInnerHTML={{ __html: html }} />;
@@ -108,7 +108,13 @@ export default function Portal() {
               <span>Their strength</span><b>{o.strength}</b>
               <span>Yours</span><b className={diff >= 0 ? "pos" : "neg"}>{o.mine} ({diff >= 0 ? "+" : ""}{diff})</b>
             </div>
-            <p className="muted">{diff >= 5 ? "You should be favourites: keep it tight and don't let them settle." : diff <= -5 ? "They're stronger on paper: a compact, counter-attacking plan might suit." : "Evenly matched on paper: small details will decide it."}</p>
+            <div className="talks"><span className="fact-label">Team talk</span>
+              {Object.entries(d.next.talks).map(([k, label]) => (
+                <button key={k} className={"ghost mini" + (d.next.talk === k ? " on" : "")} aria-pressed={d.next.talk === k}
+                  onClick={async () => { await postForm("/club/team-talk", { talk: k }); getJSON("/api/portal").then((x) => { lastPortal = x; setD(x); }); }}>{label}</button>))}
+            </div>
+            <p className="muted">{d.next.talk ? "Your talk is given just before kick-off. " : "Pick a talk for just before kick-off: underdogs respond to being fired up, favourites to high demands, tense games to calm heads. "}
+            {diff >= 5 ? "You should be favourites: keep it tight and don't let them settle." : diff <= -5 ? "They're stronger on paper: a compact, counter-attacking plan might suit." : "Evenly matched on paper: small details will decide it."}</p>
           </section>); })()}
 
         <section className="tile">
