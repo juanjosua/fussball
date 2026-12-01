@@ -24,7 +24,23 @@ MID, ATT, DEF = ("DM", "CM", "WM", "AM"), ("AM", "W", "WM", "ST"), ("CB", "FB", 
 MENTALITY = {"very defensive": (0.7, 0.8), "defensive": (0.85, 0.9), "balanced": (1.0, 1.0), "positive": (1.1, 1.05),
              "attacking": (1.2, 1.12), "very attacking": (1.3, 1.22)}  # own chance factor, opponent chance factor
 SUB_WINDOWS, MAX_SUBS = (60, 70, 80), 5
+SWING_GOOD, SWING_BAD = 1.12, 0.92  # set pieces taken with the foot that curls the ball in, or away
 SURFACE_INJURY = {0: 1.2, 1: 1.4, 2: 1.0, 3: 0.9, 4: 1.1}
+
+
+def swing(p: dict, side: str | None) -> float:
+    """A set piece from one side (left/right, the taker's view of the goal) curls best with the other foot: a right-footer
+    swings corners from the left in towards goal (an inswinger) and bends free kicks from the left inside the post.
+    Central free kicks and two-footed takers don't mind."""
+    foot = p.get("foot", "right")
+    if side is None or foot == "both":
+        return SWING_GOOD if side else 1.0
+    return SWING_GOOD if foot != side else SWING_BAD
+
+
+def delivery(p: dict) -> float:
+    """How well a taker puts the ball where it hurts (about 1 for an average passer)."""
+    return 0.8 + p["attrs"]["passing"] / 250
 
 
 def condition(p: dict, energy: float) -> float:
@@ -257,15 +273,19 @@ def simulate(home_club, away_club, key: str) -> dict:
                             ev(minute, "miss", a, say("miss", p=short(shooter)), player=shooter["id"])
                 elif r.random() < 0.12:
                     att.stats["corners"] += 1
-                    ev(minute, "corner", a, say("corner", t=att.club["name"]))
-                    if r.random() < 0.035 * (sa["att"] / max(1, sd["def"])):
+                    flag = "left" if r.random() < 0.5 else "right"
+                    tid = att.t["setpieces"].get("corners_" + flag)
+                    taker = next((p for k, p in att.players_on() if p["id"] == tid), None) or                         att.pick(CREATE_GROUPS, lambda p: p["attrs"]["passing"])[1]
+                    ev(minute, "corner", a, say("corner", t=att.club["name"]), **({"player": taker["id"]} if taker else {}))
+                    whip = delivery(taker) * swing(taker, flag) if taker else 0.9
+                    if r.random() < 0.035 * (sa["att"] / max(1, sd["def"])) * whip:
                         hk, header = att.pick({**{g: 0.5 for g in ATTACK_GROUPS}, "CB": 3, "ST": 3}, lambda p: p["attrs"]["aerial"])
                         if header:
                             att.goals += 1
                             att.stats["shots"] += 1
                             att.stats["on_target"] += 1
                             att.stats["xg"] += 0.25
-                            taker_id = att.t["setpieces"].get("corners_left" if r.random() < 0.5 else "corners_right")
+                            taker_id = taker["id"] if taker else None
                             credit(header["id"], 1.0)
                             ev(minute, "goal", a, f"GOAL! {short(header)} heads in from the corner for {att.club['name']}!",
                                player=header["id"], assist=taker_id, score=[sides[0].goals, sides[1].goals])
@@ -301,7 +321,8 @@ def simulate(home_club, away_club, key: str) -> dict:
                             att.pick(CREATE_GROUPS, lambda p: p["attrs"]["technique"])[1]
                         if taker:
                             att.stats["shots"] += 1
-                            xg = 0.06 * math.exp((taker["attrs"]["technique"] - 50) / 40)
+                            spot = r.choice(["left", None, "right"])  # which side of the goal the foul was
+                            xg = 0.06 * math.exp((taker["attrs"]["technique"] - 50) / 40) * swing(taker, spot)
                             att.stats["xg"] += xg
                             if r.random() < xg:
                                 att.goals += 1

@@ -1544,3 +1544,12 @@ def test_own_player_page_without_scouting():
     sign_direct(tok, pid)
     r = web.get(f"/w/demo/p/{pid}")
     assert r.status_code == 200 and "Stronger foot" in r.text
+
+
+def test_set_piece_foot():
+    from world import engine
+    right, left, both = ({"foot": f, "attrs": {"passing": 50}} for f in ("right", "left", "both"))
+    assert engine.swing(right, "left") == engine.SWING_GOOD > engine.swing(right, "right") == engine.SWING_BAD  # inswinger
+    assert engine.swing(left, "right") == engine.SWING_GOOD and engine.swing(both, "right") == engine.SWING_GOOD
+    assert engine.swing(right, None) == 1.0  # a central free kick
+    assert 0.95 < engine.delivery(right) < 1.05
