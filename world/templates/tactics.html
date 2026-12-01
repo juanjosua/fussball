@@ -37,7 +37,9 @@
         <g><circle cx="{{ cx }}" cy="{{ cy }}" r="4.2" fill="{{ '#efb226' if s.p else '#123522' }}" stroke="#fff" stroke-width="0.5"/>
           <text x="{{ cx }}" y="{{ cy + 1.2 }}" font-size="3" text-anchor="middle" fill="#123522" font-weight="700">{{ s.rating if s.p else "" }}</text>
           <text x="{{ cx }}" y="{{ cy + 8 }}" font-size="2.8" text-anchor="middle" fill="#fff">{{ (s.p.name.split(" ")[-1] if s.p else s.key)[:12] }}</text>
-          <text x="{{ cx }}" y="{{ cy + 11 }}" font-size="2.2" text-anchor="middle" fill="#d9e6dc">{{ role_defs[s.group][s.role][0] }} ({{ s.duty[:1] | upper }})</text></g>
+          <text x="{{ cx }}" y="{{ cy + 11 }}" font-size="2.2" text-anchor="middle" fill="#d9e6dc">{{ role_defs[s.group][s.role][0] }} ({{ s.duty[:1] | upper }})</text>
+          {% if s.p and s.foot < 1 %}<g><title>{{ s.p.foot }}-footed: wrong side for this role</title><rect x="{{ cx - 9 }}" y="{{ cy - 6.5 }}" width="6" height="2.8" rx="1.2" fill="#8e44ad"/>
+            <text x="{{ cx - 6 }}" y="{{ cy - 4.5 }}" font-size="2" text-anchor="middle" fill="#fff" font-weight="700">foot</text></g>{% endif %}</g>
         {% endfor %}
       </svg>
     </div>
@@ -62,7 +64,7 @@
         <tr><td><b>{{ s.key }}</b></td><td>{{ player_select("player_" ~ s.key, s.p.id if s.p else "") }}</td>
           <td><select name="role_{{ s.key }}" aria-label="Role at {{ s.key }}">{% for rk, rv in role_defs[s.group].items() %}<option value="{{ rk }}" {{ "selected" if rk == s.role }}>{{ rv[0] }}</option>{% endfor %}</select></td>
           <td><select name="duty_{{ s.key }}" aria-label="Duty at {{ s.key }}">{% for d in role_defs[s.group][s.role][1] %}<option {{ "selected" if d == s.duty }}>{{ d }}</option>{% endfor %}</select></td>
-          <td class="n">{% if s.p %}{{ s.rating }}{% if s.fit < 1 %} <span class="muted">({{ (s.fit * 100) | int }}% fit)</span>{% endif %}{% endif %}</td></tr>
+          <td class="n">{% if s.p %}{{ s.rating }}{% if s.fit < 1 %} <span class="muted">({{ (s.fit * 100) | int }}% fit)</span>{% endif %}{% if s.foot < 1 %} <span class="foot-tag" title="{{ s.p.foot }}-footed: wrong side for this role">foot</span>{% endif %}{% endif %}</td></tr>
       {% endfor %}</tbody>
     </table></div>
 
@@ -83,4 +85,5 @@
     </div>
     <div style="margin:12px 0"><button>Save tactic</button></div>
   </form>
+  <style>.foot-tag { background: #8e44ad; color: #fff; border-radius: 6px; padding: 0 5px; font-size: .72rem; font-weight: 700; }</style>
 {% endblock %}
