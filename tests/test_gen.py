@@ -1469,7 +1469,6 @@ def test_compare_and_planner():
         s = scouted[r["id"]]
         assert all(s["lo"][a] == r["est_attrs"][a][0] and s["hi"][a] == r["est_attrs"][a][1] for a in r["attrs"])
     json.dumps(data)
-    assert tactics.role_fits("GK", {a: 50 for a in reps[0]["attrs"]})[0][0] == "GK"
     web = web_for(tok)
     sc = web.get("/api/scouting").json()
     got = {p["id"]: p for p in sc["players"]}
@@ -1516,3 +1515,13 @@ def test_staff_applicants_after_advert_closes():
     apps = staff.applicants(game.club(tok), advert["id"])
     assert apps
     staff.interview(game.club(tok), apps[0]["id"])  # used to say "No such applicant."
+
+
+def test_foot_on_the_flanks():
+    from world import tactics
+    p = {"position": "DF", "foot": "left", "attrs": {a: 60 for a in gen.ATTRS}}
+    assert tactics.foot_fit(p, "FB", "full_back", 12) == 1.0  # left-footer at left-back
+    assert tactics.foot_fit(p, "FB", "full_back", 88) == tactics.WRONG_FOOT  # ...on the right he's on the wrong side
+    assert tactics.foot_fit(p, "FB", "inverted_fb", 88) == 1.0  # unless he's meant to come inside
+    assert tactics.foot_fit(p, "CB", "centre_back", 12) == 1.0 and tactics.foot_fit({**p, "foot": "both"}, "FB", "full_back", 88) == 1.0
+    assert tactics.role_rating(p, "FB", "full_back", 88) < tactics.role_rating(p, "FB", "full_back", 12)

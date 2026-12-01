@@ -44,6 +44,7 @@ class Side:
         self.on, used = {}, set()  # slot -> player dict
         groups = {k: g for k, g, _, _ in tactics.FORMATIONS[self.t["formation"]]}
         self.groups = groups
+        self.xs = {k: x for k, _, x, _ in tactics.FORMATIONS[self.t["formation"]]}  # across the pitch: which foot suits
         for key, pid in self.t["lineup"].items():
             if pid in fit_now and key in groups:
                 self.on[key] = fit_now[pid]
@@ -52,7 +53,7 @@ class Side:
             if key not in self.on:
                 pool = [p for pid, p in fit_now.items() if pid not in used]
                 if pool:
-                    best = max(pool, key=lambda p: tactics.role_rating(p, group, self.t["roles"][key][0]))
+                    best = max(pool, key=lambda p: tactics.role_rating(p, group, self.t["roles"][key][0], self.xs[key]))
                     self.on[key] = best
                     used.add(best["id"])
         self.bench = [fit_now[pid] for pid in self.t["bench"] if pid in fit_now and pid not in used]
@@ -73,7 +74,7 @@ class Side:
 
     def eff(self, key, p) -> float:
         group = self.groups[key]
-        return tactics.role_rating(p, group, self.t["roles"][key][0]) * condition(p, self.energy[p["id"]])
+        return tactics.role_rating(p, group, self.t["roles"][key][0], self.xs[key]) * condition(p, self.energy[p["id"]])
 
     def unit(self, groups) -> float:
         vals = [self.eff(k, p) for k, p in self.players_on() if self.groups[k] in groups]
@@ -349,7 +350,7 @@ def simulate(home_club, away_club, key: str) -> dict:
                     if hurt or tired:
                         group = s.groups[k]
                         role = s.t["roles"][k][0]
-                        best = max(s.bench, key=lambda b: tactics.role_rating(b, group, role))
+                        best = max(s.bench, key=lambda b: tactics.role_rating(b, group, role, s.xs[k]))
                         s.bench.remove(best)
                         s.on[k] = best
                         s.minutes[p["id"]][1] = minute

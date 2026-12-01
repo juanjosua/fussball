@@ -229,10 +229,26 @@ def fit(p: dict, group: str) -> float:
     return 0.85 if group in DECENT[p["position"]] else 0.6
 
 
-def role_rating(p: dict, group: str, role: str) -> int:
+WIDE = {"FB", "WB", "WM", "W"}
+INVERTED = {"inverted_fb", "inside_forward", "inverted_winger"}  # roles that cut inside onto the stronger foot
+WRONG_FOOT = 0.92
+
+
+def foot_fit(p: dict, group: str, role: str, x: float = 50) -> float:
+    """Wide players cross and run the line with the foot nearest it (a left-footer on the left); inverted roles want
+    the other foot, to cut inside. Two-footed players and central positions don't care."""
+    foot = p.get("foot", "right")
+    if group not in WIDE or 30 <= x <= 70 or foot == "both":
+        return 1.0
+    natural = foot == ("left" if x < 50 else "right")
+    return 1.0 if natural != (role in INVERTED) else WRONG_FOOT
+
+
+def role_rating(p: dict, group: str, role: str, x: float = 50) -> int:
+    """x is where the position is across the pitch (0 left touchline, 100 right): it decides the foot that suits it."""
     weights = ROLES[group][role][2]
     raw = sum(p["attrs"][a] * w for a, w in weights.items()) / sum(weights.values())
-    return round(raw * fit(p, group))
+    return round(raw * fit(p, group) * foot_fit(p, group, role, x))
 
 
 def pick_best(c: sqlite3.Row, tid: int) -> None:
@@ -242,7 +258,7 @@ def pick_best(c: sqlite3.Row, tid: int) -> None:
     pool = [p for p in pool if not p.get("injury_weeks")]
     lineup, used = {}, set()
     # strongest (position, player) pairs first, so a forward isn't spent at centre-back while a defender sits out
-    pairs = sorted(((role_rating(p, group, t["roles"][key][0]), key, p["id"]) for key, group, _, _ in FORMATIONS[t["formation"]]
+    pairs = sorted(((role_rating(p, group, t["roles"][key][0], x), key, p["id"]) for key, group, x, _ in FORMATIONS[t["formation"]]
                     for p in pool), reverse=True)
     for _, key, pid in pairs:
         if key not in lineup and pid not in used:
@@ -264,7 +280,8 @@ def assessment(c: sqlite3.Row, t: dict) -> dict:
         p = players.true_player(c["seed"], pid) if pid else None
         role, duty = t["roles"][key]
         xi.append({"key": key, "group": group, "x": x, "y": y, "role": role, "duty": duty, "p": p,
-                   "rating": role_rating(p, group, role) if p else 0, "fit": fit(p, group) if p else 0})
+                   "rating": role_rating(p, group, role, x) if p else 0, "fit": fit(p, group) if p else 0,
+                   "foot": foot_fit(p, group, role, x) if p else 1})
     notes = []
     empty = [s["key"] for s in xi if not s["p"]]
     if empty:
@@ -324,21 +341,14 @@ def drop_player(c: sqlite3.Row, pid: str) -> None:
                  (json.dumps(lineup), json.dumps(bench), json.dumps(sp), t["id"]))
 
 
-def role_fits(position: str, attrs: dict, top: int = 3) -> list[tuple[str, int]]:
-    """The groups a player suits best, by his best role rating in each (attrs may be scout midpoints)."""
-    q = {"position": position, "attrs": attrs}
-    best = {g: max(role_rating(q, g, r) for r in ROLES[g]) for g in ROLES}
-    return sorted(best.items(), key=lambda x: -x[1])[:top]
-
-
 def planner(c: sqlite3.Row, squad: list[dict], reports: list[dict]) -> dict:
     """Everything the squad planner needs in the browser. Scouted players carry only the scouts' estimate ranges,
     never their true attributes."""
     t = active(c)
-    pool = [{"id": p["id"], "name": p["name"], "pos": p["position"], "age": p["age"], "mine": True,
+    pool = [{"id": p["id"], "name": p["name"], "pos": p["position"], "age": p["age"], "mine": True, "foot": p["foot"],
              "lo": p["attrs"], "hi": p["attrs"], "ovr": [p["overall"], p["overall"]], "inj": bool(p.get("injury_weeks"))}
             for p in squad]
-    pool += [{"id": p["id"], "name": p["name"], "pos": p["position"], "age": p["age"], "mine": False,
+    pool += [{"id": p["id"], "name": p["name"], "pos": p["position"], "age": p["age"], "mine": False, "foot": p["foot"],
               "lo": {a: r[0] for a, r in p["est_attrs"].items()}, "hi": {a: r[1] for a, r in p["est_attrs"].items()},
               "ovr": list(p["est_overall"]), "inj": False} for p in reports if not p["mine"]]
     return {"formations": FORMATIONS, "roles": {g: {r: [v[0], v[2]] for r, v in rs.items()} for g, rs in ROLES.items()},

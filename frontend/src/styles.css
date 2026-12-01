@@ -370,6 +370,9 @@ tr.in-cmp .cmp-dot { background: var(--c); border-color: var(--c); color: #0b141
 }
 @media (max-width: 560px) { .pl-grid, .radar-box { grid-template-columns: 1fr; } }
 
+.tp-foot { position: absolute; top: -6px; left: 4%; font: 700 9px/12px system-ui; background: #8e44ad; color: #fff; border-radius: 6px; padding: 0 3px; }
+.foot-mini { margin-left: 5px; font: 700 9.5px/14px system-ui; padding: 0 4px; border-radius: 3px; background: var(--bg3); color: var(--muted); }
+
 /* ---------- rotate hint (phone held upright) ---------- */
 .rotate { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {

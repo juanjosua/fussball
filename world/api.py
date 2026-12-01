@@ -144,7 +144,7 @@ def tactics_data(request: Request, t: int | None = None):
     cur = next((x for x in all_t if x["id"] == t), None) or tactics.active(c)
     a = tactics.assessment(c, cur)
     squad = [{"id": p["id"], "name": p["name"], "position": p["position"], "age": p["age"], "overall": p["overall"],
-              "attrs": p["attrs"], "fitness": p.get("fitness"), "morale": p.get("morale"), "injury": p.get("injury"),
+              "attrs": p["attrs"], "foot": p["foot"], "fitness": p.get("fitness"), "morale": p.get("morale"), "injury": p.get("injury"),
               "injury_weeks": p.get("injury_weeks") or 0, "banned": p.get("banned") or 0} for p in game.squad(c)]
     return {"tactics": [{"id": x["id"], "name": x["name"], "active": bool(x["active"]), "formation": x["formation"],
                          "familiarity": x["familiarity"]} for x in all_t],

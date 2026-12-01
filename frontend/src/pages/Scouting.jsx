@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { getJSON } from "../api.js";
+import { footFit, getJSON } from "../api.js";
 
 // Scouting: everyone your scouts have seen, side by side with each other (and with your own players), and a pitch to
 // try them in your tactic. Scouted players are only ever shown as the scouts' estimate ranges; the middle of a range is
@@ -21,7 +21,7 @@ const HELP = {
   aerial: "Jumping and heading: crosses, set pieces, long balls. For a keeper: claiming crosses.",
   composure: "Staying calm under pressure: finishing, penalties, playing out from the back.",
   roles: "The roles he'd play best in his own position, rated like the tactics screen does (out of 99).",
-  foot: "His stronger foot. Left-footers are rarer: handy on the left flank.",
+  foot: "His stronger foot. Wide players (full-backs, wing-backs, wide midfielders, wingers) lose 8% on the wrong flank: a left-footer belongs on the left. Inverted roles (inverted full-back, inside forward, inverted winger) want the opposite foot to cut inside. Two-footed players play anywhere.",
 };
 const COLOURS = ["#efb226", "#4fa3d9", "#e0533f", "#49c27a", "#b77ee0"];
 const MAX = 5;
@@ -41,10 +41,10 @@ export default function Scouting() {
 
   const byId = useMemo(() => Object.fromEntries((d?.players || []).map((p) => [p.id, p])), [d]);
   const fit = (p, g) => (d.natural[p.pos].includes(g) ? 1 : d.decent[p.pos].includes(g) ? 0.85 : 0.6);
-  const rate = (p, g, role, attrs) => {
+  const rate = (p, g, role, attrs, x = 50) => {
     const w = d.roles[g][role][1]; let s = 0, t = 0;
     for (const a in w) { s += attrs[a] * w[a]; t += w[a]; }
-    return Math.round((s / t) * fit(p, g));
+    return Math.round((s / t) * fit(p, g) * footFit(p.foot, g, role, x));
   };
   // his best roles in the groups his position plays naturally
   const roles = useMemo(() => {
@@ -233,13 +233,13 @@ function Planner({ d, byId, fit, rate, tryRef }) {
   const [who, setWho] = useState("");
   const [pos, setPos] = useState("");
   const slots = d.formations[formation];
-  const slotR = (s, p) => [rate(p, s[1], roles[s[0]], p.lo), rate(p, s[1], roles[s[0]], p.hi)];
+  const slotR = (s, p) => [rate(p, s[1], roles[s[0]], p.lo, s[2]), rate(p, s[1], roles[s[0]], p.hi, s[2])];
   const defaults = (f) => Object.fromEntries(d.formations[f].map((s) => [s[0], f === d.formation ? d.tactic_roles[s[0]][0] : Object.keys(d.roles[s[1]])[0]]));
   const assign = (pool, f, rs) => {
     const pairs = [];
     d.formations[f].forEach((s) => pool.forEach((p) => { const w = d.roles[s[1]][rs[s[0]]][1]; let a = 0, b = 0, t = 0;
       for (const k in w) { a += p.lo[k] * w[k]; b += p.hi[k] * w[k]; t += w[k]; }
-      pairs.push([((a + b) / 2 / t) * fit(p, s[1]), s[0], p.id]); }));
+      pairs.push([((a + b) / 2 / t) * fit(p, s[1]) * footFit(p.foot, s[1], rs[s[0]], s[2]), s[0], p.id]); }));
     pairs.sort((x, y) => y[0] - x[0]);
     const used = new Set(), out = {};
     for (const [, k, id] of pairs) if (!out[k] && !used.has(id)) { out[k] = id; used.add(id); }
@@ -299,6 +299,7 @@ function Planner({ d, byId, fit, rate, tryRef }) {
                   <span className="tp-rate">{r ? fmt(r) : "–"}</span>
                   <span className="tp-name">{p ? surname(p.name) : s[0]}</span>
                   {p && fit(p, s[1]) < 1 && <span className="tp-fit">{Math.round(fit(p, s[1]) * 100)}%</span>}
+                  {p && footFit(p.foot, s[1], roles[s[0]], s[2]) < 1 && <span className="tp-foot" title={`${p.foot}-footed: wrong side for this role`}>foot</span>}
                 </div>);
             })}
           </div>

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { getJSON, postForm } from "../api.js";
+import { footFit, getJSON, postForm } from "../api.js";
 import { useApp } from "../App.jsx";
 
 // The tactics screen: a pitch to drag players onto (or tap a player, then a position), roles and duties per position,
@@ -40,10 +40,10 @@ export default function Tactics() {
   const slots = d && draft ? d.formations[draft.formation] : [];
 
   const fit = (p, g) => (d.natural[p.position].includes(g) ? 1 : d.decent[p.position].includes(g) ? 0.85 : 0.6);
-  const rate = (p, g, role) => {
+  const rate = (p, g, role, x = 50) => {
     const w = d.roles[g][role].weights; let s = 0, t = 0;
     for (const a in w) { s += p.attrs[a] * w[a]; t += w[a]; }
-    return Math.round((s / t) * fit(p, g));
+    return Math.round((s / t) * fit(p, g) * footFit(p.foot, g, role, x));
   };
   const unavailable = (p) => p.injury_weeks > 0 || p.banned > 0;
 
@@ -91,7 +91,7 @@ export default function Tactics() {
   const bestXI = () => change((x) => {
     const pool = d.squad.filter((p) => !unavailable(p));
     const pairs = [];
-    d.formations[x.formation].forEach(([key, g]) => pool.forEach((p) => pairs.push([rate(p, g, x.roles[key][0]), key, p.id])));
+    d.formations[x.formation].forEach(([key, g, sx]) => pool.forEach((p) => pairs.push([rate(p, g, x.roles[key][0], sx), key, p.id])));
     pairs.sort((a, b) => b[0] - a[0]);
     const used = new Set(); x.lineup = {};
     for (const [, key, pid] of pairs) if (!x.lineup[key] && !used.has(pid)) { x.lineup[key] = pid; used.add(pid); }
@@ -109,14 +109,14 @@ export default function Tactics() {
     }));
     // the same players, each moved to the new position that suits him best
     const pairs = [];
-    next.forEach(([k, g]) => players.forEach((pid) => pairs.push([rate(byId[pid], g, x.roles[k][0]), k, pid])));
+    next.forEach(([k, g, sx]) => players.forEach((pid) => pairs.push([rate(byId[pid], g, x.roles[k][0], sx), k, pid])));
     pairs.sort((a, b) => b[0] - a[0]);
     const used = new Set(); x.lineup = {};
     for (const [, k, pid] of pairs) if (!x.lineup[k] && !used.has(pid)) { x.lineup[k] = pid; used.add(pid); }
     return x;
   });
 
-  const ratings = slots.map(([k, g]) => (draft.lineup[k] && byId[draft.lineup[k]] ? rate(byId[draft.lineup[k]], g, draft.roles[k][0]) : 0));
+  const ratings = slots.map(([k, g, sx]) => (draft.lineup[k] && byId[draft.lineup[k]] ? rate(byId[draft.lineup[k]], g, draft.roles[k][0], sx) : 0));
   const strength = slots.length ? Math.round(ratings.reduce((a, b) => a + b, 0) / slots.length) : 0;
   const fam = draft.formation === d.t.formation ? d.t.familiarity : d.t.familiarity * d.keeps;
   const effective = Math.round(strength * (0.85 + 0.15 * fam));
@@ -201,6 +201,7 @@ export default function Tactics() {
                   <span className="tp-rate">{p ? ratings[i] : "–"}</span>
                   <span className="tp-name">{p ? surname(p.name) : k}</span>
                   {p && fit(p, g) < 1 && <span className="tp-fit">{Math.round(fit(p, g) * 100)}%</span>}
+                  {p && footFit(p.foot, g, draft.roles[k][0], x) < 1 && <span className="tp-foot" title={`${p.foot}-footed: wrong side for this role`}>foot</span>}
                 </div>);
             })}
           </div>
@@ -233,8 +234,8 @@ export default function Tactics() {
                     className={(sel?.pid === p.id ? "picked " : "") + (unavailable(p) ? "out" : "")}>
                     <td><span className={"pk " + (slot ? LINE[slot[1]] : w ? "sub" : "")}>{w ? w.replace("#", "S") : "–"}</span></td>
                     <td><span className={"pos pos-" + p.position}>{p.position}</span></td>
-                    <td>{p.name}{p.injury_weeks > 0 && <span className="inj" title={p.injury}> ✚{p.injury_weeks}w</span>}{p.banned > 0 && <span className="inj"> ban</span>}</td>
-                    <td className="n">{slot ? <span className="rating">{rate(p, slot[1], draft.roles[slot[0]][0])}</span> : ""}</td>
+                    <td>{p.name}<span className="foot-mini" title={`${p.foot} foot`}>{p.foot[0].toUpperCase()}</span>{p.injury_weeks > 0 && <span className="inj" title={p.injury}> ✚{p.injury_weeks}w</span>}{p.banned > 0 && <span className="inj"> ban</span>}</td>
+                    <td className="n">{slot ? <span className="rating">{rate(p, slot[1], draft.roles[slot[0]][0], slot[2])}</span> : ""}</td>
                     <td className="n">{p.overall}</td><td className="n">{p.fitness ?? "–"}%</td><td className="n">{p.morale ?? "–"}</td>
                   </tr>);
               })}</tbody>
@@ -243,18 +244,18 @@ export default function Tactics() {
           </div>}
 
           {tab === "role" && (selSlot ? (() => {
-            const [k, g] = selSlot, [role, duty] = draft.roles[k], p = byId[draft.lineup[k]];
+            const [k, g, sx] = selSlot, [role, duty] = draft.roles[k], p = byId[draft.lineup[k]];
             return (
               <div className="role-ed">
                 <h4>{k} {p ? "· " + p.name : "· empty"}</h4>
                 <label>Role <select value={role} onChange={(e) => change((x) => { const r = e.target.value; x.roles[k] = [r, d.roles[g][r].duties.includes(duty) ? duty : d.roles[g][r].duties[0]]; return x; })}>
-                  {Object.entries(d.roles[g]).map(([rk, rv]) => <option key={rk} value={rk}>{rv.label}{p ? ` (${rate(p, g, rk)})` : ""}</option>)}</select></label>
+                  {Object.entries(d.roles[g]).map(([rk, rv]) => <option key={rk} value={rk}>{rv.label}{p ? ` (${rate(p, g, rk, sx)})` : ""}</option>)}</select></label>
                 <label>Duty <select value={duty} onChange={(e) => change((x) => { x.roles[k] = [role, e.target.value]; return x; })}>
                   {d.roles[g][role].duties.map((du) => <option key={du}>{du}</option>)}</select></label>
                 <p className="muted">Key attributes: {Object.keys(d.roles[g][role].weights).join(", ")}.</p>
                 {p && <button className="ghost" onClick={() => { takeOff(p.id); setSel(null); }}>Take {surname(p.name)} out</button>}
                 <h4>Best for this role</h4>
-                <ol className="best">{d.squad.filter((q) => !unavailable(q)).map((q) => [rate(q, g, role), q]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([v, q]) => (
+                <ol className="best">{d.squad.filter((q) => !unavailable(q)).map((q) => [rate(q, g, role, sx), q]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([v, q]) => (
                   <li key={q.id}><button className="linkbtn" onClick={() => place(q.id, k)}>{q.name}</button><b>{v}</b><span className="muted">{(where(q.id) || "").replace("#", "S")}</span></li>))}</ol>
               </div>);
           })() : <p className="muted">Tap a position on the pitch to change its role and duty.</p>)}

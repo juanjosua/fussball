@@ -12,6 +12,14 @@ export function postForm(url, data) {
   });
 }
 
+// mirror of tactics.foot_fit: wide players want the foot nearest their touchline, inverted roles the other one
+const WIDE = new Set(["FB", "WB", "WM", "W"]);
+const INVERTED = new Set(["inverted_fb", "inside_forward", "inverted_winger"]);
+export function footFit(foot, group, role, x = 50) {
+  if (!WIDE.has(group) || (x >= 30 && x <= 70) || !foot || foot === "both") return 1;
+  return (foot === (x < 50 ? "left" : "right")) !== INVERTED.has(role) ? 1 : 0.92;
+}
+
 export function money(cents, signed) {
   const v = (cents || 0) / 100;
   const s = Math.abs(v) >= 1e6 ? (Math.abs(v) / 1e6).toFixed(1) + "M" : Math.abs(v) >= 1e4 ? Math.round(Math.abs(v) / 1e3) + "K"
