@@ -233,6 +233,9 @@ def run_week(c: sqlite3.Row) -> None:
                     injury = ?, injury_weeks = ?, position = ?, pos_progress = ?, last_sessions = ? WHERE seed = ? AND player = ?""",
                  (json.dumps(attrs), json.dumps({a: round(v, 4) for a, v in progress.items()}), int(fatigue), int(sharp),
                   int(fit), morale, injury, inj_weeks, position, pos_progress, attended, c["seed"], pid))
+        if not c["ai"]:  # a weekly snapshot for the player page's progress chart
+            game.run("INSERT OR REPLACE INTO player_history (seed, player, week, overall, attrs) VALUES (?,?,?,?,?)",
+                     (c["seed"], pid, week, gen.overall(position or p["position"], attrs), json.dumps(attrs)))
     if squad:
         from world import tactics
         tactics.add_familiarity(c, familiarity)

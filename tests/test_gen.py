@@ -1585,3 +1585,15 @@ def test_team_talks():
     matchday.give_talks(game.club(tok), game.club(other), week, derby=True)
     assert any("Team talk (calm them down)" in n["text"] for n in finance.notifications(game.club(tok)["id"]))
     assert not any("Team talk" in n["text"] for n in finance.notifications(game.club(other)["id"]))  # he said nothing
+
+
+def test_player_progress_history():
+    from world import game, gen as g
+    tok = rich_club("Progress FC")
+    pid = next(f["id"] for f in g.footballers("demo", "d3") if not game.signed_by("demo", f["id"]))
+    sign_direct(tok, pid)
+    for _ in range(3):
+        finance.next_week(game.club(tok))
+    rows = game.run("SELECT * FROM player_history WHERE player = ?", (pid,))
+    assert len(rows) == 3  # one snapshot a week
+    assert "Progress at your club" in web_for(tok).get(f"/w/demo/p/{pid}").text

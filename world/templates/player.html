@@ -134,6 +134,14 @@
   </section>
   {% endif %}
 
+  {% if history %}
+  <h2>Progress at your club</h2>
+  <div class="panel"><svg viewBox="0 0 600 80" style="width:100%; height:90px" preserveAspectRatio="none" aria-label="Overall week by week">
+    <polyline points="{{ history.points }}" fill="none" stroke="#efb226" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+    <span class="muted">Overall {{ history.start }} → {{ history.now }} over {{ history.weeks }} weeks (since {{ when(history.from, 1)[:-4] }}).
+      {% if history.changes %}Changes: {% for a, d in history.changes %}{{ a }} <b style="color: {{ '#49c27a' if d > 0 else '#e0533f' }}">{{ "%+d" % d }}</b>{{ ", " if not loop.last }}{% endfor %}.{% endif %}</span></div>
+  {% endif %}
+
   {% if career or moves %}
   <h2>Career</h2>
   {% if career %}

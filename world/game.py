@@ -227,6 +227,8 @@ MIGRATIONS = [
         AND id NOT IN (SELECT staff FROM applicant);""",
     """ALTER TABLE club ADD COLUMN talk TEXT;
     ALTER TABLE club ADD COLUMN talk_week INTEGER;""",
+    """CREATE TABLE player_history (seed TEXT NOT NULL, player TEXT NOT NULL, week INTEGER NOT NULL, overall INTEGER NOT NULL,
+        attrs TEXT NOT NULL, PRIMARY KEY (seed, player, week));""",
 ]
 
 _lock = threading.RLock()

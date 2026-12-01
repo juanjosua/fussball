@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import re
@@ -583,6 +584,18 @@ def value_hint(c, pid: str) -> tuple[int, int]:
     return game.round5(v * (1 - below)), game.round5(v * (1 - below + width))
 
 
+def progress_of(seed: str, pid: str) -> dict | None:
+    """His overall week by week at your club (from training's snapshots) and what changed since the first one."""
+    rows = game.run("SELECT week, overall, attrs FROM player_history WHERE seed = ? AND player = ? ORDER BY week", (seed, pid))
+    if len(rows) < 2:
+        return None
+    first, last = json.loads(rows[0]["attrs"]), json.loads(rows[-1]["attrs"])
+    vals = [r["overall"] for r in rows]
+    return {"points": market.spark(vals, 600, 80), "lo": min(vals), "hi": max(vals), "weeks": len(rows),
+            "from": rows[0]["week"], "start": vals[0], "now": vals[-1],
+            "changes": sorted(((a, last[a] - first[a]) for a in last if last[a] != first.get(a, last[a])), key=lambda x: -x[1])}
+
+
 def player_page(request: Request, seed: str, pid: str, error: str | None = None, note: str | None = None):
     check_seed(seed)
     c = my_club(request, seed)
@@ -613,6 +626,7 @@ def player_page(request: Request, seed: str, pid: str, error: str | None = None,
                              JOIN club y ON y.id = b.seller WHERE b.seed = ? AND b.player = ? AND b.status = 'completed' ORDER BY b.id DESC""",
                           (seed, pid)),
         "talks": players.TALKS, "market_value": transfers.value(seed, pid) if mine else 0,
+        "history": progress_of(seed, pid) if mine else None,
         "loan": transfers.on_loan(seed, pid), "loan_weeks": transfers.LOAN_WEEKS,
         "lend_to": cups.friendly_options(c) if mine else [], "window": transfers.window_open(c["week"]),
         "bid": transfers.open_bid(c["id"], pid), "budget_left": c["transfer_budget"] - transfers.spent(c),

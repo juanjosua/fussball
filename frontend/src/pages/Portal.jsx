@@ -129,6 +129,14 @@ export default function Portal() {
           </ul>
         </section>
 
+        {(() => { const out = d.squad.filter((p) => p.injury_weeks > 0 || p.banned > 0 || (p.fitness ?? 100) < 70); return out.length > 0 && (
+          <section className="tile">
+            <h3><Link to="/club/team">Unavailable &amp; doubtful</Link><span>{out.length}</span></h3>
+            <ul className="list">{out.map((p) => (
+              <li key={p.id}><Link to={`/w/${seed}/p/${p.id}`}><span className={"pos pos-" + p.position}>{p.position}</span><span className="grow">{p.name}</span>
+                <span className={p.injury_weeks || p.banned ? "neg" : "muted"}>{p.injury_weeks > 0 ? `${p.injury}, ${p.injury_weeks} wk` : p.banned > 0 ? `banned ${p.banned} match${p.banned > 1 ? "es" : ""}` : `${p.fitness}% fit`}</span></Link></li>))}</ul>
+          </section>); })()}
+
         <section className="tile">
           <h3><Link to="/club/notifications">Inbox</Link>{me?.club?.unread ? <span className="badge">{me.club.unread} new</span> : null}</h3>
           <ul className="list">
