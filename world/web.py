@@ -35,6 +35,14 @@ templates.env.filters["money"] = money
 templates.env.globals.update(categories=finance.CATEGORIES, when=finance.when, days=finance.DAYS)
 
 
+def num(value) -> int:
+    """A whole number typed (or tampered with) in a form; bad input is the player's mistake, not a crash."""
+    try:
+        return int(str(value).strip() or 0)
+    except ValueError:
+        raise game.GameError("Enter a whole number.")
+
+
 def cents(value: str) -> int:
     """F$ typed in a form -> cents."""
     try:
@@ -527,9 +535,9 @@ async def admin_action(request: Request, action: str):
             r = tick.tick(f.get("seed", ""))
             return admin_view(request, note=f"World {r.get('seed')} moved on: {r}")
         if action == "assign":
-            accounts.assign(int(f.get("club") or 0), f.get("username", ""))
+            accounts.assign(num(f.get("club") or 0), f.get("username", ""))
         elif action == "ai":
-            accounts.to_ai(int(f.get("club") or 0))
+            accounts.to_ai(num(f.get("club") or 0))
         elif action == "admin":
             accounts.make_admin(f.get("username", ""), f.get("on") == "1")
         elif action == "password":
@@ -659,7 +667,7 @@ async def offer(request: Request, seed: str, pid: str):
     f = await request.form()
     try:
         clause = (f.get("release_clause") or "").strip()
-        terms = {"type": f.get("type", ""), "wage": cents(f.get("wage") or "0"), "weeks": int(f.get("weeks") or 0),
+        terms = {"type": f.get("type", ""), "wage": cents(f.get("wage") or "0"), "weeks": num(f.get("weeks") or 0),
                  "signing_fee": cents(f.get("signing_fee") or "0"), "app_bonus": cents(f.get("app_bonus") or "0"),
                  "goal_bonus": cents(f.get("goal_bonus") or "0"), "cs_bonus": cents(f.get("cs_bonus") or "0"),
                  "win_bonus": cents(f.get("win_bonus") or "0"), "release_clause": cents(clause) if clause else None,
@@ -735,7 +743,7 @@ async def transfer_terms(request: Request, seed: str, pid: str):
     f = await request.form()
     try:
         clause = (f.get("release_clause") or "").strip()
-        terms = {"type": f.get("type", ""), "wage": cents(f.get("wage") or "0"), "weeks": int(f.get("weeks") or 0),
+        terms = {"type": f.get("type", ""), "wage": cents(f.get("wage") or "0"), "weeks": num(f.get("weeks") or 0),
                  "signing_fee": cents(f.get("signing_fee") or "0"), "app_bonus": cents(f.get("app_bonus") or "0"),
                  "goal_bonus": cents(f.get("goal_bonus") or "0"), "cs_bonus": cents(f.get("cs_bonus") or "0"),
                  "win_bonus": cents(f.get("win_bonus") or "0"), "release_clause": cents(clause) if clause else None,
@@ -779,7 +787,7 @@ async def transfers_action(request: Request, action: str):
             return RedirectResponse(f"/w/{c['seed']}/p/{f.get('player', '')}", status_code=303)
         if action in ("accept", "reject", "counter"):
             ask = cents(f.get("asking") or "0") if action == "counter" else None
-            transfers.respond(c, int(f.get("bid") or 0), action, ask)
+            transfers.respond(c, num(f.get("bid") or 0), action, ask)
         else:
             raise HTTPException(404)
     except game.GameError as e:
@@ -965,7 +973,7 @@ async def business_action(request: Request, action: str):
             else:
                 raise game.GameError("Pick what kind of money movement this is.")
         elif action == "owner-rate":
-            finance.set_owner_rate(c, round(float(form.get("rate", "0")) * 100))
+            finance.set_owner_rate(c, cents(form.get("rate", "0")))  # % with two decimals, stored x100 like cents
         elif action == "budgets":
             finance.set_budgets(c, cents(form.get("wage_budget", "")), cents(form.get("transfer_budget", "")))
         elif action == "member-fee":
@@ -976,20 +984,20 @@ async def business_action(request: Request, action: str):
                 raise game.GameError("Ticket price: F$ 0 to 100,000.")
             game.run("UPDATE club SET ticket_price = ? WHERE id = ?", (price, c["id"]))
         elif action == "deposit":
-            bank.open_deposit(c, cents(form.get("amount", "")), int(form.get("weeks", "0")))
+            bank.open_deposit(c, cents(form.get("amount", "")), num(form.get("weeks", "0")))
         elif action == "withdraw":
             amount = form.get("amount", "").strip()
-            bank.withdraw(c, int(form.get("id", "0")), cents(amount) if amount else None)
+            bank.withdraw(c, num(form.get("id", "0")), cents(amount) if amount else None)
         elif action in ("loan", "quote"):
-            security = int(form.get("security") or 0) or None
-            principal, weeks = cents(form.get("amount", "")), int(form.get("weeks", "0"))
+            security = num(form.get("security") or 0) or None
+            principal, weeks = cents(form.get("amount", "")), num(form.get("weeks", "0"))
             if action == "quote":
                 q = bank.quote(c, principal, weeks, security)
                 return business(request, "bank", extra={"quote": q, "asked": {"amount": principal, "weeks": weeks,
                                                                                "security": security}})
             bank.take_loan(c, principal, weeks, security)
         elif action == "repay-loan":
-            bank.repay_early(c, int(form.get("id", "0")))
+            bank.repay_early(c, num(form.get("id", "0")))
         elif action == "overdraft":
             bank.set_overdraft(c, cents(form.get("limit", "")))
         elif action == "buy":
@@ -997,29 +1005,29 @@ async def business_action(request: Request, action: str):
         elif action == "lease":
             estate.lease(c, form.get("plot", ""))
         elif action == "give-up":
-            estate.give_up(c, int(form.get("id", "0")))
+            estate.give_up(c, num(form.get("id", "0")))
         elif action == "let":
-            estate.set_letting(c, int(form.get("id", "0")), form.get("on") == "1")
+            estate.set_letting(c, num(form.get("id", "0")), form.get("on") == "1")
         elif action == "build":
-            facilities.build(c, form.get("kind", ""), int(form.get("prop") or 0) or None)
+            facilities.build(c, form.get("kind", ""), num(form.get("prop") or 0) or None)
         elif action == "demolish":
-            facilities.demolish(c, int(form.get("id", "0")))
+            facilities.demolish(c, num(form.get("id", "0")))
         elif action == "trade":
-            market.trade(c, form.get("kind", ""), form.get("ticker", ""), int(form.get("shares", "0")),
+            market.trade(c, form.get("kind", ""), form.get("ticker", ""), num(form.get("shares", "0")),
                          buying=form.get("side") == "buy")
         elif action == "pitch":
             sponsors.pitch(c, form.get("company", ""), form.get("slot", ""))
         elif action == "counter":
-            said = sponsors.counter(c, int(form.get("id", "0")), cents(form.get("fee", "")))
+            said = sponsors.counter(c, num(form.get("id", "0")), cents(form.get("fee", "")))
             return business(request, "sponsors", note=said)
         elif action == "accept":
-            sponsors.accept(c, int(form.get("id", "0")))
+            sponsors.accept(c, num(form.get("id", "0")))
         elif action == "reject":
-            sponsors.reject(c, int(form.get("id", "0")))
+            sponsors.reject(c, num(form.get("id", "0")))
         elif action == "terminate":
-            sponsors.terminate(c, int(form.get("id", "0")))
+            sponsors.terminate(c, num(form.get("id", "0")))
         elif action == "run-business":
-            facilities.set_business(c, int(form.get("id", "0")), form.get("price", ""), int(form.get("staff", "0")))
+            facilities.set_business(c, num(form.get("id", "0")), form.get("price", ""), num(form.get("staff", "0")))
         else:
             raise HTTPException(404)
     except (game.GameError, ValueError) as e:
@@ -1057,7 +1065,7 @@ async def team_action(request: Request, action: str):
     form = await request.form()
     note = None
     try:
-        sid = int(form.get("id", "0") or 0)
+        sid = num(form.get("id", "0") or 0)
         if action == "advert":
             staff.post_advert(c, form.get("role", ""), cents(form.get("max_wage", "0") or "0"), form.get("licence", "none"))
         elif action == "withdraw":
@@ -1065,12 +1073,12 @@ async def team_action(request: Request, action: str):
         elif action == "interview":
             staff.interview(c, sid)
         elif action == "hire":
-            ok = staff.offer(c, sid, cents(form.get("wage", "")), int(form.get("weeks", "0")))
+            ok = staff.offer(c, sid, cents(form.get("wage", "")), num(form.get("weeks", "0")))
             if not ok:
                 return staff_view(request, error="They turned the offer down. They won't talk again this week.")
             note = "Signed! Welcome to the staff."
         elif action == "renew":
-            if not staff.renew(c, sid, cents(form.get("wage", "")), int(form.get("weeks", "0"))):
+            if not staff.renew(c, sid, cents(form.get("wage", "")), num(form.get("weeks", "0"))):
                 return staff_view(request, error="They won't stay for that.")
             note = "Contract renewed."
         elif action == "fire":
@@ -1145,7 +1153,7 @@ async def tactics_action(request: Request, action: str):
     if not c:
         return no_club()
     form = dict(await request.form())
-    tid = int(form.get("tid") or 0)
+    tid = int(form["tid"]) if str(form.get("tid") or "").isdigit() else 0
     try:
         if action == "save":
             tactics.save(c, tid, form)
@@ -1191,7 +1199,7 @@ async def academy_action(request: Request, action: str):
     pid = f.get("player", "")
     try:
         if action == "promote":
-            terms = {"type": f.get("type", ""), "wage": cents(f.get("wage") or "0"), "weeks": int(f.get("weeks") or 0),
+            terms = {"type": f.get("type", ""), "wage": cents(f.get("wage") or "0"), "weeks": num(f.get("weeks") or 0),
                      "signing_fee": 0, "app_bonus": 0, "goal_bonus": 0, "cs_bonus": 0, "win_bonus": 0,
                      "release_clause": None, "promo_rise": 0}
             if not academy.promote(c, pid, terms):

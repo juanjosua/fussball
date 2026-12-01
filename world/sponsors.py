@@ -59,7 +59,11 @@ def companies(seed: str, city: str) -> list[dict]:
 
 
 def company(seed: str, cid: str) -> dict:
-    for co in companies(seed, cid.partition("$")[0]):
+    try:
+        pool = companies(seed, cid.partition("$")[0])
+    except KeyError:  # not a city: a made-up or tampered id
+        raise GameError("No such company.")
+    for co in pool:
         if co["id"] == cid:
             return co
     raise GameError("No such company.")

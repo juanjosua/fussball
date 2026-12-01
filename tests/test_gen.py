@@ -1598,3 +1598,18 @@ def test_player_progress_history():
     rows = game.run("SELECT * FROM player_history WHERE player = ?", (pid,))
     assert len(rows) == 3  # one snapshot a week
     assert "Progress at your club" in web_for(tok).get(f"/w/demo/p/{pid}").text
+
+
+def test_bad_form_input_is_refused_not_a_crash():
+    from fastapi.testclient import TestClient
+    from world import game, sponsors
+    from world.web import app
+    tok = rich_club("Typo FC")
+    from world import accounts
+    web = TestClient(app, raise_server_exceptions=False, cookies={"session": accounts.new_session(game.person(tok)["id"])})
+    for path, data in [("/club/tactics/save", {"tid": "abc"}), ("/club/business/owner-rate", {"rate": "1e400"}),
+                       ("/club/business/pitch", {"company": "nonsense", "slot": "sleeve"}),
+                       ("/club/business/deposit", {"amount": "5", "weeks": "lots"})]:
+        assert web.post(path, data=data).status_code == 400, path
+    with pytest.raises(game.GameError):
+        sponsors.company("demo", "abc")
