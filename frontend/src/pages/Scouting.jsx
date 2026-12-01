@@ -1,0 +1,332 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
+import { getJSON } from "../api.js";
+
+// Scouting: everyone your scouts have seen, side by side with each other (and with your own players), and a pitch to
+// try them in your tactic. Scouted players are only ever shown as the scouts' estimate ranges; the middle of a range is
+// used to sort, rate roles and pick the best of a row.
+
+const ATTRS = ["pace", "stamina", "strength", "agility", "technique", "passing", "vision", "aerial", "composure"];
+const HELP = {
+  overall: "Estimated current ability, weighted for his position.",
+  potential: "How good he could become with training and games. The hardest thing to judge: ranges stay wide until he's been watched a lot.",
+  pace: "Top speed and acceleration: running past a defender, or getting back to stop one.",
+  stamina: "How long he keeps going before tiring. Matters most with high pressing and for full-backs and box-to-box midfielders.",
+  strength: "Holding off opponents and winning physical duels.",
+  agility: "Balance and quick turns. For a keeper: getting across to reach shots.",
+  technique: "First touch, dribbling and clean striking of the ball.",
+  passing: "Accuracy and range of passes and crosses.",
+  vision: "Seeing the pass others don't: what makes playmakers.",
+  aerial: "Jumping and heading: crosses, set pieces, long balls. For a keeper: claiming crosses.",
+  composure: "Staying calm under pressure: finishing, penalties, playing out from the back.",
+  roles: "The roles he'd play best in his own position, rated like the tactics screen does (out of 99).",
+  foot: "His stronger foot. Left-footers are rarer: handy on the left flank.",
+};
+const COLOURS = ["#efb226", "#4fa3d9", "#e0533f", "#49c27a", "#b77ee0"];
+const MAX = 5;
+const mid = (p, a) => (p.lo[a] + p.hi[a]) / 2;
+const fmt = (r) => (r[0] === r[1] ? String(r[0]) : `${r[0]}–${r[1]}`);
+const surname = (n) => n.split(" ").slice(-1)[0];
+
+export default function Scouting() {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState(null);
+  const [cmp, setCmp] = useState([]);
+  useEffect(() => { getJSON("/api/scouting").then(setD).catch((e) => setErr(e.status)); }, []);
+  useEffect(() => { document.title = "Scouting · Fussball"; }, []);
+  const top = useRef(null);
+  const planner = useRef(null);
+  const tryRef = useRef(null);
+
+  const byId = useMemo(() => Object.fromEntries((d?.players || []).map((p) => [p.id, p])), [d]);
+  const fit = (p, g) => (d.natural[p.pos].includes(g) ? 1 : d.decent[p.pos].includes(g) ? 0.85 : 0.6);
+  const rate = (p, g, role, attrs) => {
+    const w = d.roles[g][role][1]; let s = 0, t = 0;
+    for (const a in w) { s += attrs[a] * w[a]; t += w[a]; }
+    return Math.round((s / t) * fit(p, g));
+  };
+  // his best roles in the groups his position plays naturally
+  const roles = useMemo(() => {
+    if (!d) return {};
+    const out = {};
+    for (const p of d.players) {
+      const m = Object.fromEntries(ATTRS.map((a) => [a, mid(p, a)]));
+      const list = [];
+      for (const g of d.natural[p.pos]) for (const r in d.roles[g]) list.push([d.roles[g][r][0], rate(p, g, r, m)]);
+      const seen = new Set();
+      out[p.id] = list.sort((a, b) => b[1] - a[1]).filter(([l]) => !seen.has(l) && seen.add(l)).slice(0, 3);
+    }
+    return out;
+  }, [d]);
+
+  if (err) return <div className="tile err-tile"><h3>Scouting</h3><p>{err === 403 ? "Only the club's manager scouts." : "Couldn't load scouting."}</p></div>;
+  if (!d) return <div className="loading"><i /><i /><i /></div>;
+
+  const toggle = (id) => {
+    setCmp((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id].slice(-MAX)));
+    top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const tryIt = (id) => { tryRef.current?.(id); planner.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+
+  return (
+    <div className="scouting">
+      <div ref={top} />
+      {cmp.length > 0 && <Compare players={cmp.map((id) => byId[id]).filter(Boolean)} roles={roles} onRemove={toggle} onClear={() => setCmp([])} seed={d.seed} />}
+      <ScoutList d={d} roles={roles} cmp={cmp} onToggle={toggle} onTry={tryIt} />
+      <div ref={planner} />
+      <Planner d={d} byId={byId} fit={fit} rate={rate} tryRef={tryRef} />
+    </div>
+  );
+}
+
+function Help({ k }) {
+  const [at, setAt] = useState(null);  // fixed position, so scrolling tables can't clip it
+  useEffect(() => {
+    if (!at) return;
+    const close = () => setAt(null);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("click", close);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("click", close); };
+  }, [at]);
+  return (
+    <span className="help-wrap">
+      <button type="button" className="help" title={HELP[k]} aria-label={`What is ${k}?`} aria-expanded={!!at}
+        onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect();
+          setAt(at ? null : { left: Math.min(r.left, window.innerWidth - 250), top: r.bottom + 4 }); }}>?</button>
+      {at && createPortal(<span className="help-pop" role="tooltip" style={at} onClick={() => setAt(null)}>{HELP[k]}</span>, document.body)}
+    </span>
+  );
+}
+
+function Compare({ players, roles, onRemove, onClear, seed }) {
+  const [view, setView] = useState("table");
+  const rows = [["overall", "Overall", (p) => p.ovr], ["potential", "Potential", (p) => p.pot],
+    ...ATTRS.map((a) => [a, a[0].toUpperCase() + a.slice(1), (p) => [p.lo[a], p.hi[a]]])];
+  const best = (get) => Math.max(...players.map((p) => get(p)[0] + get(p)[1]));
+  return (
+    <section className="tile compare-tile">
+      <h3>Compare <span>{players.length}/{MAX} · tap a name in the list to add or remove</span>
+        <span className="cmp-tabs"><button className={view === "table" ? "on" : ""} onClick={() => setView("table")}>Side by side</button>
+          <button className={view === "radar" ? "on" : ""} onClick={() => setView("radar")}>Radar</button>
+          <button onClick={onClear}>Clear</button></span></h3>
+      {view === "radar" ? <Radar players={players} /> : (
+        <div className="cmp-scroll"><table className="cmp" style={{ "--n": players.length }}>
+          <thead><tr><th />{players.map((p, i) => (
+            <th key={p.id} style={{ "--c": COLOURS[i] }}>
+              <div className="cmp-card">
+                <button className="x" onClick={() => onRemove(p.id)} aria-label={`Remove ${p.name}`}>✕</button>
+                <span className={"pos pos-" + p.pos}>{p.pos}</span>
+                <Link to={`/w/${seed}/p/${p.id}`} className="cmp-name">{p.name}</Link>
+                <span className="cmp-sub">{p.age} · {p.foot} foot · {p.district_name}</span>
+                <span className={"cmp-tag" + (p.mine ? " mine" : "")}>{p.mine ? "your player" : `scouted · ${p.looks} look${p.looks === 1 ? "" : "s"}`}</span>
+              </div></th>))}</tr></thead>
+          <tbody>
+            {rows.map(([k, label, get]) => {
+              const b = best(get);
+              return (
+                <tr key={k}><th><span>{label}</span><Help k={k} /></th>
+                  {players.map((p) => {
+                    const r = get(p), win = players.length > 1 && r[0] + r[1] === b;
+                    return (
+                      <td key={p.id} className={win ? "win" : ""}>
+                        <b>{fmt(r)}</b>
+                        <div className="cmp-bar"><i className="band" style={{ left: r[0] + "%", width: Math.max(1, r[1] - r[0]) + "%" }} />
+                          <i className="fill" style={{ width: (r[0] + r[1]) / 2 + "%" }} /></div>
+                      </td>);
+                  })}</tr>);
+            })}
+            <tr><th><span>Best roles</span><Help k="roles" /></th>{players.map((p) => (
+              <td key={p.id} className="roles-cell">{roles[p.id].map(([l, v]) => <span key={l} className="role-chip">{l} <b>{v}</b></span>)}</td>))}</tr>
+          </tbody>
+        </table></div>)}
+    </section>
+  );
+}
+
+function Radar({ players }) {
+  const R = 95, pt = (i, v) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / ATTRS.length; return [Math.cos(a) * R * v / 100, Math.sin(a) * R * v / 100]; };
+  const poly = (vals) => vals.map((v, i) => pt(i, v).map((x) => x.toFixed(1)).join(",")).join(" ");
+  const ring = (vals) => "M" + poly(vals).split(" ").join(" L") + " Z";
+  return (
+    <div className="radar-box">
+      <svg viewBox="-165 -122 330 244" className="radar-svg" role="img" aria-label="Attribute radar">
+        {[20, 40, 60, 80, 100].map((v) => <polygon key={v} points={poly(ATTRS.map(() => v))} fill="none" stroke="#2f4a3a" strokeWidth={v === 100 ? 1 : 0.6} />)}
+        {ATTRS.map((a, i) => { const e = pt(i, 100), l = pt(i, 116); return (
+          <g key={a}><line x1="0" y1="0" x2={e[0]} y2={e[1]} stroke="#2f4a3a" strokeWidth="0.6" />
+            <text x={l[0]} y={l[1] + 3} textAnchor={Math.abs(l[0]) < 5 ? "middle" : l[0] > 0 ? "start" : "end"}>{a[0].toUpperCase() + a.slice(1)}</text></g>); })}
+        {players.map((p, n) => {
+          const lo = ATTRS.map((a) => p.lo[a]), hi = ATTRS.map((a) => p.hi[a]), m = ATTRS.map((a) => mid(p, a));
+          return (<g key={p.id}>
+            {!p.mine && <path d={ring(hi) + " " + ring(lo)} fill={COLOURS[n]} fillOpacity="0.16" fillRule="evenodd" />}
+            <polygon points={poly(m)} fill={COLOURS[n]} fillOpacity={p.mine ? 0.15 : 0} stroke={COLOURS[n]} strokeWidth="2" strokeDasharray={p.mine ? "" : "5 3"} strokeLinejoin="round" />
+          </g>);
+        })}
+      </svg>
+      <ul className="radar-legend">{players.map((p, n) => <li key={p.id}><i style={{ background: COLOURS[n] }} />{p.name} <span className="muted">{p.pos} · {fmt(p.ovr)}</span></li>)}</ul>
+      <p className="muted">Scouted players: dashed line at the middle of the estimate, shaded band from low to high.</p>
+    </div>
+  );
+}
+
+function ScoutList({ d, roles, cmp, onToggle, onTry }) {
+  const [f, setF] = useState({ name: "", pos: "", district: "", amin: "", amax: "", omin: "", pmin: "", foot: "", mine: false });
+  const [sort, setSort] = useState(["ovr", -1]);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+  const districts = [...new Map(d.players.filter((p) => !p.mine).map((p) => [p.district, p.district_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const key = { name: (p) => p.name, pos: (p) => "GDMF".indexOf(p.pos[0]), age: (p) => p.age, district: (p) => p.district_name,
+    ovr: (p) => p.ovr[0] + p.ovr[1], pot: (p) => p.pot[0] + p.pot[1], looks: (p) => p.looks, foot: (p) => p.foot, role: (p) => roles[p.id][0]?.[1] || 0 };
+  const rows = d.players.filter((p) => (f.mine || !p.mine) && p.name.toLowerCase().includes(f.name.toLowerCase()) && (!f.pos || p.pos === f.pos)
+    && (!f.district || p.district === f.district) && (!f.foot || p.foot === f.foot) && p.age >= (+f.amin || 0) && p.age <= (+f.amax || 99)
+    && (p.ovr[0] + p.ovr[1]) / 2 >= (+f.omin || 0) && (p.pot[0] + p.pot[1]) / 2 >= (+f.pmin || 0))
+    .sort((a, b) => { const x = key[sort[0]](a), y = key[sort[0]](b); return (x < y ? -1 : x > y ? 1 : 0) * sort[1]; });
+  const Th = ({ k, children, n }) => (
+    <th className={(n ? "n " : "") + "sortable" + (sort[0] === k ? (sort[1] > 0 ? " asc" : " desc") : "")}
+      onClick={() => setSort([k, sort[0] === k ? -sort[1] : (k === "name" || k === "district" ? 1 : -1)])}>{children}</th>);
+  const scouted = d.players.filter((p) => !p.mine).length;
+  return (
+    <section className="tile">
+      <h3>Scouted footballers<span>{rows.length} shown · {scouted} scouted · your days left: {d.scout_days}</span></h3>
+      <div className="filters-row">
+        <input placeholder="Name" value={f.name} onChange={set("name")} aria-label="Name" size="10" />
+        <select value={f.pos} onChange={set("pos")} aria-label="Position"><option value="">All positions</option>{["GK", "DF", "MF", "FW"].map((x) => <option key={x}>{x}</option>)}</select>
+        <select value={f.district} onChange={set("district")} aria-label="District"><option value="">All districts</option>{districts.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
+        <select value={f.foot} onChange={set("foot")} aria-label="Foot"><option value="">Any foot</option><option>right</option><option>left</option><option>both</option></select>
+        <label>Age <input value={f.amin} onChange={set("amin")} inputMode="numeric" size="2" aria-label="Minimum age" />–<input value={f.amax} onChange={set("amax")} inputMode="numeric" size="2" aria-label="Maximum age" /></label>
+        <label>Ovr ≥ <input value={f.omin} onChange={set("omin")} inputMode="numeric" size="2" aria-label="Minimum overall" /></label>
+        <label>Pot ≥ <input value={f.pmin} onChange={set("pmin")} inputMode="numeric" size="2" aria-label="Minimum potential" /></label>
+        <label className="chk"><input type="checkbox" checked={f.mine} onChange={set("mine")} /> include my squad</label>
+        <Link to={`/w/${d.seed}/${d.home}`} className="btn">Send scouts ›</Link>
+      </div>
+      {scouted === 0 && <p className="muted">No one scouted yet. Open your district and send a scout: <Link to={`/w/${d.seed}/${d.home}`}>go scouting</Link>.</p>}
+      <div className="tscroll list-scroll"><table className="t scout-t">
+        <thead><tr><th /><Th k="name">Name</Th><Th k="pos">Pos</Th><Th k="foot">Foot</Th><Th k="age" n>Age</Th><Th k="district">District</Th>
+          <Th k="ovr">Overall</Th><Th k="pot">Potential</Th><Th k="role">Best role</Th><Th k="looks" n>Looks</Th><th /></tr></thead>
+        <tbody>{rows.map((p) => {
+          const at = cmp.indexOf(p.id);
+          return (
+            <tr key={p.id} className={(at >= 0 ? "in-cmp" : "") + (p.mine ? " mine-row" : "")} onClick={() => onToggle(p.id)} style={at >= 0 ? { "--c": COLOURS[at] } : null}>
+              <td><span className="cmp-dot">{at >= 0 ? "✓" : "+"}</span></td>
+              <td><b className="nm">{p.name}</b>{p.mine && <span className="tag-mini">yours</span>}</td>
+              <td><span className={"pos pos-" + p.pos}>{p.pos}</span></td>
+              <td>{p.foot[0].toUpperCase()}</td><td className="n">{p.age}</td><td>{p.district_name}</td>
+              <td><Range r={p.ovr} /></td><td><Range r={p.pot} /></td>
+              <td>{roles[p.id][0] && <span className="role-chip">{roles[p.id][0][0]} <b>{roles[p.id][0][1]}</b></span>}</td>
+              <td className="n">{p.mine ? "–" : p.looks}</td>
+              <td><button className="ghost mini" onClick={(e) => { e.stopPropagation(); onTry(p.id); }}>Try in XI</button></td>
+            </tr>);
+        })}</tbody>
+      </table></div>
+      <p className="muted">Tap a row to compare (up to {MAX}). Estimates narrow with more looks and better scouts.</p>
+    </section>
+  );
+}
+
+const Range = ({ r }) => (
+  <span className="rng"><b>{fmt(r)}</b><i><em style={{ left: r[0] + "%", width: Math.max(1, r[1] - r[0]) + "%" }} /></i></span>);
+
+function Planner({ d, byId, fit, rate, tryRef }) {
+  const [formation, setFormation] = useState(d.formation);
+  const [roles, setRoles] = useState(() => Object.fromEntries(Object.entries(d.tactic_roles).map(([k, v]) => [k, v[0]])));
+  const [lineup, setLineup] = useState(() => Object.fromEntries(Object.entries(d.lineup).filter(([, v]) => byId[v])));
+  const [sel, setSel] = useState(null);  // {id, from}
+  const [who, setWho] = useState("");
+  const [pos, setPos] = useState("");
+  const slots = d.formations[formation];
+  const slotR = (s, p) => [rate(p, s[1], roles[s[0]], p.lo), rate(p, s[1], roles[s[0]], p.hi)];
+  const defaults = (f) => Object.fromEntries(d.formations[f].map((s) => [s[0], f === d.formation ? d.tactic_roles[s[0]][0] : Object.keys(d.roles[s[1]])[0]]));
+  const assign = (pool, f, rs) => {
+    const pairs = [];
+    d.formations[f].forEach((s) => pool.forEach((p) => { const w = d.roles[s[1]][rs[s[0]]][1]; let a = 0, b = 0, t = 0;
+      for (const k in w) { a += p.lo[k] * w[k]; b += p.hi[k] * w[k]; t += w[k]; }
+      pairs.push([((a + b) / 2 / t) * fit(p, s[1]), s[0], p.id]); }));
+    pairs.sort((x, y) => y[0] - x[0]);
+    const used = new Set(), out = {};
+    for (const [, k, id] of pairs) if (!out[k] && !used.has(id)) { out[k] = id; used.add(id); }
+    return out;
+  };
+  const place = (s, key) => {
+    setLineup((l) => {
+      const x = { ...l }, there = x[key];
+      for (const k in x) if (x[k] === s.id) delete x[k];
+      if (s.from && there && s.from !== key) x[s.from] = there;
+      x[key] = s.id; return x;
+    });
+    setSel(null);
+  };
+  // "Try in XI": put him where he lifts the team most (or fills a gap)
+  tryRef.current = (id) => {
+    const p = byId[id];
+    let best = null, gain = -1e9;
+    for (const s of slots) {
+      const cur = byId[lineup[s[0]]], mine = slotR(s, p), now = cur ? slotR(s, cur) : [0, 0];
+      const g = (mine[0] + mine[1] - now[0] - now[1]) / 2;
+      if (cur?.id !== id && g > gain) { gain = g; best = s[0]; }
+    }
+    if (best) place({ id, from: Object.keys(lineup).find((k) => lineup[k] === id) || null }, best);
+  };
+  let lo = 0, hi = 0;
+  slots.forEach((s) => { const p = byId[lineup[s[0]]]; if (p) { const r = slotR(s, p); lo += r[0]; hi += r[1]; } });
+  const st = [Math.round(lo / slots.length), Math.round(hi / slots.length)];
+  const fam = formation === d.formation ? d.familiarity : d.familiarity * d.keeps;
+  const eff = st.map((x) => Math.round(x * (0.85 + 0.15 * fam)));
+  const placed = new Set(Object.values(lineup));
+  const dropTo = (key) => (e) => { e.preventDefault(); const s = JSON.parse(e.dataTransfer.getData("text/plain") || "null"); if (s) place(s, key); };
+  return (
+    <section className="tile planner-tile">
+      <h3>Squad planner<span>Try anyone you know in your tactic. Nothing here changes your real team.</span></h3>
+      <div className="pl-grid">
+        <div>
+          <div className="pl-bar2">
+            <select value={formation} onChange={(e) => { const f = e.target.value, rs = defaults(f); setRoles(rs); setLineup(assign(Object.values(lineup).map((id) => byId[id]), f, rs)); setFormation(f); }} aria-label="Formation">
+              {Object.keys(d.formations).map((f) => <option key={f}>{f}</option>)}</select>
+            <button className="ghost mini" onClick={() => { setFormation(d.formation); setRoles(defaults(d.formation)); setLineup(Object.fromEntries(Object.entries(d.lineup).filter(([, v]) => byId[v]))); }}>Current XI</button>
+            <button className="ghost mini" onClick={() => setLineup(assign(d.players.filter((p) => !p.inj), formation, roles))}>Best XI</button>
+            <button className="ghost mini" onClick={() => setLineup({})}>Clear</button>
+            {sel?.from && <button className="ghost mini" onClick={() => { setLineup((l) => { const x = { ...l }; delete x[sel.from]; return x; }); setSel(null); }}>Remove</button>}
+          </div>
+          <div className="tac-pitch pl2-pitch" onDragOver={(e) => e.preventDefault()}>
+            <div className="tp-lines"><i className="box b1" /><i className="box b2" /><i className="half" /><i className="circle" /></div>
+            {slots.map((s) => {
+              const p = byId[lineup[s[0]]], r = p ? slotR(s, p) : null;
+              return (
+                <div key={s[0]} className={"tp-slot " + ({ GK: "gk", CB: "def", FB: "def", WB: "def", DM: "mid", CM: "mid", WM: "mid", AM: "att", W: "att", ST: "att" }[s[1]]) + (p ? " filled" : "") + (p && !p.mine ? " est" : "") + (sel?.from === s[0] ? " sel" : "")}
+                  style={{ left: s[2] + "%", top: (100 - s[3]) * 0.9 + 3 + "%" }} draggable={!!p}
+                  onDragStart={p ? (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ id: p.id, from: s[0] })) : undefined}
+                  onDragOver={(e) => e.preventDefault()} onDrop={dropTo(s[0])}
+                  onClick={() => { if (sel) place(sel, s[0]); else if (p) setSel({ id: p.id, from: s[0] }); }}>
+                  <span className="tp-role">{d.roles[s[1]][roles[s[0]]][0].split(/[\s-]+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase()}</span>
+                  <span className="tp-rate">{r ? fmt(r) : "–"}</span>
+                  <span className="tp-name">{p ? surname(p.name) : s[0]}</span>
+                  {p && fit(p, s[1]) < 1 && <span className="tp-fit">{Math.round(fit(p, s[1]) * 100)}%</span>}
+                </div>);
+            })}
+          </div>
+          <div className="pl-score2">
+            <div><span>XI strength</span><b>{fmt(st)}</b></div><div><span>With familiarity</span><b>{fmt(eff)}</b></div>
+            <div><span>Your current XI</span><b>{d.xi_now}</b></div>
+            <div><span>Change</span><b className={(st[0] + st[1]) / 2 >= d.xi_now ? "pos" : "neg"}>{((st[0] + st[1]) / 2 - d.xi_now >= 0 ? "+" : "") + Math.round((st[0] + st[1]) / 2 - d.xi_now)}</b></div>
+          </div>
+        </div>
+        <div className="pl-pool2" onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => { e.preventDefault(); const s = JSON.parse(e.dataTransfer.getData("text/plain") || "null"); if (s?.from) setLineup((l) => { const x = { ...l }; delete x[s.from]; return x; }); }}>
+          <div className="pl-bar2">
+            <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Which players"><option value="">Everyone</option><option value="mine">Squad</option><option value="scouted">Scouted</option></select>
+            <select value={pos} onChange={(e) => setPos(e.target.value)} aria-label="Position"><option value="">All positions</option>{["GK", "DF", "MF", "FW"].map((x) => <option key={x}>{x}</option>)}</select>
+            <span className="muted">drop here to take off</span>
+          </div>
+          <div className="chips-list">
+            {d.players.filter((p) => (!who || (who === "mine") === p.mine) && (!pos || p.pos === pos)).map((p) => (
+              <div key={p.id} className={"pl-chip2" + (placed.has(p.id) ? " used" : "") + (sel?.id === p.id && !sel.from ? " sel" : "")} draggable
+                onDragStart={(e) => e.dataTransfer.setData("text/plain", JSON.stringify({ id: p.id, from: null }))}
+                onClick={() => setSel(sel?.id === p.id && !sel.from ? null : { id: p.id, from: null })}>
+                <span className={"pos pos-" + p.pos}>{p.pos}</span><span className="nm">{p.name}{!p.mine && <em> scouted</em>}{p.inj && <em className="neg"> injured</em>}</span>
+                <span className="muted">{p.age}</span><b>{fmt(p.ovr)}</b>
+              </div>))}
+          </div>
+        </div>
+      </div>
+      <p className="muted">Drag a player onto a position, or tap him and then the position. Scouted players count as their estimate range, so the score is a range too.</p>
+    </section>
+  );
+}

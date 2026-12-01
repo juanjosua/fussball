@@ -27,6 +27,12 @@ def personality(seed: str, pid: str) -> dict:
     return {t: max(1, min(20, round(r.gauss(11, 4)))) for t in TRAITS}
 
 
+def foot(seed: str, pid: str) -> str:
+    """His stronger foot (own generator, so adding it changed nothing else about anyone)."""
+    x = gen.rng(seed, pid, "foot").random()
+    return "right" if x < 0.72 else "left" if x < 0.96 else "both"
+
+
 def base(seed: str, pid: str) -> dict:
     """The generated footballer, or an academy boy (ids starting with Y)."""
     from world import academy  # academy builds on this module
@@ -51,6 +57,7 @@ def ensure_state(seed: str, pid: str) -> sqlite3.Row:
 def true_player(seed: str, pid: str) -> dict:
     """The player as he really is now: generated basics, stored attributes if any, personality."""
     p = dict(base(seed, pid))
+    p["foot"] = foot(seed, pid)
     if not pid.startswith("Y"):  # academy boys carry their own personality
         p.update(personality(seed, pid))
     s = state(seed, pid)

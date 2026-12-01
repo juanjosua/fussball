@@ -1194,36 +1194,9 @@ def team_page(request: Request):
                scouts=staff.scouts(c), staff_count=len(staff.team(c)), staff_limit=staff.limit(c),
                city_name=lambda cid: gen.region(c["seed"], cid).name,
                wage_bill=game.wage_bill(c), names={d: gen.region(c["seed"], d).name
-                                                    for d in {p["district"] for p in reports + squad}},
-               planner=tactics.planner(c, squad, reports), xi_now=tactics.assessment(c, tactics.active(c))["strength"])
+                                                    for d in {p["district"] for p in reports + squad}})
     return templates.TemplateResponse(request, "team.html", ctx)
 
-
-COMPARE_MAX = 8
-
-
-@app.get("/club/team/compare")
-def compare_page(request: Request):
-    """Side by side: scouted players as the scouts see them, your own as they are."""
-    c = my_club(request, need="manager")
-    if not c:
-        return no_club()
-    known = {p["id"]: p for p in game.reports(c) if not p["mine"]}
-    known.update({p["id"]: {**p, "mine": True} for p in game.squad(c)})
-    picked = [known[i] for i in dict.fromkeys(request.query_params.getlist("p")) if i in known][:COMPARE_MAX]
-    cols = []
-    for p in picked:
-        attrs = {a: ((v, v) if p["mine"] else p["est_attrs"][a]) for a, v in p["attrs"].items()}
-        cols.append({"id": p["id"], "name": p["name"], "position": p["position"], "age": p["age"], "mine": p["mine"],
-                     "district": p["district"], "looks": p["looks"], "attrs": attrs,
-                     "overall": (p["overall"], p["overall"]) if p["mine"] else p["est_overall"],
-                     "potential": p["est_potential"],
-                     "fits": tactics.role_fits(p["position"], {a: (lo + hi) / 2 for a, (lo, hi) in attrs.items()})})
-    best = {a: max((sum(x["attrs"][a]) for x in cols), default=0) for a in gen.ATTRS}
-    ctx = club_ctx(request, c)
-    ctx.update(cols=cols, attr_names=gen.ATTRS, best=best, compare_max=COMPARE_MAX,
-               names={x["district"]: gen.region(c["seed"], x["district"]).name for x in cols})
-    return templates.TemplateResponse(request, "compare.html", ctx)
 
 
 from world import api  # noqa: E402  (api looks web up lazily)

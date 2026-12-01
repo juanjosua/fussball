@@ -156,3 +156,26 @@ def tactics_data(request: Request, t: int | None = None):
             "natural": {k: sorted(v) for k, v in tactics.NATURAL.items()}, "decent": {k: sorted(v) for k, v in tactics.DECENT.items()},
             "instructions": tactics.INSTRUCTIONS, "marking": tactics.MARKING, "bench": tactics.BENCH,
             "keeps": tactics.NEW_FORMATION_KEEPS}
+
+
+@router.get("/scouting")
+def scouting(request: Request):
+    """The scouting screen: everyone the scouts have seen (estimate ranges only) plus the manager's own squad (exact),
+    with what the squad planner needs to try them in the main tactic."""
+    web = _web()
+    c = web.my_club(request, need="manager")
+    if not c:
+        raise HTTPException(403, "Only the manager scouts.")
+    reports = [p for p in game.reports(c) if not p["mine"]]
+    squad = game.squad(c)
+    data = tactics.planner(c, squad, reports)
+    extra = {p["id"]: {"foot": p["foot"], "district": p["district"], "looks": p["looks"], "pot": list(p["est_potential"])}
+             for p in reports + squad}
+    for p in data["players"]:
+        p.update(extra[p["id"]])
+    names = {d: gen.region(c["seed"], d).name for d in {p["district"] for p in data["players"]}}
+    for p in data["players"]:
+        p["district_name"] = names[p["district"]]
+    data.update(seed=c["seed"], home=c["district"], xi_now=tactics.assessment(c, tactics.active(c))["strength"],
+                scout_days=c["scout_days"])
+    return data

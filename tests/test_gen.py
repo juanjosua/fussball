@@ -1471,11 +1471,13 @@ def test_compare_and_planner():
     json.dumps(data)
     assert tactics.role_fits("GK", {a: 50 for a in reps[0]["attrs"]})[0][0] == "GK"
     web = web_for(tok)
-    page = web.get("/club/team").text
-    assert 'id="planner-data"' in page and 'id="scout-table"' in page
-    r = web.get("/club/team/compare", params=[("p", reps[0]["id"]), ("p", reps[1]["id"]), ("p", "nobody")])
-    assert r.status_code == 200 and reps[0]["name"] in r.text and reps[1]["name"] in r.text
-    assert "Tick at least two" in web.get("/club/team/compare").text
+    sc = web.get("/api/scouting").json()
+    got = {p["id"]: p for p in sc["players"]}
+    for r in reps:  # the scouting screen sends estimates, foot and district, never true attributes
+        g = got[r["id"]]
+        assert not g["mine"] and g["lo"] == {a: v[0] for a, v in r["est_attrs"].items()} and g["foot"] in ("right", "left", "both")
+        assert g["pot"] == list(r["est_potential"]) and g["district_name"]
+    assert sc["formation"] in sc["formations"] and "xi_now" in sc
 
 
 def test_app_api_and_fragments():
