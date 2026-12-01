@@ -195,6 +195,13 @@ export default function Match({ id }) {
 
   if (err) return <div className="tile"><h3>Match not found</h3><p className="muted">{String(err)}</p></div>;
   if (!m || !beat) return <div className="loading"><i /><i /><i /></div>;
+  if (m.forfeit) return (  // nobody played: there is nothing to replay
+    <div className="match"><div className="scorebar">
+      <Link to={`/w/${m.seed}/club/${m.home.id}`} className="sb-team home">{m.home.name}</Link>
+      <div className="sb-score"><b>{m.home.goals}</b><span>-</span><b>{m.away.goals}</b></div>
+      <Link to={`/w/${m.seed}/club/${m.away.id}`} className="sb-team away">{m.away.name}</Link>
+      <div className="sb-clock">FT</div></div>
+      <div className="tile"><h3>Match awarded</h3><p>{m.events[0]?.text}</p><p className="muted">{m.kind} · {m.when}</p></div></div>);
   const done = at >= beats.length - 1;
   const homeKit = m.home.colours[0];
   const awayKit = hexDist(m.home.colours[0], m.away.colours[0]) < 90 ? m.away.colours[1] : m.away.colours[0];

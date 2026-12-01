@@ -150,7 +150,7 @@ def match(mid: int):
             "away": {**club_brief(away), **{k: d["away"][k] for k in ("goals", "stats", "players", "formation")},
                      "spots": lineup_spots(d["away"])},
             "events": d["events"], "motm": d.get("motm"), "weather": d.get("weather"), "minutes": d.get("minutes") or 90,
-            "attendance": d.get("attendance"), "derby": d.get("derby", False)}
+            "attendance": d.get("attendance"), "derby": d.get("derby", False), "forfeit": d.get("forfeit", False)}
 
 
 @router.get("/tactics")

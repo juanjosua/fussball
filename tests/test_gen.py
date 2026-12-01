@@ -1613,3 +1613,13 @@ def test_bad_form_input_is_refused_not_a_crash():
         assert web.post(path, data=data).status_code == 400, path
     with pytest.raises(game.GameError):
         sponsors.company("demo", "abc")
+
+
+def test_forfeit_match_in_the_viewer_api():
+    from fastapi.testclient import TestClient
+    from world import engine, game, matchday
+    from world.web import app
+    a, b = game.club(rich_club("Ghost FC")), game.club(rich_club("Present FC", "d2"))
+    mid = engine.save("demo", a["week"], "league", matchday.forfeit_result(a, b, True, False))
+    j = TestClient(app).get(f"/api/match/{mid}").json()
+    assert j["forfeit"] and j["away"]["goals"] == 3 and j["home"]["spots"] == []
