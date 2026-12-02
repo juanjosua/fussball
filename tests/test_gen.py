@@ -1767,3 +1767,21 @@ def test_inbox_kinds_week_review_and_form():
     finance.alert(c["id"], c["week"], 1, "A test line.", "/club")
     page = web_for(tok).get("/club/notifications", headers={"X-Fragment": "1"}).text
     assert 'id="inbox-tabs"' in page and 'data-k="club"' in page
+
+
+def test_planner_save():
+    import json
+    from world import game, tactics
+    tok = rich_club("Planner Save FC")
+    game.visit(game.club(tok), "d2")
+    rep = game.reports(game.club(tok))[0]
+    web = web_for(tok)
+    keys = [k for k, *_ in tactics.FORMATIONS["4-3-3"]]
+    plan = {"formation": "4-3-3", "roles": {"ST": "target_man"}, "lineup": {"ST": rep["id"]}}
+    assert web.post("/api/planner", data={"data": json.dumps(plan)}).status_code == 200
+    saved = web.get("/api/scouting").json()["saved"]
+    assert saved["lineup"] == {"ST": rep["id"]} and saved["roles"]["ST"] == "target_man"
+    for bad in ({**plan, "formation": "1-1-1"}, {**plan, "roles": {"ST": "goalkeeper"}}, {**plan, "lineup": {"ST": "nobody~1"}},
+                {**plan, "lineup": {keys[1]: rep["id"], keys[2]: rep["id"]}}):
+        assert web.post("/api/planner", data={"data": json.dumps(bad)}).status_code == 400
+    assert web.post("/api/planner", data={"data": "not json"}).status_code == 400

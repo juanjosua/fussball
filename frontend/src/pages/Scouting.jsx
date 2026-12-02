@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
-import { footFit, getJSON } from "../api.js";
+import { footFit, getJSON, postForm } from "../api.js";
 
 // Scouting: everyone your scouts have seen, side by side with each other (and with your own players), and a pitch to
 // try them in your tactic. Scouted players are only ever shown as the scouts' estimate ranges; the middle of a range is
@@ -278,12 +278,26 @@ const Range = ({ r }) => (
   <span className="rng"><b>{fmt(r)}</b><i><em style={{ left: r[0] + "%", width: Math.max(1, r[1] - r[0]) + "%" }} /></i></span>);
 
 function Planner({ d, byId, fit, rate, tryRef }) {
-  const [formation, setFormation] = useState(d.formation);
-  const [roles, setRoles] = useState(() => Object.fromEntries(Object.entries(d.tactic_roles).map(([k, v]) => [k, v[0]])));
-  const [lineup, setLineup] = useState(() => Object.fromEntries(Object.entries(d.lineup).filter(([, v]) => byId[v])));
+  // a saved plan opens where you left it; otherwise the real XI
+  const sv = d.saved;
+  const [formation, setFormation] = useState(sv ? sv.formation : d.formation);
+  const [roles, setRoles] = useState(() => (sv ? sv.roles : Object.fromEntries(Object.entries(d.tactic_roles).map(([k, v]) => [k, v[0]]))));
+  const [lineup, setLineup] = useState(() => Object.fromEntries(Object.entries(sv ? sv.lineup : d.lineup).filter(([, v]) => byId[v])));
+  const [focus, setFocus] = useState(null);  // the position whose role you're setting
+  const [saved, setSaved] = useState(sv ? JSON.stringify({ formation: sv.formation, roles: sv.roles, lineup: sv.lineup }) : null);
+  const [msg, setMsg] = useState(null);
   const [sel, setSel] = useState(null);  // {id, from}
   const [who, setWho] = useState("");
   const [pos, setPos] = useState("");
+  const current = JSON.stringify({ formation, roles, lineup });
+  const save = async () => {
+    const r = await postForm("/api/planner", { data: current });
+    setMsg(r.ok ? "Plan saved: it opens here next time." : "Couldn't save that plan.");
+    if (r.ok) setSaved(current);
+    setTimeout(() => setMsg(null), 2500);
+  };
+  const loadSaved = () => { const x = JSON.parse(saved); setFormation(x.formation); setRoles(x.roles);
+    setLineup(Object.fromEntries(Object.entries(x.lineup).filter(([, v]) => byId[v]))); setSel(null); };
   const slots = d.formations[formation];
   // a role rating: exact for your players; for scouted ones, from the middle of each attribute estimate, give or take as
   // much as the scouts are unsure of his overall (rating every attribute at its low or high end at once exaggerates it)
@@ -346,7 +360,14 @@ function Planner({ d, byId, fit, rate, tryRef }) {
             <button className="ghost mini" onClick={() => setLineup(assign(d.players.filter((p) => !p.inj), formation, roles))}>Best XI</button>
             <button className="ghost mini" onClick={() => setLineup({})}>Clear</button>
             {sel?.from && <button className="ghost mini" onClick={() => { setLineup((l) => { const x = { ...l }; delete x[sel.from]; return x; }); setSel(null); }}>Remove</button>}
+            <button className={"ghost mini" + (saved !== current ? " on" : "")} onClick={save}>{saved === current ? "Saved" : "Save plan"}</button>
+            {saved && saved !== current && <button className="ghost mini" onClick={loadSaved}>Saved plan</button>}
+            {msg && <span className="muted">{msg}</span>}
           </div>
+          {(() => { const fs = focus && slots.find((x) => x[0] === focus); return fs ? (
+            <div className="pl-bar2"><label className="muted">Role at <b>{fs[0]}</b> <select value={roles[fs[0]]} onChange={(e) => setRoles({ ...roles, [fs[0]]: e.target.value })} aria-label={`Role at ${fs[0]}`}>
+              {Object.entries(d.roles[fs[1]]).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></label>
+              <span className="muted">Best XI picks the best player for each role.</span></div>) : <p className="muted" style={{ margin: "0 0 4px" }}>Tap a position to change its role.</p>; })()}
           <div className="tac-pitch pl2-pitch" onDragOver={(e) => e.preventDefault()}>
             <div className="tp-lines"><i className="box b1" /><i className="box b2" /><i className="half" /><i className="circle" /></div>
             {slots.map((s) => {
@@ -356,7 +377,7 @@ function Planner({ d, byId, fit, rate, tryRef }) {
                   style={{ left: s[2] + "%", top: (100 - s[3]) * 0.9 + 3 + "%" }} draggable={!!p}
                   onDragStart={p ? (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ id: p.id, from: s[0] })) : undefined}
                   onDragOver={(e) => e.preventDefault()} onDrop={dropTo(s[0])}
-                  onClick={() => { if (sel) place(sel, s[0]); else if (p) setSel({ id: p.id, from: s[0] }); }}
+                  onClick={() => { setFocus(s[0]); if (sel) place(sel, s[0]); else if (p) setSel({ id: p.id, from: s[0] }); }}
                   title={p ? `${p.name}: overall ${fmt(p.ovr)} as a ${p.pos}; ${fmt(r)} in this role here` : s[0]}>
                   <span className="tp-role">{d.roles[s[1]][roles[s[0]]][0].split(/[\s-]+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase()}</span>
                   <span className="tp-rate">{r ? fmt(r) : "–"}</span>
@@ -390,6 +411,12 @@ function Planner({ d, byId, fit, rate, tryRef }) {
           </div>
         </div>
       </div>
+      {(() => { const buy = slots.map((x) => [x, byId[lineup[x[0]]]]).filter(([, p]) => p && !p.mine); return buy.length > 0 && (
+        <div className="shopping"><h4>To sign for this plan</h4>
+          <ul className="list">{buy.map(([x, p]) => (
+            <li key={p.id}><Link to={`/w/${d.seed}/p/${p.id}`}><span className={"pos pos-" + p.pos}>{p.pos}</span><span className="grow">{p.name}</span>
+              <span className="muted">{x[0]} · {d.roles[x[1]][roles[x[0]]][0]} {fmt(slotR(x, p))}</span><b>{fmt(p.ovr)}</b></Link></li>))}</ul>
+          <p className="muted">Save the plan to keep this list. Open a player to watch him again or make an offer.</p></div>); })()}
       <p className="muted">Drag a player onto a position, or tap him and then the position. Scouted players count as their estimate range, so the score is a range too.</p>
     </section>
   );

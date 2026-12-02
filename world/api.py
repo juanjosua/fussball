@@ -3,7 +3,7 @@ fragments from the normal routes; these endpoints feed the screens it does draw:
 dashboard and the match viewer."""
 import json
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Request
 
 from world import season as season_mod
 from world import cups, engine, finance, game, gen, identity, league, matchday, odds, players, schedule, social, tactics, tick
@@ -226,8 +226,9 @@ def scouting(request: Request):
     names = {d: gen.region(c["seed"], d).name for d in {p["district"] for p in data["players"]}}
     for p in data["players"]:
         p["district_name"] = names[p["district"]]
+    saved = game.run("SELECT data, week FROM planner_save WHERE club = ?", (c["id"],))
     data.update(seed=c["seed"], home=c["district"], xi_now=tactics.assessment(c, tactics.active(c))["strength"],
-                scout_days=c["scout_days"])
+                scout_days=c["scout_days"], saved={**json.loads(saved[0]["data"]), "week": saved[0]["week"]} if saved else None)
     return data
 
 
@@ -258,3 +259,26 @@ def search(request: Request, q: str = ""):
                 if len(found) >= 10:
                     break
     return {"seed": seed, "clubs": clubs, "players": found, "managers": managers}
+
+
+@router.post("/planner")
+def save_planner(request: Request, data: str = Form("")):
+    """Keep the squad planner's XI (formation, a role per position, who plays where) for next time."""
+    web = _web()
+    c = web.my_club(request, need="manager")
+    if not c:
+        raise HTTPException(403, "Only the manager plans the team.")
+    try:
+        d = json.loads(data)
+        formation, roles, lineup = d["formation"], d["roles"], d["lineup"]
+        slots = {k: g for k, g, _, _ in tactics.FORMATIONS[formation]}
+        assert isinstance(roles, dict) and isinstance(lineup, dict) and len(data) < 20000
+        assert all(k in slots and r in tactics.ROLES[slots[k]] for k, r in roles.items())
+        known = {r["player"] for r in game.run("SELECT player FROM seen WHERE club = ? UNION SELECT player FROM signed WHERE club = ?",
+                                                (c["id"], c["id"]))}
+        assert all(k in slots and pid in known for k, pid in lineup.items()) and len(set(lineup.values())) == len(lineup)
+    except (ValueError, KeyError, TypeError, AssertionError):
+        raise HTTPException(400, "That plan doesn't fit the club.")
+    game.run("INSERT OR REPLACE INTO planner_save (club, data, week) VALUES (?,?,?)",
+             (c["id"], json.dumps({"formation": formation, "roles": roles, "lineup": lineup}), c["week"]))
+    return {"ok": True}

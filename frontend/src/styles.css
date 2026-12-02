@@ -411,6 +411,9 @@ tr.in-cmp .cmp-dot { background: var(--c); border-color: var(--c); color: #0b141
 .depth-cand { background: var(--bg2); border: 1px solid var(--line2); border-radius: 6px; padding: 3px 6px; text-align: left; font-size: 12px; color: var(--fg); }
 .depth-cand:hover { border-color: var(--gold); }
 
+.shopping { margin-top: 8px; border-top: 1px solid var(--line2); padding-top: 6px; }
+.shopping h4 { margin: 0 0 4px; font: 700 14px var(--head); text-transform: uppercase; letter-spacing: .05em; color: var(--gold); }
+
 /* ---------- rotate hint (phone held upright) ---------- */
 .rotate { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {

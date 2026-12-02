@@ -231,6 +231,7 @@ MIGRATIONS = [
         attrs TEXT NOT NULL, PRIMARY KEY (seed, player, week));""",
     "ALTER TABLE club ADD COLUMN objective TEXT;",
     "ALTER TABLE staff ADD COLUMN auto INTEGER NOT NULL DEFAULT 1;",
+    "CREATE TABLE planner_save (club INTEGER PRIMARY KEY, data TEXT NOT NULL, week INTEGER NOT NULL);",
 ]
 
 _lock = threading.RLock()
