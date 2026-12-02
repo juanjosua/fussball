@@ -424,6 +424,41 @@ def club_records(seed: str, cid: int) -> dict:
             "scorers": tops("goals"), "apps": tops("apps"), "best_finish": best}
 
 
+def club_compare(me, k) -> dict:
+    """Your club next to another, on what can be known about both: league standing, results, form, the assistant's
+    read of each side's strength, the squad, standing and the head to head."""
+    def side(c):
+        lg = league.club_league(c)
+        season = finance.season_of(tick.world_week(c["seed"]))
+        row = next((t for t in league.table(lg["id"], season) if t["club"]["id"] == c["id"]), None) if lg else None
+        sq = [players.true_player(c["seed"], s["player"]) for s in game.run("SELECT player FROM signed WHERE club = ?", (c["id"],))]
+        t = tactics.active(c)
+        return {"pos": row["pos"] if row else None, "league": lg["name"] if lg else "none", "pts": row["pts"] if row else 0,
+                "p": row["p"] if row else 0, "gf": row["gf"] if row else 0, "ga": row["ga"] if row else 0,
+                "form": matchday.form(c), "strength": odds.strength(c), "squad": len(sq),
+                "age": round(sum(p["age"] for p in sq) / len(sq), 1) if sq else 0, "reputation": c["reputation"],
+                "members": c["members"], "formation": t["formation"], "mentality": t["instructions"]["mentality"]}
+    a, b = side(me), side(k)
+    ms = game.run("""SELECT home, home_goals, away_goals FROM match WHERE (home = ? AND away = ?) OR (home = ? AND away = ?)""",
+                  (me["id"], k["id"], k["id"], me["id"]))
+    res = [("W" if (m["home_goals"] - m["away_goals"]) * (1 if m["home"] == me["id"] else -1) > 0 else
+            "L" if m["home_goals"] != m["away_goals"] else "D") for m in ms]
+    rows = [("League", a["league"], b["league"], None), ("Position", a["pos"] or "–", b["pos"] or "–", "low"),
+            ("Points", a["pts"], b["pts"], "high"), ("Played", a["p"], b["p"], None), ("Goals for", a["gf"], b["gf"], "high"),
+            ("Goals against", a["ga"], b["ga"], "low"), ("Team strength (assistant's read)", a["strength"], b["strength"], "high"),
+            ("Squad size", a["squad"], b["squad"], None), ("Average age", a["age"], b["age"], None),
+            ("Reputation", a["reputation"], b["reputation"], "high"), ("Members", a["members"], b["members"], "high"),
+            ("Formation", a["formation"], b["formation"], None), ("Mentality", a["mentality"], b["mentality"], None)]
+    out = []
+    for label, x, y, better in rows:
+        win = None
+        if better and isinstance(x, (int, float)) and isinstance(y, (int, float)) and x != y:
+            win = "a" if (x > y) == (better == "high") else "b"
+        out.append({"label": label, "a": x, "b": y, "win": win})
+    return {"rows": out, "form": (a["form"][::-1], b["form"][::-1]),
+            "h2h": {"w": res.count("W"), "d": res.count("D"), "l": res.count("L")}}
+
+
 @app.get("/w/{seed}/club/{cid}")
 def club_profile(request: Request, seed: str, cid: int):
     check_seed(seed)
@@ -436,6 +471,8 @@ def club_profile(request: Request, seed: str, cid: int):
     return templates.TemplateResponse(request, "club_profile.html", {
         "seed": seed, "r": gen.region(seed, k["district"]), "trail": gen.ancestors(seed, k["district"]) + [gen.region(seed, k["district"])],
         "club": game.club(token(request)), "k": k, "squad": squad, "lg": league.club_league(k), "history": league.history(cid),
+        "versus": club_compare(game.club(token(request)), k) if game.club(token(request)) and game.club(token(request))["id"] != k["id"]
+        and game.club(token(request))["seed"] == seed else None,
         "records": club_records(seed, cid), "cups_won": cups.won_by(cid), "seen": {r["player"] for r in game.run("SELECT player FROM seen WHERE club = ?",
                                                                             ((game.club(token(request)) or {"id": -1})["id"],))},
         "error": None})

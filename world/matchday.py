@@ -208,6 +208,50 @@ def give_talks(home: sqlite3.Row, away: sqlite3.Row, week: int, derby: bool) -> 
         finance.alert(k["id"], week, 6, f"Team talk ({TALKS[k['talk']].lower()}): {mood} ({d:+d} morale).", "/club")
 
 
+def review(club: sqlite3.Row, mine: dict, theirs: dict, events: list, side: int) -> dict | None:
+    """The assistant manager's (or a coach's) read of a match: why it went the way it did, and what to work on.
+    Stored on the club for the next training proposal. None without an assistant or first-team coach."""
+    from world import staff
+    who = [s for s in staff.team(club) if s["role"] in ("assistant", "coach")]
+    if not who:
+        return None
+    by = max(who, key=lambda s: s["attrs"]["tactical_knowledge"])
+    ms, ts = mine["stats"], theirs["stats"]
+    g, a = mine["goals"], theirs["goals"]
+    why, work = [], []
+    if ms["xg"] >= ts["xg"] + 0.6:
+        why.append(f"we made the better chances (expected goals {ms['xg']:.1f} to {ts['xg']:.1f})")
+    elif ts["xg"] >= ms["xg"] + 0.6:
+        why.append(f"they made the better chances (expected goals {ts['xg']:.1f} to {ms['xg']:.1f})")
+        work.append("attacking")
+    if g <= ms["xg"] - 0.8:
+        why.append(f"we were wasteful: {g} goal{'s' if g != 1 else ''} from chances worth {ms['xg']:.1f}")
+        work.append("finishing")
+    if ts["shots"] >= ms["shots"] + 5:
+        why.append(f"they had {ts['shots']} shots to our {ms['shots']}")
+        work.append("defending")
+    if ms["possession"] <= 40:
+        why.append(f"we barely kept the ball ({ms['possession']}% possession)")
+        work.append("passing")
+    if ms["shots"] >= 6 and ms["on_target"] / max(1, ms["shots"]) < 0.3:
+        why.append(f"only {ms['on_target']} of our {ms['shots']} shots were on target")
+        work.append("technique")
+    late = sum(1 for e in events if e["type"] == "goal" and e["side"] != side and e["minute"] >= 70)
+    if late:
+        why.append(f"we faded late ({late} conceded after 70 minutes)")
+        work.append("endurance")
+    if ms["red"]:
+        why.append("a red card cost us")
+    if not why:
+        why.append("there was little in it" if g == a else "we were the better side all round" if g > a else "small details went their way")
+    if g < a and not work:
+        work.append("tactics")
+    result = "won" if g > a else "lost" if g < a else "drew"
+    work = list(dict.fromkeys(work))[:2]
+    return {"by": by["name"], "result": result, "score": f"{g}-{a}", "opponent": theirs["name"], "why": why, "work": work,
+            "week": club["week"]}
+
+
 def play_week(seed: str, week: int) -> int:
     """Play every unplayed fixture of this week in this world. Returns how many."""
     n = 0
@@ -239,6 +283,14 @@ def play_week(seed: str, week: int) -> int:
                     game.run("""UPDATE player_state SET morale = MAX(1, MIN(20, morale + ?)) WHERE seed = ? AND player IN
                                 (SELECT player FROM signed WHERE club = ?)""",
                              (1 if side["goals"] > other["goals"] else -1, seed, club["id"]))
+                if not club["ai"] and not result.get("forfeit"):
+                    rv = review(club, side, other, result["events"], 0 if side is result["home"] else 1)
+                    if rv:
+                        game.run("UPDATE club SET review = ? WHERE id = ?", (json.dumps(rv), club["id"]))
+                        from world import training
+                        tip = f" Next week: more {' and '.join(training.SESSIONS[w][0].lower() for w in rv['work'])}." if rv["work"] else ""
+                        finance.alert(club["id"], week, 6, f"{rv['by']} on the {rv['score']} v {rv['opponent']}: we {rv['result']} because "
+                                      + "; ".join(rv["why"]) + "." + tip, "/club/team/training")
                 if not club["ai"]:
                     finance.alert(club["id"], week, 6, ("Derby day! " if derby else "") + f"Matchday: {home['name']} {result['home']['goals']}-"
                                                        f"{result['away']['goals']} {away['name']}"

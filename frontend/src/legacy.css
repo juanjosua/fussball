@@ -91,3 +91,4 @@
 .legacy table.sortable th.asc::after { content: " ↑"; opacity: 1; } .legacy table.sortable th.desc::after { content: " ↓"; opacity: 1; }
 .legacy .player-radar { display: flex; flex-direction: column; align-items: center; }
 .legacy .player-radar svg { width: 100%; max-width: 420px; max-height: calc(100dvh - var(--top) - var(--sub) - 60px); }
+.legacy table.versus td.better { color: #6ff0a4; font-weight: 700; background: #1d5a3a33; }

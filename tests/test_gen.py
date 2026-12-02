@@ -1889,3 +1889,29 @@ def test_staff_focus_and_training_report():
         finance.next_week(game.club(tok))
     rep = training.report(game.club(tok))
     assert len(rep["rows"]) == 4 and "Training report" in web.get("/club/team/training").text
+
+
+def test_match_review_and_club_compare():
+    import json
+    from world import game, matchday, staff, training
+    tok = rich_club("Reviewed FC")
+    c = game.club(tok)
+    st = lambda **k: {"possession": 50, "shots": 8, "on_target": 3, "xg": 1.0, "corners": 2, "fouls": 5, "yellow": 0, "red": 0,
+                      "offsides": 0, "saves": 2, **k}
+    mine = {"name": "Reviewed FC", "goals": 0, "stats": st(possession=35, shots=4, on_target=1, xg=0.4)}
+    theirs = {"name": "Rivals", "goals": 2, "stats": st(shots=15, xg=2.1)}
+    events = [{"type": "goal", "side": 1, "minute": 80}]
+    assert matchday.review(c, mine, theirs, events, 0) is None  # nobody to give it
+    game.run("""INSERT INTO staff (seed, club, role, name, age, attrs, licence, ambition, loyalty, wage, contract_end, joined, city,
+                days_left, advert) VALUES ('demo', ?, 'assistant', 'Ana Assist', 45, ?, 'none', 10, 10, 0, ?, ?, NULL, 0, NULL)""",
+             (c["id"], json.dumps({a: 14 for a in staff.ATTRS}), c["week"] + 50, c["week"]))
+    rv = matchday.review(game.club(tok), mine, theirs, events, 0)
+    assert rv["result"] == "lost" and "endurance" in rv["work"] or "attacking" in rv["work"]
+    assert any("faded late" in w for w in rv["why"]) and any("15 shots" in w for w in rv["why"])
+    game.run("UPDATE club SET review = ? WHERE id = ?", (json.dumps(rv), c["id"]))
+    prop = training.propose(game.club(tok))
+    assert prop["reasons"][0].startswith("After we lost 0-2 v Rivals")
+    other = rich_club("Compared FC", "d2")
+    page = web_for(tok).get(f"/w/demo/club/{game.club(other)['id']}", headers={"X-Fragment": "1"}).text
+    assert 'id="versus"' in page and "Team strength" in page
+    assert 'id="versus"' not in web_for(tok).get(f"/w/demo/club/{c['id']}", headers={"X-Fragment": "1"}).text  # not against yourself

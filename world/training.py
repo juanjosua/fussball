@@ -369,6 +369,11 @@ def propose(c: sqlite3.Row) -> dict | None:
         wanted = min(wanted, 5)
         reasons.append("We rent the public pitch by the session, so I've kept the bookings down.")
     queue = []
+    rv = json.loads(c["review"]) if c["review"] else None
+    if rv and rv.get("work") and c["week"] - rv.get("week", 0) <= 2:  # after the last match: what it showed up
+        queue += [(w, "normal") for w in rv["work"] if w in SESSIONS]
+        reasons.insert(0, f"After we {rv['result']} {rv['score']} v {rv['opponent']}: {'; '.join(rv['why'])}. "
+                          f"So: {' and '.join(SESSIONS[w][0].lower() for w in rv['work'])} first.")
     if fam < 0.7 or insight < 10:
         queue.append(("tactics", "normal"))
         if fam < 0.7:

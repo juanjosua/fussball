@@ -7,6 +7,18 @@
     <div class="stat"><span>Reputation</span><b>{{ k.reputation }}/100</b></div>
     <div class="stat"><span>Squad</span><b>{{ squad | length }}</b></div>
   </section>
+  {% if versus %}
+  <h2 id="versus">{{ club.name }} v {{ k.name }}</h2>
+  <div class="scroll"><table class="versus">
+    <thead><tr><th></th><th class="n">{{ crest(club, 18) }} {{ club.name }}</th><th class="n">{{ crest(k, 18) }} {{ k.name }}</th></tr></thead>
+    <tbody>{% for x in versus.rows %}<tr><td>{{ x.label }}</td>
+      <td class="n {{ 'better' if x.win == 'a' }}">{{ x.a | num if x.a is number and x.a > 999 else x.a }}</td>
+      <td class="n {{ 'better' if x.win == 'b' }}">{{ x.b | num if x.b is number and x.b > 999 else x.b }}</td></tr>{% endfor %}
+      <tr><td>Form (oldest first)</td>{% for f in versus.form %}<td class="n">{% for r in f %}<span class="form-pip f-{{ r }}">{{ r }}</span>{% else %}<span class="muted">–</span>{% endfor %}</td>{% endfor %}</tr>
+      <tr><td>Head to head</td><td class="n" colspan="2">{% if versus.h2h.w + versus.h2h.d + versus.h2h.l %}you won {{ versus.h2h.w }}, drew {{ versus.h2h.d }}, lost {{ versus.h2h.l }}{% else %}<span class="muted">never met</span>{% endif %}</td></tr></tbody>
+  </table></div>
+  <p class="muted">Green marks the better side on each line. Team strength is your assistant's read of each side's best XI in its main tactic.</p>
+  {% endif %}
   {% set titles = history | selectattr("outcome", "equalto", "champion") | list %}
   {% set ups = history | selectattr("promoted_to") | list %}
   {% if titles or ups or cups_won %}
