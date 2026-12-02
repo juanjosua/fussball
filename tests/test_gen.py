@@ -1838,6 +1838,8 @@ def test_planner_to_tactic():
     stranger = game.reports(game.club(tok))[0]["id"]
     bad = {**plan, "lineup": {"ST": stranger}}
     assert web.post("/api/planner/apply", data={"data": json.dumps(bad)}).status_code == 400  # not his player yet
+    for junk in ({**plan, "roles": []}, {**plan, "lineup": None}, {**plan, "lineup": {"ST": 5}}):
+        assert web.post("/api/planner/apply", data={"data": json.dumps(junk)}).status_code == 400
 
 
 def test_squad_api():

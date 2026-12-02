@@ -347,6 +347,8 @@ def apply_planner(request: Request, data: str = Form("")):
         d = json.loads(data)
         formation, roles, lineup = d["formation"], d["roles"], d["lineup"]
         slots = tactics.FORMATIONS[formation]
+        if not isinstance(roles, dict) or not isinstance(lineup, dict) or not all(isinstance(v, str) for v in lineup.values()):
+            raise TypeError("roles and lineup must be maps")
     except (ValueError, KeyError, TypeError):
         raise HTTPException(400, "That plan doesn't fit the club.")
     form = {"name": t["name"], "formation": formation, "marking": t["setpieces"].get("marking") or "zonal",

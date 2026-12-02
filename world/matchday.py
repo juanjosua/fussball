@@ -264,8 +264,9 @@ def play_week(seed: str, week: int) -> int:
                     tactics.pick_best(k, tactics.active(k)["id"])
             r = gen.rng(seed, "matchday", f["id"])
             from world import identity
-            give_talks(home, away, week, identity.is_derby(home, away))
             h_out, a_out = len(available(home)) < MIN_PLAYERS, len(available(away)) < MIN_PLAYERS
+            if not (h_out or a_out):  # no talk before a match that won't be played
+                give_talks(home, away, week, identity.is_derby(home, away))
             result = forfeit_result(home, away, h_out, a_out) if h_out or a_out else engine.simulate(home, away, f"fixture:{f['id']}")
             from world import identity
             derby = identity.is_derby(home, away)
