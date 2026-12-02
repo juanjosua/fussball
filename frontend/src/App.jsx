@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { forgetKept } from "./kept.js";
+import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { getJSON, money, postForm } from "./api.js";
 import Legacy, { forgetPages } from "./pages/Legacy.jsx";
 import Portal, { forgetPortal } from "./pages/Portal.jsx";
@@ -128,7 +129,7 @@ export default function App() {
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => { const t = setInterval(refresh, 60000); return () => clearInterval(t); }, [refresh]);
   const who = me?.user?.username ?? null;
-  useEffect(() => { forgetPages(); forgetPortal(); }, [who]);
+  useEffect(() => { forgetPages(); forgetPortal(); forgetKept(); }, [who]);
   const m = useMemo(() => menu(me), [me]);
   const active = sectionFor(m, loc);
 
@@ -148,7 +149,26 @@ export default function App() {
     return () => document.removeEventListener("click", onClick);
   }, [nav]);
 
-  useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
+  // new pages start at the top; Back returns to where you were (once the page is tall enough to get there)
+  const navType = useNavigationType();
+  const scrolls = useRef({});
+  const keyRef = useRef(loc.key);
+  keyRef.current = loc.key;  // set while rendering, so a scroll the page change itself causes is filed under the new page
+  useEffect(() => {
+    const onScroll = () => { scrolls.current[keyRef.current] = window.scrollY; };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => {
+    const key = loc.key, y = scrolls.current[key];
+    let raf, until = Date.now() + 2000;
+    if (navType === "POP" && y) {
+      const go = () => { if (document.documentElement.scrollHeight >= y + innerHeight || Date.now() > until) window.scrollTo(0, y);
+        else raf = requestAnimationFrame(go); };
+      go();
+    } else window.scrollTo(0, 0);
+    return () => cancelAnimationFrame(raf);
+  }, [loc.key]);
 
   const onReady = async () => {
     setBusy(true);

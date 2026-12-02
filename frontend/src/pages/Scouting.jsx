@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { footFit, getJSON, postForm } from "../api.js";
+import { useKept } from "../kept.js";
 
 // Scouting: everyone your scouts have seen, side by side with each other (and with your own players), and a pitch to
 // try them in your tactic. Scouted players are only ever shown as the scouts' estimate ranges; the middle of a range is
@@ -52,10 +53,11 @@ const fmt = (r) => (r[0] === r[1] ? String(r[0]) : `${r[0]}–${r[1]}`);
 const surname = (n) => n.split(" ").slice(-1)[0];
 
 export default function Scouting() {
-  const [d, setD] = useState(null);
+  const [d, setD] = useKept("sc.d", null);
   const [err, setErr] = useState(null);
   const loc = useLocation();
-  const [cmp, setCmp] = useState(() => (new URLSearchParams(loc.search).get("cmp") || "").split(",").filter(Boolean).slice(0, MAX));
+  const fromUrl = (new URLSearchParams(loc.search).get("cmp") || "").split(",").filter(Boolean).slice(0, MAX);
+  const [cmp, setCmp] = useKept("sc.cmp" + loc.search, fromUrl);
   useEffect(() => { getJSON("/api/scouting").then(setD).catch((e) => setErr(e.status)); }, []);
   useEffect(() => { document.title = "Scouting · Fussball"; }, []);
   const top = useRef(null);
@@ -251,9 +253,9 @@ function Details({ p, roles, verdict, seed, inCmp, onToggle, onTry }) {
 }
 
 function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
-  const [open, setOpen] = useState(null);  // the player whose card is open under his row
-  const [f, setF] = useState({ name: "", pos: "", district: "", amin: "", amax: "", omin: "", pmin: "", foot: "", mine: false });
-  const [sort, setSort] = useState(["ovr", -1]);
+  const [open, setOpen] = useKept("sc.open", null);  // the player whose card is open under his row
+  const [f, setF] = useKept("sc.f", { name: "", pos: "", district: "", amin: "", amax: "", omin: "", pmin: "", foot: "", mine: false });
+  const [sort, setSort] = useKept("sc.sort", ["ovr", -1]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const districts = [...new Map(d.players.filter((p) => !p.mine).map((p) => [p.district, p.district_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const key = { name: (p) => p.name, pos: (p) => "GDMF".indexOf(p.pos[0]), age: (p) => p.age, district: (p) => p.district_name,
@@ -318,15 +320,15 @@ const Range = ({ r }) => (
 function Planner({ d, byId, fit, rate, tryRef }) {
   // a saved plan opens where you left it; otherwise the real XI
   const sv = d.saved;
-  const [formation, setFormation] = useState(sv ? sv.formation : d.formation);
-  const [roles, setRoles] = useState(() => (sv ? sv.roles : Object.fromEntries(Object.entries(d.tactic_roles).map(([k, v]) => [k, v[0]]))));
-  const [lineup, setLineup] = useState(() => Object.fromEntries(Object.entries(sv ? sv.lineup : d.lineup).filter(([, v]) => byId[v])));
+  const [formation, setFormation] = useKept("pl.formation", sv ? sv.formation : d.formation);
+  const [roles, setRoles] = useKept("pl.roles", () => (sv ? sv.roles : Object.fromEntries(Object.entries(d.tactic_roles).map(([k, v]) => [k, v[0]]))));
+  const [lineup, setLineup] = useKept("pl.lineup", () => Object.fromEntries(Object.entries(sv ? sv.lineup : d.lineup).filter(([, v]) => byId[v])));
   const [focus, setFocus] = useState(null);  // the position whose role you're setting
   const [saved, setSaved] = useState(sv ? JSON.stringify({ formation: sv.formation, roles: sv.roles, lineup: sv.lineup }) : null);
   const [msg, setMsg] = useState(null);
   const [sel, setSel] = useState(null);  // {id, from}
-  const [who, setWho] = useState("");
-  const [pos, setPos] = useState("");
+  const [who, setWho] = useKept("pl.who", "");
+  const [pos, setPos] = useKept("pl.pos", "");
   const current = JSON.stringify({ formation, roles, lineup });
   const save = async () => {
     const r = await postForm("/api/planner", { data: current });
