@@ -21,6 +21,9 @@ export default function Squad() {
   const [cmp, setCmp] = useKept("sq.cmp", []);
   const [open, setOpen] = useKept("sq.open", null);
   const [sort, setSort] = useKept("sq.sort", ["pos", 1]);
+  const BLANK = { name: "", pos: "", foot: "", contract: "", amin: "", amax: "", omin: "", state: "" };
+  const [f, setF] = useKept("sq.f", BLANK);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const top = useRef(null);
   useEffect(() => { getJSON("/api/squad").then(setD).catch((e) => setErr(e.status)); }, []);
   useEffect(() => { document.title = "Squad · Fussball"; }, []);
@@ -34,7 +37,13 @@ export default function Squad() {
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const [k, dir] = sort, get = COLS.find((c) => c[0] === k)[2];
-  const rows = [...d.players].sort((a, b) => { const x = get(a), y = get(b); return (x < y ? -1 : x > y ? 1 : b.ovr[0] - a.ovr[0]) * dir; });
+  const out = (p) => p.injury_weeks > 0 || p.banned > 0;
+  const rows = d.players.filter((p) => p.name.toLowerCase().includes(f.name.toLowerCase()) && (!f.pos || p.pos === f.pos)
+    && (!f.foot || p.foot === f.foot) && (!f.contract || p.contract === f.contract) && p.age >= (+f.amin || 0) && p.age <= (+f.amax || 99)
+    && p.ovr[0] >= (+f.omin || 0)
+    && (!f.state || (f.state === "fit" ? !out(p) : f.state === "out" ? out(p) : f.state === "unhappy" ? (p.happiness ?? 20) <= 8
+      : f.state === "tired" ? (p.fitness ?? 100) < 70 : f.state === "ending" ? p.ends <= d.week + 8 : true)))
+    .sort((a, b) => { const x = get(a), y = get(b); return (x < y ? -1 : x > y ? 1 : b.ovr[0] - a.ovr[0]) * dir; });
   const wagesLeft = d.wage_budget - d.wage_bill;
 
   return (
@@ -49,7 +58,18 @@ export default function Squad() {
       </section>
       {cmp.length > 0 && <Compare players={cmp.map((id) => byId[id]).filter(Boolean)} roles={roles} onRemove={toggle} onClear={() => setCmp([])} seed={d.seed} />}
       <section className="tile">
-        <h3>Players<span>Tap a player for his card; + compares him at the top · <Link to="/club/scouting">find more in Scouting ›</Link></span></h3>
+        <h3>Players<span>{rows.length} of {d.players.length} shown · tap a player for his card; + compares him at the top · <Link to="/club/scouting">find more in Scouting ›</Link></span></h3>
+        <div className="filters-row">
+          <input placeholder="Name" value={f.name} onChange={set("name")} aria-label="Name" size="10" />
+          <select value={f.pos} onChange={set("pos")} aria-label="Position"><option value="">All positions</option>{["GK", "DF", "MF", "FW"].map((x) => <option key={x}>{x}</option>)}</select>
+          <select value={f.foot} onChange={set("foot")} aria-label="Foot"><option value="">Any foot</option><option>right</option><option>left</option><option>both</option></select>
+          <select value={f.contract} onChange={set("contract")} aria-label="Contract"><option value="">Any contract</option><option>amateur</option><option>semi-pro</option><option>pro</option></select>
+          <select value={f.state} onChange={set("state")} aria-label="Availability"><option value="">Everyone</option><option value="fit">Available</option>
+            <option value="out">Injured or banned</option><option value="tired">Below 70% fitness</option><option value="unhappy">Unhappy</option><option value="ending">Contract ending (8 wk)</option></select>
+          <label>Age <input value={f.amin} onChange={set("amin")} inputMode="numeric" size="2" aria-label="Minimum age" />–<input value={f.amax} onChange={set("amax")} inputMode="numeric" size="2" aria-label="Maximum age" /></label>
+          <label>Ovr ≥ <input value={f.omin} onChange={set("omin")} inputMode="numeric" size="2" aria-label="Minimum overall" /></label>
+          {JSON.stringify(f) !== JSON.stringify(BLANK) && <button className="ghost mini" onClick={() => setF(BLANK)}>Clear filters</button>}
+        </div>
         {d.players.length ? (
           <div className="tscroll list-scroll has-open"><table className="t scout-t">
             <thead><tr><th />{COLS.map(([key, label, , num]) => (

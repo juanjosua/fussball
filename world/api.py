@@ -388,6 +388,6 @@ def squad_data(request: Request):
                  morale=q.get("morale"), happiness=q.get("happiness"), fitness=q.get("fitness"), injury=q.get("injury"),
                  injury_weeks=q.get("injury_weeks") or 0, banned=q.get("banned") or 0,
                  apps=s.get("apps", 0), goals=s.get("goals", 0), rating=s.get("rating"))
-    data.update(seed=c["seed"], squad_max=game.SQUAD_MAX, wage_bill=game.wage_bill(c), wage_budget=c["wage_budget"],
+    data.update(seed=c["seed"], week=c["week"], squad_max=game.SQUAD_MAX, wage_bill=game.wage_bill(c), wage_budget=c["wage_budget"],
                 scout_days=c["scout_days"], scout_days_max=game.SCOUT_DAYS, staff_count=len(staff.team(c)), staff_limit=staff.limit(c))
     return data
