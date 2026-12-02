@@ -226,9 +226,14 @@ function Details({ p, roles, verdict, seed, inCmp, onToggle, onTry }) {
     <div className="details">
       <div className="details-radar"><Radar players={[p]} compact /></div>
       <div className="details-stats">
-        {[["overall", "Overall", p.ovr], ["potential", "Potential", p.pot], ...ATTRS.map((a) => [a, a[0].toUpperCase() + a.slice(1), [p.lo[a], p.hi[a]]])].map(([k, label, r]) => (
-          <div key={k} className="dstat"><span>{label}<Help k={k} /></span><b>{fmt(r)}</b>
-            <div className="cmp-bar"><i className="band" style={{ left: r[0] + "%", width: Math.max(1, r[1] - r[0]) + "%" }} /><i className="fill" style={{ width: (r[0] + r[1]) / 2 + "%" }} /></div></div>))}
+        {[["Ability", [["overall", p.ovr], ["potential", p.pot]]],
+          ["Physical", ["pace", "stamina", "strength", "agility", "aerial"].map((a) => [a, [p.lo[a], p.hi[a]]])],
+          ["Technical & mental", ["technique", "passing", "vision", "composure"].map((a) => [a, [p.lo[a], p.hi[a]]])]].map(([title, rows]) => (
+          <div key={title} className="dgroup"><h5>{title}</h5>
+            {rows.map(([k, r]) => (
+              <div key={k} className="dstat"><span>{k[0].toUpperCase() + k.slice(1)}<Help k={k} /></span><b>{fmt(r)}</b>
+                <div className="cmp-bar"><i className="band" style={{ left: r[0] + "%", width: Math.max(1, r[1] - r[0]) + "%" }} /><i className="fill" style={{ width: (r[0] + r[1]) / 2 + "%" }} /></div></div>))}
+          </div>))}
       </div>
       <div className="details-side">
         <p><b>{p.name}</b> · {p.pos} · {p.age} · {p.foot} foot · {p.district_name}{p.mine ? " · your player" : ` · ${p.looks} look${p.looks === 1 ? "" : "s"}`}</p>
