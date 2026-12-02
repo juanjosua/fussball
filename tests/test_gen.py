@@ -1738,3 +1738,18 @@ def test_assistant_training_proposal():
     assert "suggests" in web.get("/club/team/training").text
     assert web.post("/club/training/proposal").status_code == 200
     assert training.plan(game.club(tok)) == prop["plan"]
+
+
+def test_district_says_when_everyone_is_found():
+    from world import game, gen as g
+    tok = rich_club("Thorough FC")
+    total = len(g.footballers("demo", "d2"))
+    while len(game.reports(game.club(tok), "d2")) < total:
+        if game.club(tok)["scout_days"] < 1:
+            finance.next_week(game.club(tok))
+        game.visit(game.club(tok), "d2")
+    web = web_for(tok)
+    page = web.get("/w/demo/d2", headers={"X-Fragment": "1"}).text
+    assert f"found all {total} footballers" in page and "Scout here (1 day)" not in page
+    city = web.get("/w/demo/c1", headers={"X-Fragment": "1"}).text
+    assert f"all {total} found" in city

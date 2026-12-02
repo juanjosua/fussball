@@ -118,7 +118,12 @@ def region_page(request: Request, seed: str, rid: str, error: str | None = None,
     reg = place(seed, rid)
     club = game.club(token(request))
     ctx = {"seed": seed, "r": reg, "trail": gen.ancestors(seed, rid), "kids": gen.children(seed, rid),
-           "club": club, "error": error, "found_now": found_now, "clubs": [], "reports": []}
+           "club": club, "error": error, "found_now": found_now, "clubs": [], "reports": [], "scouted": {}}
+    kids = ctx["kids"]
+    if club and club["seed"] == seed and kids and kids[0].level == "district":  # a city: how far scouting has got in each
+        seen = {r["district"]: r["n"] for r in game.run("SELECT district, COUNT(*) AS n FROM seen WHERE club = ? GROUP BY district",
+                                                         (club["id"],))}
+        ctx["scouted"] = {k.id: (seen.get(k.id, 0), len(gen.footballers(seed, k.id))) for k in kids}
     if reg.level == "district":
         here = club if club and club["seed"] == seed else None
         ctx.update(leagues=league.leagues_in(seed, rid), clubs=gen.club_names(seed, rid), players_total=len(gen.footballers(seed, rid)),

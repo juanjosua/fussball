@@ -14,11 +14,12 @@
   {% if kids %}
   <h2>{{ kids[0].level | capitalize }}s ({{ kids | length }})</h2>
   <div class="scroll"><table>
-    <thead><tr><th>Name</th><th class="n">Population</th><th class="n">Football</th><th class="n">Wealth</th><th>Climate</th><th>Terrain</th></tr></thead>
+    <thead><tr><th>Name</th><th class="n">Population</th><th class="n">Football</th><th class="n">Wealth</th><th>Climate</th><th>Terrain</th>{% if scouted %}<th>Your scouts</th>{% endif %}</tr></thead>
     <tbody>
     {% for k in kids %}
       <tr><td><a href="/w/{{ seed }}/{{ k.id }}">{{ k.name }}</a></td><td class="n">{{ k.population | num }}</td>
-          <td class="n">{{ k.football_culture }}</td><td class="n">{{ k.wealth }}</td><td>{{ k.climate or "" }}</td><td>{{ k.terrain or "" }}</td></tr>
+          <td class="n">{{ k.football_culture }}</td><td class="n">{{ k.wealth }}</td><td>{{ k.climate or "" }}</td><td>{{ k.terrain or "" }}</td>
+          {% if scouted %}{% set f, t = scouted[k.id] %}<td>{% if f >= t %}<span class="tag">all {{ t }} found</span>{% elif f %}{{ f }} of {{ t }}{% else %}<span class="muted">not yet</span>{% endif %}</td>{% endif %}</tr>
     {% endfor %}
     </tbody>
   </table></div>
@@ -48,6 +49,11 @@
   {% elif scoutable %}
   <div class="panel">
     {% if found_now is not none %}<b>Your scout found {{ found_now }} new footballer{{ "" if found_now == 1 else "s" }}.</b><br>{% endif %}
+    {% if reports | length >= players_total %}
+    <b>Your scouts have found all {{ players_total }} footballers in {{ r.name }}.</b> There's nobody new to find here:
+    watch players again from their pages for sharper estimates, or pick a district in
+    <a href="/w/{{ seed }}/{{ trail[-1].id }}">{{ trail[-1].name }}</a> your scouts haven't finished (the list there shows how far each has got).
+    {% else %}
     Found {{ reports | length }} of {{ players_total }}.
     <form method="post" action="/w/{{ seed }}/{{ r.id }}/scout">
       <select name="scout_id" aria-label="Who goes">{% for s in scouts %}<option value="{{ s.id }}" {{ "disabled" if s.days_left < 1 }}>{{ s.name }} ({{ s.days_left }} day{{ "" if s.days_left == 1 else "s" }} left)</option>{% endfor %}</select>
@@ -55,6 +61,7 @@
       <select name="max_age" aria-label="Age limit"><option value="0">any age</option>{% for a in [19, 21, 23, 25, 28] %}<option value="{{ a }}">{{ a }} or younger</option>{% endfor %}</select>
       <button {{ "disabled" if reports | length >= players_total }}>Scout here (1 day)</button></form>
     <p class="muted" style="margin:4px 0 0">A brief sends your scout after those players first; if there aren't enough, he brings back whoever else he sees.</p>
+    {% endif %}
   </div>
   {% else %}
   <div class="panel">Nobody at your club covers this city. You scout your home city; post a scout here from the <a href="/club/team/staff">Staff</a> page.</div>
