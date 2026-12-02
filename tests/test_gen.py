@@ -1932,3 +1932,31 @@ def test_other_clubs_players_have_a_public_page():
     assert f"/w/demo/p/{pid}" in profile  # every name links
     free = next(f for f in free_ids[1:] if not game.looks_at(game.club(tok), f))
     assert web.get(f"/w/demo/p/{free}").status_code == 404  # free agents still need scouting first
+
+
+def test_ai_buyers_answer_asking_prices():
+    from world import game, players, tick, transfers
+    seed = "counterworld"
+    tok = transfer_ready_club(seed, "d1", "Askers FC")
+    tick.tick(seed)
+    me = game.club(tok)
+    ai = game.run("SELECT * FROM club WHERE seed = ? AND ai = 1 LIMIT 1", (seed,))[0]
+    free = [p["id"] for d in ("d3", "d2", "d1") for p in gen.footballers(seed, d) if not game.signed_by(seed, p["id"])][:3]
+    for pid in free:
+        game.run("INSERT INTO signed (seed, player, club, wage, since, type, end_week) VALUES (?,?,?,100,?, 'pro', 999)", (seed, pid, me["id"], me["week"]))
+        players.ensure_state(seed, pid)
+    def put(pid, ask_x, rounds=0):
+        v = max(500, transfers.value(seed, pid))
+        game.run("""INSERT INTO transfer_bid (seed, player, buyer, seller, fee, status, week, expires, asking, rounds)
+                    VALUES (?,?,?,?,?, 'countered', ?, ?, ?, ?)""", (seed, pid, ai["id"], me["id"], max(500, v // 2), me["week"], me["week"] + 5,
+                                                                    round(v * ask_x), rounds))
+        return game.run("SELECT id FROM transfer_bid WHERE id = last_insert_rowid()")[0][0]
+    fair, high, silly = put(free[0], 1.1), put(free[1], 1.5), put(free[2], 3.0)
+    transfers.ai_answer_counters(seed, me["week"])
+    st = lambda i: game.run("SELECT status, rounds FROM transfer_bid WHERE id = ?", (i,))[0]
+    assert st(fair)["status"] == "completed" and game.signed_by(seed, free[0])["club"] == ai["id"]
+    assert st(high)["status"] == "open" and st(high)["rounds"] == 1  # came back halfway
+    assert st(silly)["status"] == "withdrawn"
+    texts = [n["text"] for n in finance.notifications(me["id"])]
+    assert any("agreed to pay" in t for t in texts) and any("came back with" in t for t in texts) and any("walked away" in t for t in texts)
+    assert "History of bids" in web_for(tok).get("/club/team/transfers").text

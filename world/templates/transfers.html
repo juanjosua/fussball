@@ -36,6 +36,22 @@
   {% if listed %}<p>{% for p in listed %}<a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name | sur }}</a> ({{ value(seed, p.id) | money }}){{ ", " if not loop.last }}{% endfor %}</p>
   {% else %}<p class="muted">Nobody listed. List a player from his page to attract bids.</p>{% endif %}
 
+  <h2>History of bids for your players</h2>
+  {% if history %}
+  <div class="scroll"><table class="sortable">
+    <thead><tr><th>When</th><th>Player</th><th>From</th><th>Kind</th><th class="n">Offer</th><th>Where it stands</th></tr></thead>
+    <tbody>{% for b in history %}
+      <tr><td data-v="{{ b.week }}">{{ when(b.week, 1)[:-4] }}</td><td><a href="/w/{{ seed }}/p/{{ b.player }}">{{ pname(b.player) | sur }}</a></td>
+        <td><a href="/w/{{ seed }}/club/{{ b.buyer }}">{{ b.buyer_name }}</a></td><td>{{ "loan" if b.kind == "loan" else "transfer" }}</td>
+        <td class="n">{{ b.fee | money }}</td>
+        <td style="white-space:normal">{{ {"open": "waiting for your answer" ~ (" (they raised their offer)" if b.rounds else ""),
+             "countered": "you asked " ~ ((b.asking or 0) | money) ~ ": they're thinking it over",
+             "accepted": "fee agreed", "completed": "done: he moved", "rejected": "you turned it down",
+             "withdrawn": "they walked away", "expired": "lapsed"}.get(b.status, b.status) }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">Nobody has bid for your players yet.</p>{% endif %}
+
   <h2>Your bids</h2>
   {% if outgoing %}
   <div class="scroll"><table>

@@ -161,6 +161,11 @@ def respond(seller: sqlite3.Row, bid_id: int, action: str, ask: int | None = Non
         if not ask or ask <= b["fee"]:
             raise GameError("Name an asking price above the bid.")
         decide(b, "countered", ask)
+        buyer = game.club_by_id(b["buyer"])
+        if buyer["ai"]:
+            finance.alert(seller["id"], seller["week"], 1, f"{buyer['name']} are thinking about your asking price of {ask / 100:,.0f} "
+                                                           f"for {players.base(b['seed'], b['player'])['name']}: they'll answer at the end of the week.",
+                          "/club/team/transfers")
     else:
         raise GameError("Accept, reject or counter.")
 
@@ -284,9 +289,46 @@ def ai_bids(seed: str, week: int) -> None:
         complete(game.run("SELECT * FROM transfer_bid WHERE id = last_insert_rowid()")[0], None)
 
 
+RAISE_ONCE = 1  # an AI buyer comes back with a better offer once; after that it's take it or leave it
+
+
+def ai_answer_counters(seed: str, week: int) -> None:
+    """AI buyers answer the asking prices human clubs put to them: pay it if it's fair for the player, come back once
+    with an offer halfway, or walk away. The selling club hears either way."""
+    for b in game.run("""SELECT b.* FROM transfer_bid b JOIN club k ON k.id = b.buyer
+                         WHERE b.seed = ? AND b.status = 'countered' AND k.ai = 1""", (seed,)):
+        seller, buyer = game.club_by_id(b["seller"]), game.club_by_id(b["buyer"])
+        name, v, ask = players.base(seed, b["player"])["name"], max(500, value(seed, b["player"])), b["asking"] or 0
+        link = "/club/team/transfers"
+        if ask <= v * 1.25:
+            game.run("UPDATE transfer_bid SET fee = ?, status = 'accepted' WHERE id = ?", (ask, b["id"]))
+            finance.alert(seller["id"], week, 7, f"{buyer['name']} agreed to pay your {ask / 100:,.0f} for {name}.", link)
+            complete(game.run("SELECT * FROM transfer_bid WHERE id = ?", (b["id"],))[0], None)
+        elif ask <= v * 1.6 and b["rounds"] < RAISE_ONCE:
+            fee = round5((b["fee"] + ask) / 2)
+            game.run("UPDATE transfer_bid SET fee = ?, asking = NULL, status = 'open', rounds = rounds + 1, expires = ? WHERE id = ?",
+                     (fee, week + 1 + BID_WEEKS, b["id"]))
+            finance.alert(seller["id"], week, 7, f"{buyer['name']} came back with {fee / 100:,.0f} for {name} (you asked {ask / 100:,.0f}). "
+                                                 "Accept, reject or ask again.", link)
+        else:
+            game.run("UPDATE transfer_bid SET status = 'withdrawn' WHERE id = ?", (b["id"],))
+            finance.alert(seller["id"], week, 7, f"{buyer['name']} walked away from {name}: {ask / 100:,.0f} was too much for them.", link)
+
+
 def end_of_week(seed: str, week: int) -> None:
-    """Bids run out; agreed fees lapse when the window closes; loans that are over go home."""
+    """AI buyers answer asking prices; bids run out (both sides hear); agreed fees lapse when the window closes;
+    loans that are over go home."""
     end_loans(seed, week)
+    ai_answer_counters(seed, week)
+    for b in game.run("""SELECT * FROM transfer_bid WHERE seed = ? AND status IN ('open', 'countered') AND expires <= ?""", (seed, week)):
+        name = players.base(seed, b["player"])["name"]
+        seller, buyer = game.club_by_id(b["seller"]), game.club_by_id(b["buyer"])
+        what = "loan request" if b["kind"] == "loan" else "bid"
+        if not seller["ai"] and b["status"] == "open":
+            finance.alert(seller["id"], week, 7, f"{buyer['name']}'s {what} for {name} lapsed: it wasn't answered in time.", "/club/team/transfers")
+        if not buyer["ai"]:
+            finance.alert(buyer["id"], week, 7, f"Your {what} for {name} lapsed" + (" (the asking price wasn't met)." if b["status"] == "countered"
+                                                                                  else ": no answer in time."), "/club/team/transfers")
     game.run("UPDATE transfer_bid SET status = 'expired' WHERE seed = ? AND status IN ('open', 'countered') AND expires <= ?",
              (seed, week))
     if not window_open(week + 1):

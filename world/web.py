@@ -895,7 +895,9 @@ def transfers_view(request: Request, error: str | None = None, note: str | None 
     ctx = club_ctx(request, c, error, note)
     name = lambda pid: players.true_player(c["seed"], pid)["name"]
     listed = [players.true_player(c["seed"], s["player"]) for s in game.run("SELECT player FROM signed WHERE club = ? AND listed = 1", (c["id"],))]
-    ctx.update(incoming=transfers.incoming(c), outgoing=transfers.outgoing(c), pname=name, listed=listed,
+    ctx.update(incoming=transfers.incoming(c), outgoing=transfers.outgoing(c),
+               history=game.run("""SELECT b.*, k.name AS buyer_name FROM transfer_bid b JOIN club k ON k.id = b.buyer
+                                   WHERE b.seller = ? ORDER BY b.id DESC LIMIT 40""", (c["id"],)), pname=name, listed=listed,
                window=transfers.window_open(c["week"]), spent=transfers.spent(c), value=transfers.value)
     return templates.TemplateResponse(request, "transfers.html", ctx, status_code=400 if error else 200)
 
