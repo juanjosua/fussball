@@ -1807,3 +1807,15 @@ def test_menu_badges():
     assert web.get("/api/me").json()["club"]["badges"].get("/club/team/training") == 1
     assert web.post("/api/seen", data={"path": "/club/team/training"}).json()["read"] == 1
     assert "/club/team/training" not in web.get("/api/me").json()["club"]["badges"]
+
+
+def test_scouting_shows_club_status():
+    from world import game
+    tok = rich_club("Status FC")
+    game.visit(game.club(tok), "d2")
+    reps = [p for p in game.reports(game.club(tok)) if not game.signed_by("demo", p["id"])]
+    other = rich_club("Holder FC", "d2")
+    sign_direct(other, reps[0]["id"])
+    got = {p["id"]: p for p in web_for(tok).get("/api/scouting").json()["players"]}
+    assert got[reps[0]["id"]]["club"]["name"] == "Holder FC" and got[reps[0]["id"]]["club"]["listed"] is False
+    assert got[reps[1]["id"]]["club"] is None  # a free agent

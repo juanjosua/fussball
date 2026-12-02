@@ -267,8 +267,12 @@ def scouting(request: Request):
     data = tactics.planner(c, squad, reports)
     extra = {p["id"]: {"foot": p["foot"], "district": p["district"], "looks": p["looks"], "pot": list(p["est_potential"])}
              for p in reports + squad}
+    clubs = {r["player"]: r for r in game.run("""SELECT s.player, s.club, s.listed, s.type, k.name FROM signed s JOIN club k ON k.id = s.club
+                                                 WHERE s.seed = ?""", (c["seed"],))}
     for p in data["players"]:
         p.update(extra[p["id"]])
+        k = clubs.get(p["id"])  # who holds his registration, if anyone: a free agent can simply be offered a contract
+        p["club"] = {"id": k["club"], "name": k["name"], "listed": bool(k["listed"]), "type": k["type"]} if k and not p["mine"] else None
     names = {d: gen.region(c["seed"], d).name for d in {p["district"] for p in data["players"]}}
     for p in data["players"]:
         p["district_name"] = names[p["district"]]

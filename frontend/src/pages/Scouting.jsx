@@ -238,7 +238,7 @@ function Details({ p, roles, verdict, seed, inCmp, onToggle, onTry }) {
           </div>))}
       </div>
       <div className="details-side">
-        <p><b>{p.name}</b> · {p.pos} · {p.age} · {p.foot} foot · {p.district_name}{p.mine ? " · your player" : ` · ${p.looks} look${p.looks === 1 ? "" : "s"}`}</p>
+        <p><b>{p.name}</b> · {p.pos} · {p.age} · {p.foot} foot · {p.district_name}{p.mine ? " · your player" : ` · ${p.looks} look${p.looks === 1 ? "" : "s"}`}{!p.mine && (p.club ? ` · plays for ${p.club.name}${p.club.listed ? " (transfer listed)" : ""}` : " · free agent")}</p>
         {!p.mine && <p><Verdict v={verdict[p.id]} /></p>}
         <p className="muted" style={{ margin: "4px 0 2px" }}>Best roles <Help k="roles" /></p>
         <div>{roles[p.id].map(([l, v]) => <span key={l} className="role-chip">{l} <b>{v}</b></span>)}</div>
@@ -254,15 +254,16 @@ function Details({ p, roles, verdict, seed, inCmp, onToggle, onTry }) {
 
 function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
   const [open, setOpen] = useKept("sc.open", null);  // the player whose card is open under his row
-  const [f, setF] = useKept("sc.f", { name: "", pos: "", district: "", amin: "", amax: "", omin: "", pmin: "", foot: "", mine: false });
+  const [f, setF] = useKept("sc.f", { name: "", pos: "", district: "", amin: "", amax: "", omin: "", pmin: "", foot: "", status: "", mine: false });
   const [sort, setSort] = useKept("sc.sort", ["ovr", -1]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const districts = [...new Map(d.players.filter((p) => !p.mine).map((p) => [p.district, p.district_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const key = { name: (p) => lastFirst(p.name), pos: (p) => "GDMF".indexOf(p.pos[0]), age: (p) => p.age, district: (p) => p.district_name,
+  const key = { name: (p) => lastFirst(p.name), pos: (p) => "GDMF".indexOf(p.pos[0]), age: (p) => p.age, district: (p) => p.district_name, club: (p) => (p.mine ? "~" : p.club ? p.club.name : " free"),
     ovr: (p) => p.ovr[0] + p.ovr[1], pot: (p) => p.pot[0] + p.pot[1], looks: (p) => p.looks, foot: (p) => p.foot, role: (p) => roles[p.id][0]?.[1] || 0,
     verdict: (p) => -(verdict[p.id] ? GRADE_ORDER.indexOf(verdict[p.id].g) : 9) };
   const rows = d.players.filter((p) => (f.mine || !p.mine) && p.name.toLowerCase().includes(f.name.toLowerCase()) && (!f.pos || p.pos === f.pos)
-    && (!f.district || p.district === f.district) && (!f.foot || p.foot === f.foot) && p.age >= (+f.amin || 0) && p.age <= (+f.amax || 99)
+    && (!f.district || p.district === f.district) && (!f.foot || p.foot === f.foot)
+    && (!f.status || p.mine || (f.status === "free" ? !p.club : f.status === "club" ? !!p.club : !!p.club?.listed)) && p.age >= (+f.amin || 0) && p.age <= (+f.amax || 99)
     && (p.ovr[0] + p.ovr[1]) / 2 >= (+f.omin || 0) && (p.pot[0] + p.pot[1]) / 2 >= (+f.pmin || 0))
     .sort((a, b) => { const x = key[sort[0]](a), y = key[sort[0]](b); return (x < y ? -1 : x > y ? 1 : 0) * sort[1]; });
   const Th = ({ k, children, n }) => (
@@ -277,6 +278,8 @@ function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
         <select value={f.pos} onChange={set("pos")} aria-label="Position"><option value="">All positions</option>{["GK", "DF", "MF", "FW"].map((x) => <option key={x}>{x}</option>)}</select>
         <select value={f.district} onChange={set("district")} aria-label="District"><option value="">All districts</option>{districts.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
         <select value={f.foot} onChange={set("foot")} aria-label="Foot"><option value="">Any foot</option><option>right</option><option>left</option><option>both</option></select>
+        <select value={f.status || ""} onChange={set("status")} aria-label="Club status"><option value="">Free or at a club</option>
+          <option value="free">Free agents</option><option value="club">At a club</option><option value="listed">Transfer listed</option></select>
         <label>Age <input value={f.amin} onChange={set("amin")} inputMode="numeric" size="2" aria-label="Minimum age" />–<input value={f.amax} onChange={set("amax")} inputMode="numeric" size="2" aria-label="Maximum age" /></label>
         <label>Ovr ≥ <input value={f.omin} onChange={set("omin")} inputMode="numeric" size="2" aria-label="Minimum overall" /></label>
         <label>Pot ≥ <input value={f.pmin} onChange={set("pmin")} inputMode="numeric" size="2" aria-label="Minimum potential" /></label>
@@ -285,7 +288,7 @@ function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
       </div>
       {scouted === 0 && <p className="muted">No one scouted yet. Open your district and send a scout: <Link to={`/w/${d.seed}/${d.home}`}>go scouting</Link>.</p>}
       <div className={"tscroll list-scroll" + (open ? " has-open" : "")}><table className="t scout-t">
-        <thead><tr><th /><Th k="name">Name</Th><Th k="pos">Pos</Th><Th k="foot">Foot</Th><Th k="age" n>Age</Th><Th k="district">District</Th>
+        <thead><tr><th /><Th k="name">Name</Th><Th k="pos">Pos</Th><Th k="foot">Foot</Th><Th k="age" n>Age</Th><Th k="district">District</Th><Th k="club">Club</Th>
           <Th k="ovr">Overall</Th><Th k="pot">Potential</Th><Th k="verdict">Verdict</Th><Th k="role">Best role</Th><Th k="looks" n>Looks <Help k="looks" /></Th><th /></tr></thead>
         <tbody>{rows.map((p) => {
           const at = cmp.indexOf(p.id);
@@ -298,13 +301,15 @@ function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
               <td><b className="nm">{lastFirst(p.name)}</b>{p.mine && <span className="tag-mini">yours</span>}</td>
               <td><span className={"pos pos-" + p.pos}>{p.pos}</span></td>
               <td>{p.foot[0].toUpperCase()}</td><td className="n">{p.age}</td><td>{p.district_name}</td>
+              <td>{p.mine ? <span className="muted">yours</span> : p.club ? <Link to={`/w/${d.seed}/club/${p.club.id}`} onClick={(e) => e.stopPropagation()}>{p.club.name}</Link> : <span className="free-tag">free agent</span>}
+                {p.club?.listed && <span className="tag-mini">listed</span>}</td>
               <td><Range r={p.ovr} /></td><td><Range r={p.pot} /></td>
               <td><Verdict v={verdict[p.id]} /></td>
               <td>{roles[p.id][0] && <span className="role-chip">{roles[p.id][0][0]} <b>{roles[p.id][0][1]}</b></span>}</td>
               <td className="n">{p.mine ? "–" : p.looks}</td>
               <td><button className="ghost mini" onClick={(e) => { e.stopPropagation(); onTry(p.id); }}>Try in XI</button></td>
             </tr>
-            {open === p.id && <tr className="details-row"><td colSpan={12}>
+            {open === p.id && <tr className="details-row"><td colSpan={13}>
               <Details p={p} roles={roles} verdict={verdict} seed={d.seed} inCmp={at >= 0} onToggle={onToggle} onTry={onTry} /></td></tr>}
             </React.Fragment>);
         })}</tbody>
