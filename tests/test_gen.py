@@ -1112,15 +1112,14 @@ def test_accounts_sessions_and_one_club():
     assert pc.post("/w/demo/d1/found", data={"name": "Second Club"}).status_code == 400
     p = accounts.by_username("juan_1")
     assert p["pw"].startswith("scrypt$") and "longenough" not in p["pw"]
-    # selling: the club plays on as an AI club, the money goes to the owner, a new club can be founded
+    # selling a club that never got going: it is wound up, nobody is paid, the name is free again
     c = game.club(p["token"])
-    value = accounts.sale_value(c)
-    assert value == 0  # founded and sold at once: no goodwill built yet, no money made
     cash = p["cash"]
-    assert pc.post("/account/sell").status_code == 200
-    assert game.club_by_id(c["id"])["ai"] == 1 and game.club(p["token"]) is None
-    assert accounts.by_username("juan_1")["cash"] == cash + value
-    assert pc.post("/w/demo/d3/found", data={"name": "same club fc"}).status_code == 400  # the sold club still plays
+    assert accounts.untouched(c["id"])
+    assert "wound up" in pc.post("/account/sell").text
+    assert not game.run("SELECT 1 FROM club WHERE id = ?", (c["id"],)) and game.club(p["token"]) is None
+    assert accounts.by_username("juan_1")["cash"] == cash
+    value = 0
     assert pc.post("/w/demo/d3/found", data={"name": "Next Club"}, follow_redirects=False).status_code == 303
     assert accounts.by_username("juan_1")["cash"] == cash + value  # no second founder's savings after a sale
     # fresh start: everything goes, the next club gets founder's savings again
@@ -1679,3 +1678,16 @@ def test_goodwill_builds_over_a_season():
     game.run("UPDATE club SET week = week + ? WHERE id = ?", (accounts.GOODWILL_WEEKS, c["id"]))
     later = accounts.sale_value(game.club(tok))
     assert later > now  # the same club is worth more once the owner has run it for a season
+
+
+def test_sold_club_plays_on_and_keeps_its_name():
+    from world import accounts, game
+    tok = rich_club("Going Concern FC")  # money has been put in: the club got going
+    p = game.person(tok)
+    c = game.club(tok)
+    assert not accounts.untouched(c["id"])
+    value = accounts.sale_value(c)
+    assert accounts.sell(p) == value
+    assert game.club_by_id(c["id"])["ai"] == 1  # it plays on, run by the game
+    with pytest.raises(game.GameError):
+        game.found_club("demo", "d2", "going concern fc", tok)  # so its name stays taken

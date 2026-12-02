@@ -157,12 +157,37 @@ def sale_value(c: sqlite3.Row) -> int:
     return max(0, sheet["net"] + round(goodwill * built)) + c["owner_debt"]
 
 
+# a club with any of these never got going: no money moved, nobody signed, no league or match
+STARTED = ["ledger", "signed", "staff", "league_club", "qualifier_entry", "property", "deposit", "loan", "season_result"]
+
+
+def untouched(club_id: int) -> bool:
+    if any(game.run(f"SELECT 1 FROM {t} WHERE club = ? LIMIT 1", (club_id,)) for t in STARTED):
+        return False
+    return not game.run("""SELECT 1 FROM match WHERE home = ? OR away = ? UNION SELECT 1 FROM fixture WHERE home = ? OR away = ?
+                           UNION SELECT 1 FROM friendly WHERE home = ? OR away = ? LIMIT 1""", (club_id,) * 6)
+
+
+def delete_club(club_id: int) -> None:
+    """Remove a club that never did anything, with every row that mentions it."""
+    for (t,) in game.run("SELECT name FROM sqlite_master WHERE type = 'table'"):
+        for col in [r[1] for r in game.run(f"PRAGMA table_info({t})")]:
+            if col in ("club", "home", "away", "buyer", "seller", "winner", "parent"):
+                game.run(f"DELETE FROM {t} WHERE {col} = ?", (club_id,))
+    game.run("DELETE FROM club WHERE id = ?", (club_id,))
+
+
 def sell(person: sqlite3.Row) -> int:
-    """Sell the club to an investor: the money goes to the owner, the club plays on run by the game."""
+    """Sell the club to an investor: the money goes to the owner, the club plays on run by the game. A club that
+    never got going (see untouched) isn't worth anything to anyone: it is wound up instead and nobody is paid."""
     from world import market
     c = game.club(person["token"])
     if not c or c["owner"] != person["id"]:
         raise GameError("You don't own a club.")
+    if untouched(c["id"]):
+        with game.transaction():
+            delete_club(c["id"])
+        return 0
     price = sale_value(c)
     with game.transaction():
         game.run("UPDATE person SET cash = cash + ? WHERE id = ?", (price, person["id"]))

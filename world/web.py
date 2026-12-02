@@ -511,7 +511,8 @@ async def account_action(request: Request, action: str):
     try:
         if action == "sell":
             price = accounts.sell(p)
-            return account_view(request, note=f"Club sold for {money(price)}. You can found a new club with it.")
+            return account_view(request, note=f"Club sold for {money(price)}. You can found a new club with it." if price else
+                                "The club never got going, so there was nothing to sell: it has been wound up. Found a new one whenever you like.")
         if action == "fresh":
             accounts.fresh_start(p)
             return account_view(request, note="A fresh start: found a new club whenever you like.")
