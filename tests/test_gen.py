@@ -1819,3 +1819,22 @@ def test_scouting_shows_club_status():
     got = {p["id"]: p for p in web_for(tok).get("/api/scouting").json()["players"]}
     assert got[reps[0]["id"]]["club"]["name"] == "Holder FC" and got[reps[0]["id"]]["club"]["listed"] is False
     assert got[reps[1]["id"]]["club"] is None  # a free agent
+
+
+def test_planner_to_tactic():
+    import json
+    from world import game, gen as g, tactics
+    tok = rich_club("Apply FC")
+    mine = [f["id"] for f in g.footballers("demo", "d3") if not game.signed_by("demo", f["id"])][:2]
+    for pid in mine:
+        sign_direct(tok, pid)
+    web = web_for(tok)
+    plan = {"formation": "4-3-3", "roles": {"ST": "target_man"}, "lineup": {"ST": mine[0], "GK": mine[1]}}
+    r = web.post("/api/planner/apply", data={"data": json.dumps(plan)})
+    assert r.status_code == 200
+    t = tactics.active(game.club(tok))
+    assert t["formation"] == "4-3-3" and t["lineup"]["ST"] == mine[0] and t["roles"]["ST"][0] == "target_man"
+    game.visit(game.club(tok), "d2")
+    stranger = game.reports(game.club(tok))[0]["id"]
+    bad = {**plan, "lineup": {"ST": stranger}}
+    assert web.post("/api/planner/apply", data={"data": json.dumps(bad)}).status_code == 400  # not his player yet

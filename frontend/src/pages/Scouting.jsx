@@ -341,6 +341,17 @@ function Planner({ d, byId, fit, rate, tryRef }) {
     if (r.ok) setSaved(current);
     setTimeout(() => setMsg(null), 2500);
   };
+  // the plan can become the real team only when every planned player is already at the club
+  const planned = Object.values(lineup).map((id) => byId[id]).filter(Boolean);
+  const missing = planned.filter((p) => !p.mine);
+  const applyPlan = async () => {
+    const note = formation !== d.formation ? ` The formation changes to ${formation}, which keeps only ${Math.round(d.keeps * 100)}% of the tactic's familiarity.` : "";
+    if (!confirm(`Make this XI your main tactic?${note} Instructions and set pieces stay as they are.`)) return;
+    const r = await postForm("/api/planner/apply", { data: current });
+    const body = await r.json().catch(() => ({}));
+    setMsg(r.ok ? `Done: it's now your main tactic (${body.tactic}).` : body.detail || "Couldn't apply that plan.");
+    setTimeout(() => setMsg(null), 4000);
+  };
   const loadSaved = () => { const x = JSON.parse(saved); setFormation(x.formation); setRoles(x.roles);
     setLineup(Object.fromEntries(Object.entries(x.lineup).filter(([, v]) => byId[v]))); setSel(null); };
   const slots = d.formations[formation];
@@ -407,6 +418,9 @@ function Planner({ d, byId, fit, rate, tryRef }) {
             {sel?.from && <button className="ghost mini" onClick={() => { setLineup((l) => { const x = { ...l }; delete x[sel.from]; return x; }); setSel(null); }}>Remove</button>}
             <button className={"ghost mini" + (saved !== current ? " on" : "")} onClick={save}>{saved === current ? "Saved" : "Save plan"}</button>
             {saved && saved !== current && <button className="ghost mini" onClick={loadSaved}>Saved plan</button>}
+            <button className="ghost mini" onClick={applyPlan} disabled={!planned.length || missing.length > 0}
+              title={missing.length ? `Sign ${missing.map((p) => lastFirst(p.name)).join("; ")} first` : planned.length ? "Make this XI your main tactic" : "Put some players in first"}>
+              Use as my tactic{missing.length ? ` (${missing.length} to sign)` : ""}</button>
             {msg && <span className="muted">{msg}</span>}
           </div>
           {(() => { const fs = focus && slots.find((x) => x[0] === focus); return fs ? (

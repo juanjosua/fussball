@@ -332,3 +332,35 @@ def save_planner(request: Request, data: str = Form("")):
     game.run("INSERT OR REPLACE INTO planner_save (club, data, week) VALUES (?,?,?)",
              (c["id"], json.dumps({"formation": formation, "roles": roles, "lineup": lineup}), c["week"]))
     return {"ok": True}
+
+
+@router.post("/planner/apply")
+def apply_planner(request: Request, data: str = Form("")):
+    """Make the planner's XI the club's main tactic: its formation, roles and players. Instructions, set pieces and
+    the rest of the bench stay as they were; duties stay where the role is unchanged. Every player must be yours."""
+    web = _web()
+    c = web.my_club(request, need="manager")
+    if not c:
+        raise HTTPException(403, "Only the manager picks the team.")
+    t = tactics.active(c)
+    try:
+        d = json.loads(data)
+        formation, roles, lineup = d["formation"], d["roles"], d["lineup"]
+        slots = tactics.FORMATIONS[formation]
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(400, "That plan doesn't fit the club.")
+    form = {"name": t["name"], "formation": formation, "marking": t["setpieces"].get("marking") or "zonal",
+            **t["instructions"], **{k: v or "" for k, v in t["setpieces"].items() if k != "marking"}}
+    for key, group, _, _ in slots:
+        role = roles.get(key) if roles.get(key) in tactics.ROLES[group] else next(iter(tactics.ROLES[group]))
+        old = t["roles"].get(key) if formation == t["formation"] else None
+        duty = old[1] if old and old[0] == role else tactics.ROLES[group][role][1][0]
+        form.update({f"role_{key}": role, f"duty_{key}": duty, f"player_{key}": lineup.get(key, "")})
+    picked = set(lineup.values())
+    for i, pid in enumerate([b for b in t["bench"] if b not in picked][:tactics.BENCH]):
+        form[f"bench_{i}"] = pid
+    try:
+        tactics.save(c, t["id"], form)  # checks every player is the club's own
+    except game.GameError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "tactic": t["name"]}
