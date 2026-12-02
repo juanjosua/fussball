@@ -5,6 +5,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from markupsafe import Markup
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -98,6 +99,42 @@ def surname_first(name: str) -> str:
 
 
 templates.env.filters["sur"] = surname_first
+
+
+def radar_svg(attrs: dict) -> Markup:
+    """A player's attributes as a spider chart: one gold shape when they're known exactly (numbers), or for scout
+    estimates ((low, high) pairs) a dashed line at the middle with a shaded band from low to high."""
+    names = list(attrs)
+    lo = {a: v[0] if isinstance(v, (list, tuple)) else v for a, v in attrs.items()}
+    hi = {a: v[1] if isinstance(v, (list, tuple)) else v for a, v in attrs.items()}
+    r = 95
+
+    def pt(i, v):
+        ang = -math.pi / 2 + i * 2 * math.pi / len(names)
+        return math.cos(ang) * r * v / 100, math.sin(ang) * r * v / 100
+
+    def poly(vals):
+        return " ".join(f"{x:.1f},{y:.1f}" for x, y in (pt(i, v) for i, v in enumerate(vals)))
+    exact = lo == hi
+    mid = [(lo[a] + hi[a]) / 2 for a in names]
+    out = ['<svg viewBox="-165 -122 330 244" class="radar-svg" role="img" aria-label="Attribute radar">']
+    out += [f'<polygon points="{poly([v] * len(names))}" fill="none" stroke="#2f4a3a" stroke-width="{1 if v == 100 else 0.6}"/>'
+            for v in (20, 40, 60, 80, 100)]
+    for i, a in enumerate(names):
+        ex, ey = pt(i, 100)
+        lx, ly = pt(i, 116)
+        anchor = "middle" if abs(lx) < 5 else "start" if lx > 0 else "end"
+        out.append(f'<line x1="0" y1="0" x2="{ex:.1f}" y2="{ey:.1f}" stroke="#2f4a3a" stroke-width="0.6"/>'
+                   f'<text x="{lx:.1f}" y="{ly + 3:.1f}" text-anchor="{anchor}" font-size="9" fill="#cfdcd3">{a.capitalize()} {round(mid[i])}</text>')
+    if not exact:
+        ring = lambda vals: "M" + " L".join(poly(vals).split(" ")) + " Z"
+        out.append(f'<path d="{ring([hi[a] for a in names])} {ring([lo[a] for a in names])}" fill="#efb226" fill-opacity="0.18" fill-rule="evenodd"/>')
+    out.append(f'<polygon points="{poly(mid)}" fill="#efb226" fill-opacity="{0.2 if exact else 0}" stroke="#efb226" '
+               + ("" if exact else 'stroke-dasharray="5 3" ') + 'stroke-width="2" stroke-linejoin="round"/></svg>')
+    return Markup("".join(out))
+
+
+templates.env.globals["radar_svg"] = radar_svg
 templates.env.globals["current_user"] = lambda request: me(request)
 
 

@@ -1849,3 +1849,15 @@ def test_squad_api():
     p = next(x for x in j["players"] if x["id"] == pid)
     assert p["mine"] and p["lo"] == p["hi"] and p["contract"] == "pro" and p["ends_when"].startswith("S")
     assert j["squad_max"] and "roles" in j and "natural" in j
+
+
+def test_player_page_radar():
+    from world import game
+    from world.web import radar_svg
+    tok = rich_club("Radar Page FC")
+    game.visit(game.club(tok), "d2")
+    rep = game.reports(game.club(tok))[0]
+    page = web_for(tok).get(f"/w/demo/p/{rep['id']}").text
+    assert 'aria-label="Attribute radar"' in page and "stroke-dasharray" in page  # estimates: dashed, with a band
+    exact = str(radar_svg({"pace": 50, "stamina": 60, "strength": 40}))
+    assert "stroke-dasharray" not in exact and "evenodd" not in exact

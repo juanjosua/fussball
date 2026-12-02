@@ -89,3 +89,5 @@
 .legacy table.sortable th.sort-h { cursor: pointer; user-select: none; }
 .legacy table.sortable th.sort-h::after { content: " ↕"; opacity: .35; }
 .legacy table.sortable th.asc::after { content: " ↑"; opacity: 1; } .legacy table.sortable th.desc::after { content: " ↓"; opacity: 1; }
+.legacy .player-radar { display: flex; flex-direction: column; align-items: center; }
+.legacy .player-radar svg { width: 100%; max-width: 420px; max-height: calc(100dvh - var(--top) - var(--sub) - 60px); }

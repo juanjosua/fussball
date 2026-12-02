@@ -156,6 +156,10 @@
   {% endif %}
 
   <h2>Attributes{% if not mine %} (scout estimates){% endif %}</h2>
+  <div class="panel player-radar">
+    {{ radar_svg(p.attrs if mine else p.est_attrs) }}
+    {% if not mine %}<p class="muted">Dashed line: the middle of each estimate; shaded band: from low to high. More looks narrow it.</p>{% endif %}
+  </div>
   <div class="scroll"><table>
     <thead><tr><th>Attribute</th><th>{{ "Value" if mine else "Estimate" }}</th></tr></thead>
     <tbody>{% for a, r in p.est_attrs.items() %}<tr><td style="text-transform:capitalize">{{ a }}</td>
