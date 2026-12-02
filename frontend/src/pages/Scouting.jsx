@@ -195,7 +195,7 @@ function Compare({ players, roles, verdict, onRemove, onClear, seed }) {
   );
 }
 
-function Radar({ players }) {
+function Radar({ players, compact }) {
   const R = 95, pt = (i, v) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / ATTRS.length; return [Math.cos(a) * R * v / 100, Math.sin(a) * R * v / 100]; };
   const poly = (vals) => vals.map((v, i) => pt(i, v).map((x) => x.toFixed(1)).join(",")).join(" ");
   const ring = (vals) => "M" + poly(vals).split(" ").join(" L") + " Z";
@@ -214,13 +214,39 @@ function Radar({ players }) {
           </g>);
         })}
       </svg>
-      <ul className="radar-legend">{players.map((p, n) => <li key={p.id}><i style={{ background: COLOURS[n] }} />{p.name} <span className="muted">{p.pos} · {fmt(p.ovr)}</span></li>)}</ul>
-      <p className="muted">Scouted players: dashed line at the middle of the estimate, shaded band from low to high.</p>
+      {!compact && <ul className="radar-legend">{players.map((p, n) => <li key={p.id}><i style={{ background: COLOURS[n] }} />{p.name} <span className="muted">{p.pos} · {fmt(p.ovr)}</span></li>)}</ul>}
+      {!compact && <p className="muted">Scouted players: dashed line at the middle of the estimate, shaded band from low to high.</p>}
+    </div>
+  );
+}
+
+// a player's card, opened under his row in the list: everything the scouts know, without scrolling away
+function Details({ p, roles, verdict, seed, inCmp, onToggle, onTry }) {
+  return (
+    <div className="details">
+      <div className="details-radar"><Radar players={[p]} compact /></div>
+      <div className="details-stats">
+        {[["overall", "Overall", p.ovr], ["potential", "Potential", p.pot], ...ATTRS.map((a) => [a, a[0].toUpperCase() + a.slice(1), [p.lo[a], p.hi[a]]])].map(([k, label, r]) => (
+          <div key={k} className="dstat"><span>{label}<Help k={k} /></span><b>{fmt(r)}</b>
+            <div className="cmp-bar"><i className="band" style={{ left: r[0] + "%", width: Math.max(1, r[1] - r[0]) + "%" }} /><i className="fill" style={{ width: (r[0] + r[1]) / 2 + "%" }} /></div></div>))}
+      </div>
+      <div className="details-side">
+        <p><b>{p.name}</b> · {p.pos} · {p.age} · {p.foot} foot · {p.district_name}{p.mine ? " · your player" : ` · ${p.looks} look${p.looks === 1 ? "" : "s"}`}</p>
+        {!p.mine && <p><Verdict v={verdict[p.id]} /></p>}
+        <p className="muted" style={{ margin: "4px 0 2px" }}>Best roles <Help k="roles" /></p>
+        <div>{roles[p.id].map(([l, v]) => <span key={l} className="role-chip">{l} <b>{v}</b></span>)}</div>
+        <div className="details-actions">
+          <button className="ghost mini" onClick={() => onToggle(p.id)}>{inCmp ? "✓ In compare" : "+ Compare"}</button>
+          <button className="ghost mini" onClick={() => onTry(p.id)}>Try in XI</button>
+          <Link to={`/w/${seed}/p/${p.id}`} className="btn">Profile ›</Link>
+        </div>
+      </div>
     </div>
   );
 }
 
 function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
+  const [open, setOpen] = useState(null);  // the player whose card is open under his row
   const [f, setF] = useState({ name: "", pos: "", district: "", amin: "", amax: "", omin: "", pmin: "", foot: "", mine: false });
   const [sort, setSort] = useState(["ovr", -1]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
@@ -251,14 +277,17 @@ function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
         <Link to={`/w/${d.seed}/${d.home}`} className="btn">Send scouts ›</Link>
       </div>
       {scouted === 0 && <p className="muted">No one scouted yet. Open your district and send a scout: <Link to={`/w/${d.seed}/${d.home}`}>go scouting</Link>.</p>}
-      <div className="tscroll list-scroll"><table className="t scout-t">
+      <div className={"tscroll list-scroll" + (open ? " has-open" : "")}><table className="t scout-t">
         <thead><tr><th /><Th k="name">Name</Th><Th k="pos">Pos</Th><Th k="foot">Foot</Th><Th k="age" n>Age</Th><Th k="district">District</Th>
           <Th k="ovr">Overall</Th><Th k="pot">Potential</Th><Th k="verdict">Verdict</Th><Th k="role">Best role</Th><Th k="looks" n>Looks <Help k="looks" /></Th><th /></tr></thead>
         <tbody>{rows.map((p) => {
           const at = cmp.indexOf(p.id);
           return (
-            <tr key={p.id} className={(at >= 0 ? "in-cmp" : "") + (p.mine ? " mine-row" : "")} onClick={() => onToggle(p.id)} style={at >= 0 ? { "--c": COLOURS[at] } : null}>
-              <td><span className="cmp-dot">{at >= 0 ? "✓" : "+"}</span></td>
+            <React.Fragment key={p.id}>
+            <tr className={(at >= 0 ? "in-cmp" : "") + (p.mine ? " mine-row" : "") + (open === p.id ? " open" : "")} onClick={() => setOpen(open === p.id ? null : p.id)}
+              style={at >= 0 ? { "--c": COLOURS[at] } : null} aria-expanded={open === p.id}>
+              <td><button className="cmp-dot" onClick={(e) => { e.stopPropagation(); onToggle(p.id); }}
+                aria-label={at >= 0 ? `Remove ${p.name} from compare` : `Add ${p.name} to compare`} title="Compare at the top">{at >= 0 ? "✓" : "+"}</button></td>
               <td><b className="nm">{p.name}</b>{p.mine && <span className="tag-mini">yours</span>}</td>
               <td><span className={"pos pos-" + p.pos}>{p.pos}</span></td>
               <td>{p.foot[0].toUpperCase()}</td><td className="n">{p.age}</td><td>{p.district_name}</td>
@@ -267,10 +296,13 @@ function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
               <td>{roles[p.id][0] && <span className="role-chip">{roles[p.id][0][0]} <b>{roles[p.id][0][1]}</b></span>}</td>
               <td className="n">{p.mine ? "–" : p.looks}</td>
               <td><button className="ghost mini" onClick={(e) => { e.stopPropagation(); onTry(p.id); }}>Try in XI</button></td>
-            </tr>);
+            </tr>
+            {open === p.id && <tr className="details-row"><td colSpan={12}>
+              <Details p={p} roles={roles} verdict={verdict} seed={d.seed} inCmp={at >= 0} onToggle={onToggle} onTry={onTry} /></td></tr>}
+            </React.Fragment>);
         })}</tbody>
       </table></div>
-      <p className="muted">Tap a row to compare (up to {MAX}). Estimates narrow with more looks and better scouts.</p>
+      <p className="muted">Tap a player to open his stats, radar and roles under his row; tap + to add him to the compare panel at the top (up to {MAX}). Estimates narrow with more looks and better scouts.</p>
     </section>
   );
 }
