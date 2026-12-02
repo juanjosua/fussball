@@ -134,6 +134,8 @@ def run_week(c: sqlite3.Row) -> None:
     """Play the week's training."""
     c = game.club_by_id(c["id"])
     week, team = c["week"], staff.team(c)
+    if not c["ai"] and c["focus_auto"] and suggest_focus(c):
+        use_suggested_focus(c)  # you've left individual focuses to the staff
     p_plan = plan(c)
     own_pitch = facilities.open_level(c, "pitch")
     lights = facilities.open_level(c, "floodlights") or not own_pitch  # the public pitch is floodlit
@@ -253,6 +255,70 @@ def set_focus(c: sqlite3.Row, pid: str, focus: str) -> None:
         raise game.GameError("Pick an attribute or a position.")
     game.run("UPDATE player_state SET focus = ?, pos_progress = 0 WHERE seed = ? AND player = ?",
              (focus or None, c["seed"], pid))
+
+
+COACHES = ("assistant", "coach")
+
+
+def suggest_focus(c: sqlite3.Row) -> dict | None:
+    """Your assistant's or first-team coach's pick of an individual focus for each player: an attribute that matters
+    for his position and has room to grow; a better coach (coaching average) also picks ones this week's plan actually
+    trains, so the focus pays off. None without such staff."""
+    team = [s for s in staff.team(c) if s["role"] in COACHES]
+    if not team:
+        return None
+    coach = max(team, key=lambda s: sum(s["attrs"][a] for a in ("coaching_attack", "coaching_defence", "coaching_technical",
+                                                              "coaching_tactical", "coaching_fitness")))
+    skill = sum(coach["attrs"][a] for a in ("coaching_attack", "coaching_defence", "coaching_technical", "coaching_tactical",
+                                             "coaching_fitness")) / 5
+    trained = {a for (session, _) in plan(c).values() for a, w in SESSIONS[session][1].items() if w >= 0.4}
+    out = {}
+    for p in game.squad(c):
+        weights = gen.WEIGHTS[p["position"]]
+        def score(a):
+            room = 100 - p["attrs"][a]
+            return weights[a] * room * (1.5 if skill >= 10 and a in trained else 1.0)
+        best = max(weights, key=score)
+        why = f"{best} matters for a {p['position']}" + (" and this week's plan trains it" if skill >= 10 and best in trained else "")
+        out[p["id"]] = {"focus": best, "why": why}
+    return {"by": coach["name"], "role": coach["label"], "skill": round(skill), "players": out}
+
+
+def use_suggested_focus(c: sqlite3.Row) -> int:
+    """Put the staff's suggested focuses in place; returns how many changed."""
+    sug = suggest_focus(c)
+    if not sug:
+        raise game.GameError("Hire an assistant manager or a first-team coach and they'll set individual focuses.")
+    n = 0
+    for pid, x in sug["players"].items():
+        s = players.state(c["seed"], pid)
+        if s and (s["focus"] or "") != x["focus"] and not (s["focus"] or "").startswith("position:"):  # learning a position stays yours
+            set_focus(c, pid, x["focus"])
+            n += 1
+    return n
+
+
+def report(c: sqlite3.Row) -> dict:
+    """What training has done: last week (the two latest weekly snapshots) and this season so far (since the first
+    snapshot of the season), per player and for the squad."""
+    season_start = c["week"] - finance.week_of_season(c["week"]) + 1
+    rows, team_week, team_season = [], 0, 0
+    for p in game.squad(c):
+        h = game.run("SELECT week, overall, attrs FROM player_history WHERE seed = ? AND player = ? ORDER BY week", (c["seed"], p["id"]))
+        if not h:
+            continue
+        diff = lambda a, b: {k: json.loads(b)[k] - json.loads(a).get(k, json.loads(b)[k]) for k in json.loads(b)
+                             if json.loads(b)[k] != json.loads(a).get(k, json.loads(b)[k])}
+        week = diff(h[-2]["attrs"], h[-1]["attrs"]) if len(h) > 1 else {}
+        first = next((r for r in h if r["week"] >= season_start), h[0])
+        season = diff(first["attrs"], h[-1]["attrs"])
+        team_week += sum(week.values())
+        team_season += sum(season.values())
+        rows.append({"id": p["id"], "name": p["name"], "position": p["position"], "age": p["age"], "sessions": p.get("last_sessions") or 0,
+                     "focus": p.get("focus"), "week": week, "season": season, "overall": h[-1]["overall"],
+                     "overall_season": h[-1]["overall"] - first["overall"]})
+    rows.sort(key=lambda r: -sum(r["season"].values()))
+    return {"rows": rows, "team_week": team_week, "team_season": team_season}
 
 
 # which sessions work on which attribute, for the assistant's plans

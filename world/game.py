@@ -232,6 +232,7 @@ MIGRATIONS = [
     "ALTER TABLE club ADD COLUMN objective TEXT;",
     "ALTER TABLE staff ADD COLUMN auto INTEGER NOT NULL DEFAULT 1;",
     "CREATE TABLE planner_save (club INTEGER PRIMARY KEY, data TEXT NOT NULL, week INTEGER NOT NULL);",
+    "ALTER TABLE club ADD COLUMN focus_auto INTEGER NOT NULL DEFAULT 0;",
 ]
 
 _lock = threading.RLock()

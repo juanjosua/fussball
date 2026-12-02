@@ -52,9 +52,16 @@
 
   <h2>Players</h2>
   {% if squad %}
+    {% if focus_tips %}
+    <div class="panel"><b>{{ focus_tips.by }}</b> ({{ focus_tips.role | lower }}, coaching {{ focus_tips.skill }}/20) suggests a focus for each player.
+      <form method="post" action="/club/training/staff-focus" style="margin-top:6px"><button>Use the staff's focuses</button></form>
+      <form method="post" action="/club/training/focus-auto" style="margin-top:6px"><input type="hidden" name="on" value="{{ 0 if club.focus_auto else 1 }}">
+        <button>{{ "Staff set focuses every week: on" if club.focus_auto else "Let the staff set focuses every week" }}</button></form>
+      <p class="muted" style="margin:4px 0 0">A focus makes training work 60% harder on that attribute in sessions that train it. A player you've set to learn a position keeps that.</p></div>
+    {% else %}<p class="muted">Hire an assistant manager or a first-team coach and they'll suggest (or set) individual focuses.</p>{% endif %}
   <div class="scroll"><table>
     <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th>Contract</th><th class="n">Sessions last week</th><th class="n">Fatigue</th>
-      <th class="n">Sharp</th><th class="n">Fit</th><th>Injury</th><th>Individual focus</th></tr></thead>
+      <th class="n">Sharp</th><th class="n">Fit</th><th>Injury</th><th>Individual focus</th>{% if focus_tips %}<th>Staff suggest</th>{% endif %}</tr></thead>
     <tbody>{% for p in squad %}
       <tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name | sur }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td><td>{{ p.contract.type }}</td>
         <td class="n">{{ p.last_sessions }}</td><td class="n {{ 'neg' if p.fatigue > 70 }}">{{ p.fatigue }}%</td><td class="n">{{ p.sharpness }}%</td>
@@ -63,8 +70,23 @@
           <select name="focus" aria-label="Focus for {{ p.name }}"><option value="">none</option>
             {% for a in attrs %}<option value="{{ a }}" {{ "selected" if p.focus == a }}>{{ a }}</option>{% endfor %}
             {% for pos in positions if pos != p.position %}<option value="position:{{ pos }}" {{ "selected" if p.focus == "position:" ~ pos }}>learn {{ pos }}</option>{% endfor %}
-          </select><button>Set</button></form></td></tr>
+          </select><button>Set</button></form></td>
+        {% if focus_tips %}{% set tip = focus_tips.players.get(p.id) %}<td style="white-space:normal">{% if tip %}<b>{{ tip.focus }}</b> <span class="muted">{{ tip.why }}</span>{% endif %}</td>{% endif %}</tr>
     {% endfor %}</tbody>
   </table></div>
   {% else %}<p class="muted">No players to train yet.</p>{% endif %}
+
+  <h2 id="report">Training report</h2>
+  {% if report.rows %}
+  <p class="muted">From the weekly snapshots of each player. Squad gains: <b>{{ "%+d" % report.team_week }}</b> attribute points last week,
+    <b>{{ "%+d" % report.team_season }}</b> this season.</p>
+  <div class="scroll"><table class="sortable">
+    <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th class="n">Sessions</th><th>Focus</th><th>Last week</th><th>This season</th><th class="n">Overall</th></tr></thead>
+    <tbody>{% for r in report.rows %}<tr><td><a href="/w/{{ seed }}/p/{{ r.id }}">{{ r.name | sur }}</a></td><td>{{ r.position }}</td><td class="n">{{ r.age }}</td>
+      <td class="n">{{ r.sessions }}</td><td>{{ r.focus or "" }}</td>
+      <td style="white-space:normal" data-v="{{ r.week.values() | sum }}">{% for a, v in r.week.items() %}{{ a }} <b style="color: {{ '#49c27a' if v > 0 else '#e0533f' }}">{{ "%+d" % v }}</b>{{ ", " if not loop.last }}{% else %}<span class="muted">no change</span>{% endfor %}</td>
+      <td style="white-space:normal" data-v="{{ r.season.values() | sum }}">{% for a, v in r.season.items() %}{{ a }} <b style="color: {{ '#49c27a' if v > 0 else '#e0533f' }}">{{ "%+d" % v }}</b>{{ ", " if not loop.last }}{% else %}<span class="muted">no change</span>{% endfor %}</td>
+      <td class="n" data-v="{{ r.overall }}">{{ r.overall }}{% if r.overall_season %} <span class="muted">({{ "%+d" % r.overall_season }})</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">The report fills in after your first week of training: each week the club notes every player's attributes.</p>{% endif %}
 {% endblock %}

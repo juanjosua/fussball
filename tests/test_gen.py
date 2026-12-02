@@ -1861,3 +1861,31 @@ def test_player_page_radar():
     assert 'aria-label="Attribute radar"' in page and "stroke-dasharray" in page  # estimates: dashed, with a band
     exact = str(radar_svg({"pace": 50, "stamina": 60, "strength": 40}))
     assert "stroke-dasharray" not in exact and "evenodd" not in exact
+
+
+def test_staff_focus_and_training_report():
+    import json
+    from world import game, gen as g, players, staff, training
+    tok = rich_club("Focus FC")
+    free = [f for d in ("d1", "d2", "d3") for f in g.footballers("demo", d) if not game.signed_by("demo", f["id"])]
+    for f in free[:4]:
+        sign_direct(tok, f["id"])
+    c = game.club(tok)
+    assert training.suggest_focus(c) is None
+    web = web_for(tok)
+    assert web.post("/club/training/staff-focus").status_code == 400
+    game.run("""INSERT INTO staff (seed, club, role, name, age, attrs, licence, ambition, loyalty, wage, contract_end, joined, city,
+                days_left, advert) VALUES ('demo', ?, 'coach', 'Cora Coach', 45, ?, 'none', 10, 10, 0, ?, ?, NULL, 0, NULL)""",
+             (c["id"], json.dumps({a: 14 for a in staff.ATTRS}), c["week"] + 50, c["week"]))
+    sug = training.suggest_focus(game.club(tok))
+    assert sug and all(x["focus"] in g.WEIGHTS[game.squad(game.club(tok))[0]["position"]] or x["focus"] in g.ATTRS
+                       for x in sug["players"].values())
+    assert web.post("/club/training/staff-focus").status_code == 200
+    pid, x = next(iter(sug["players"].items()))
+    assert players.state("demo", pid)["focus"] == x["focus"]
+    web.post("/club/training/focus-auto", data={"on": "1"})
+    assert game.club(tok)["focus_auto"] == 1
+    for _ in range(2):
+        finance.next_week(game.club(tok))
+    rep = training.report(game.club(tok))
+    assert len(rep["rows"]) == 4 and "Training report" in web.get("/club/team/training").text
