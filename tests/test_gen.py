@@ -1753,3 +1753,17 @@ def test_district_says_when_everyone_is_found():
     assert f"found all {total} footballers" in page and "Scout here (1 day)" not in page
     city = web.get("/w/demo/c1", headers={"X-Fragment": "1"}).text
     assert f"all {total} found" in city
+
+
+def test_inbox_kinds_week_review_and_form():
+    from world import game, tick, web as w
+    tok = rich_club("Review FC")
+    c = game.club(tok)
+    line = tick.week_review(c, c["week"])
+    assert line.startswith("Week ") and "money" in line and "balance F$" in line
+    assert w.inbox_kind({"link": "/w/demo/match/5", "text": "Matchday: A 1-0 B"}) == "matches"
+    assert w.inbox_kind({"link": "/club/scouting", "text": "Sam scouted Kemang on his own"}) == "scouting"
+    assert w.inbox_kind({"link": "/club/business/sponsors", "text": "An offer"}) == "money"
+    finance.alert(c["id"], c["week"], 1, "A test line.", "/club")
+    page = web_for(tok).get("/club/notifications", headers={"X-Fragment": "1"}).text
+    assert 'id="inbox-tabs"' in page and 'data-k="club"' in page

@@ -50,6 +50,22 @@ def time_left(seed: str) -> str:
     return f"{int(left.total_seconds() // 3600)}h {int(left.total_seconds() % 3600 // 60)}m"
 
 
+def week_review(c, week: int) -> str:
+    """One line on the week just played: results, money in or out, who's injured."""
+    parts = []
+    for m in game.run("SELECT * FROM match WHERE week = ? AND (home = ? OR away = ?) AND kind != 'friendly'", (week, c["id"], c["id"])):
+        mine, theirs = (m["home_goals"], m["away_goals"]) if m["home"] == c["id"] else (m["away_goals"], m["home_goals"])
+        other = game.club_by_id(m["away"] if m["home"] == c["id"] else m["home"])["name"]
+        parts.append(f"{'won' if mine > theirs else 'lost' if mine < theirs else 'drew'} {mine}-{theirs} v {other}")
+    net = game.run("SELECT COALESCE(SUM(amount), 0) FROM ledger WHERE club = ? AND week = ?", (c["id"], week))[0][0]
+    parts.append(f"money {'+' if net >= 0 else '-'}F${abs(net) / 100:,.0f} (balance F${game.club_by_id(c['id'])['balance'] / 100:,.0f})")
+    hurt = game.run("""SELECT COUNT(*) FROM player_state s JOIN signed g ON g.seed = s.seed AND g.player = s.player
+                       WHERE g.club = ? AND s.injury_weeks > 0""", (c["id"],))[0][0]
+    if hurt:
+        parts.append(f"{hurt} injured")
+    return f"Week {finance.when(week, 1)[:-4]} done: " + ", ".join(parts) + "."
+
+
 def tick(seed: str) -> dict:
     """Play one week in one world. Returns counts for the log."""
     world_week(seed)
@@ -89,7 +105,7 @@ def tick(seed: str) -> dict:
         game.run("UPDATE club SET week = ? WHERE seed = ? AND ai = 1", (week + 1, seed))  # AI clubs keep the calendar
         game.run("UPDATE club SET ready = 0 WHERE seed = ?", (seed,))  # everyone gets a say on the next week
         for c in game.run("SELECT * FROM club WHERE seed = ? AND ai = 0 AND owner IS NOT NULL", (seed,)):
-            finance.alert(c["id"], week + 1, 1, f"A new week has started: {finance.when(week + 1, 1)[:-4]}.", "/club")
+            finance.alert(c["id"], week + 1, 1, week_review(c, week) + f" A new week has started: {finance.when(week + 1, 1)[:-4]}.", "/club")
         game.run("UPDATE world SET week = week + 1, last_tick = ? WHERE seed = ?",
                  (datetime.now(timezone.utc).isoformat(timespec="seconds"), seed))
     finally:

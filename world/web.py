@@ -156,6 +156,7 @@ def league_page(request: Request, seed: str, lid: int, season: int | None = None
         "seed": seed, "r": area_reg, "trail": gen.ancestors(seed, area_id) + [area_reg],
         "club": game.club(token(request)), "lg": lg, "season": season, "current": current, "outcomes": outcomes,
         "promoted": promoted, "ties": ties, "table": league.table(lid, season), "fixtures": league.fixtures(lid, season),
+        "forms": {t["club"]["id"]: matchday.form(t["club"])[::-1] for t in league.table(lid, season)} if season == current else {},
         "leaders": league.leaders(lid, season), "awards": season_mod.season_awards(lid, season),
         "power": odds.power(lid, season) if season == current else [], "error": None})
 
@@ -907,13 +908,29 @@ def calendar_page(request: Request):
     return templates.TemplateResponse(request, "calendar.html", ctx)
 
 
+def inbox_kind(n) -> str:
+    """Sort an inbox line into a tab by where it links (and a few words), so the inbox can be filtered."""
+    link, text = n["link"] or "", n["text"].lower()
+    if "/match/" in link or "matchday" in text or "team talk" in text:
+        return "matches"
+    if "scout" in link or "scout" in text or "applicant" in text:
+        return "scouting"
+    if "/club/team/staff" in link:
+        return "staff"
+    if "/p/" in link or "/club/team" in link or "contract" in text:
+        return "players"
+    if "/club/business" in link or "f$" in text or "sponsor" in text or "loan" in text:
+        return "money"
+    return "club"
+
+
 @app.get("/club/notifications")
 def notifications_page(request: Request):
     c = my_club(request)
     if not c:
         return no_club()
     ctx = club_ctx(request, c)
-    ctx.update(items=finance.notifications(c["id"]))
+    ctx.update(items=[{**dict(n), "kind": inbox_kind(n)} for n in finance.notifications(c["id"], 200)])
     resp = templates.TemplateResponse(request, "notifications.html", ctx)
     finance.mark_read(c["id"])
     return resp
