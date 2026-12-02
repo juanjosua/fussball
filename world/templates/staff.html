@@ -67,7 +67,10 @@
           {% if s.role in ("scout", "chief_scout") %}
           <form method="post" action="/club/team/post-city" style="display:inline-flex"><input type="hidden" name="id" value="{{ s.id }}">
             <select name="city" aria-label="Post to city">{% for x in cities %}<option value="{{ x.id }}" {{ "selected" if x.id == s.city }}>{{ x.name }}{{ " (home)" if x.id == home_city }}</option>{% endfor %}</select>
-            <button>Post</button></form>{% endif %}
+            <button>Post</button></form>
+          <form method="post" action="/club/team/scout-auto" style="display:inline-flex"><input type="hidden" name="id" value="{{ s.id }}">
+            <input type="hidden" name="on" value="{{ 0 if s.auto else 1 }}">
+            <button title="With auto scouting on, he uses any days you haven't at the end of the week: where most footballers are still unseen in his city, after the position your squad needs most.">{{ "Auto scouting: on" if s.auto else "Auto scouting: off" }}</button></form>{% endif %}
           <form method="post" action="/club/team/fire" style="display:inline-flex" data-confirm="Dismiss {{ s.label | lower }}? The club pays the rest of the contract, up to 26 weeks." onsubmit="return confirm(this.dataset.confirm)">
             <input type="hidden" name="id" value="{{ s.id }}"><button>Dismiss</button></form></td></tr>
     {% endfor %}</tbody>

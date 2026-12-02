@@ -321,8 +321,62 @@ def items(c: sqlite3.Row, week: int) -> list[tuple]:
             (5, "employer_contrib", -round(wages * rate / 100), f"{rate}% of staff wages", None)]
 
 
+NEED = {"GK": 1, "DF": 4, "MF": 4, "FW": 2}  # starters per position in a usual shape
+AUTO_DISTRICTS = 30  # the busiest districts of a city a scout bothers with on his own
+
+
+def scouting_need(c: sqlite3.Row) -> str:
+    """The position the squad is thinnest in (counting cover), or "" when nothing is short."""
+    have = {p: 0 for p in NEED}
+    for p in game.squad(c):
+        if not p.get("injury_weeks"):
+            have[p["position"]] += 1
+    short = {p: n + -(-n // 2) - have[p] for p, n in NEED.items()}
+    pos = max(short, key=lambda p: short[p] / NEED[p])  # relative: one missing keeper outweighs one missing defender
+    return pos if short[pos] > 0 else ""
+
+
+def auto_scout(c: sqlite3.Row) -> None:
+    """Scouts left to themselves use the days they have left: each goes where most footballers are still unseen in
+    his city, after the position the squad needs most. Away from home that costs travel, as it would if you sent him."""
+    need = scouting_need(c)
+    for s in team(c):
+        if s["role"] not in SCOUT_DAYS or not s["auto"] or not s["city"]:
+            continue
+        found, where = 0, []
+        districts = gen.children(c["seed"], s["city"])[:AUTO_DISTRICTS]
+        while game.run("SELECT days_left FROM staff WHERE id = ?", (s["id"],))[0][0] > 0:
+            seen = {r["player"] for r in game.run("SELECT player FROM seen WHERE club = ?", (c["id"],))}
+            best, score = None, (0, 0)
+            for d in districts:
+                left = [p for p in gen.footballers(c["seed"], d.id) if p["id"] not in seen]
+                sc = (sum(p["position"] == need for p in left) if need else 0, len(left))
+                if sc > score:
+                    best, score = d, sc
+            if not best:
+                finance.alert(c["id"], c["week"], 7, f"{s['name']} has seen every footballer he can find in "
+                                                     f"{gen.region(c['seed'], s['city']).name}: post him somewhere new.", "/club/team/staff")
+                break
+            found += game.visit(c, best.id, s["id"], need if score[0] else "")
+            where.append(best.name)
+        if found:
+            finance.alert(c["id"], c["week"], 7, f"{s['name']} scouted {', '.join(dict.fromkeys(where))} on his own"
+                                                 f"{' looking for a ' + need if need else ''}: {found} new footballer{'s' if found != 1 else ''}.",
+                          "/club/scouting")
+
+
+def set_auto(c: sqlite3.Row, staff_id: int, on: bool) -> None:
+    rows = game.run("SELECT role FROM staff WHERE id = ? AND club = ?", (staff_id, c["id"]))
+    if not rows or rows[0]["role"] not in SCOUT_DAYS:
+        raise GameError("Only scouts go scouting.")
+    game.run("UPDATE staff SET auto = ? WHERE id = ?", (int(on), staff_id))
+
+
 def end_of_week(c: sqlite3.Row) -> None:
-    """Contracts run out (with a warning), adverts bring applicants and close, scouts get their days back."""
+    """Scouts left to themselves use their spare days; contracts run out (with a warning), adverts bring applicants
+    and close, scouts get their days back."""
+    c = game.club_by_id(c["id"])
+    auto_scout(c)
     c = game.club_by_id(c["id"])
     week = c["week"]
     for s in team(c):

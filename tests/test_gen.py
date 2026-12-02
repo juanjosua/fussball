@@ -1691,3 +1691,26 @@ def test_sold_club_plays_on_and_keeps_its_name():
     assert game.club_by_id(c["id"])["ai"] == 1  # it plays on, run by the game
     with pytest.raises(game.GameError):
         game.found_club("demo", "d2", "going concern fc", tok)  # so its name stays taken
+
+
+def test_auto_scouting():
+    import json
+    from world import game, staff
+    tok = rich_club("Auto Scout FC")
+    c = game.club(tok)
+    city = game.city_of("demo", c["district"])
+    attrs = {a: 12 for a in staff.ATTRS}
+    game.run("""INSERT INTO staff (seed, club, role, name, age, attrs, licence, ambition, loyalty, wage, contract_end, joined, city,
+                days_left, advert) VALUES ('demo', ?, 'scout', 'Sam Scout', 40, ?, 'none', 10, 10, 0, ?, ?, ?, 3, NULL)""",
+             (c["id"], json.dumps(attrs), c["week"] + 50, c["week"], city))
+    before = len(game.reports(game.club(tok)))
+    finance.next_week(game.club(tok))  # nobody sent him: he goes on his own
+    after = game.reports(game.club(tok))
+    assert len(after) > before
+    assert any("on his own" in n["text"] for n in finance.notifications(c["id"]))
+    sid = staff.team(game.club(tok))[0]["id"]
+    staff.set_auto(game.club(tok), sid, False)
+    n = len(game.reports(game.club(tok)))
+    finance.next_week(game.club(tok))
+    assert len(game.reports(game.club(tok))) == n  # switched off: he waits to be sent
+    assert staff.scouting_need(game.club(tok)) == "GK"  # no players at all: a keeper first

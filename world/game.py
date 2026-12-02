@@ -230,6 +230,7 @@ MIGRATIONS = [
     """CREATE TABLE player_history (seed TEXT NOT NULL, player TEXT NOT NULL, week INTEGER NOT NULL, overall INTEGER NOT NULL,
         attrs TEXT NOT NULL, PRIMARY KEY (seed, player, week));""",
     "ALTER TABLE club ADD COLUMN objective TEXT;",
+    "ALTER TABLE staff ADD COLUMN auto INTEGER NOT NULL DEFAULT 1;",
 ]
 
 _lock = threading.RLock()

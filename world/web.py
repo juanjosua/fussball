@@ -1119,6 +1119,9 @@ async def team_action(request: Request, action: str):
             staff.fire(c, sid)
         elif action == "post-city":
             staff.assign_city(c, sid, form.get("city", ""))
+        elif action == "scout-auto":
+            staff.set_auto(c, sid, form.get("on") == "1")
+            note = "He'll scout on his own with any days you leave him." if form.get("on") == "1" else "He'll wait for you to send him."
         else:
             raise HTTPException(404)
     except (game.GameError, ValueError) as e:
