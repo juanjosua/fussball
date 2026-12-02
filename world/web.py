@@ -317,7 +317,7 @@ def scout_one(request: Request, seed: str, pid: str):
     try:
         game.scout_player(c, pid)
     except game.GameError as e:
-        return transfer_list_page(request, seed, error=str(e))
+        return player_page(request, seed, pid, error=str(e)) if game.signed_by(seed, pid) else transfer_list_page(request, seed, error=str(e))
     return RedirectResponse(f"/w/{seed}/p/{pid}", status_code=303)
 
 
@@ -732,6 +732,15 @@ def player_page(request: Request, seed: str, pid: str, error: str | None = None,
     mine = bool(c and owner and owner["club"] == c["id"])
     # unscouted players stay hidden, so ids can't be used to peek; your own players (academy, transfers) always show
     looks = game.MAX_LOOKS if mine else game.looks_at(c, pid) if c else 0
+    if not looks and c and owner:  # a player at another club: what anyone can see, and a way to scout him
+        base = players.true_player(seed, pid)
+        holder = game.club_by_id(owner["club"])
+        city = game.city_of(seed, base["district"])
+        return templates.TemplateResponse(request, "player_public.html", {
+            "seed": seed, "r": gen.region(seed, base["district"]), "trail": gen.ancestors(seed, base["district"]) + [gen.region(seed, base["district"])],
+            "club": c, "p": base, "holder": holder, "listed": bool(owner["listed"]), "contract": owner["type"],
+            "scouts": [s for s in staff.available_here(c, base["district"]) if s["days_left"] > 0], "city_name": gen.region(seed, city).name,
+            "error": error, "note": note}, status_code=400 if error else 200)
     if not looks:
         raise HTTPException(404, "Your scouts haven't found this player.")
     raw = players.true_player(seed, pid)

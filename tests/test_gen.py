@@ -1915,3 +1915,20 @@ def test_match_review_and_club_compare():
     page = web_for(tok).get(f"/w/demo/club/{game.club(other)['id']}", headers={"X-Fragment": "1"}).text
     assert 'id="versus"' in page and "Team strength" in page
     assert 'id="versus"' not in web_for(tok).get(f"/w/demo/club/{c['id']}", headers={"X-Fragment": "1"}).text  # not against yourself
+
+
+def test_other_clubs_players_have_a_public_page():
+    from world import game, gen as g
+    tok = rich_club("Curious FC")
+    other = rich_club("Owners FC", "d3")
+    free_ids = [f["id"] for d in ("d1", "d2", "d3") for f in g.footballers("demo", d) if not game.signed_by("demo", f["id"])]
+    pid = free_ids[0]
+    sign_direct(other, pid)
+    web = web_for(tok)
+    page = web.get(f"/w/demo/p/{pid}")
+    assert page.status_code == 200 and "Owners FC" in page.text and "haven't watched him" in page.text
+    assert "Estimate" not in page.text  # nothing about his ability
+    profile = web.get(f"/w/demo/club/{game.club(other)['id']}").text
+    assert f"/w/demo/p/{pid}" in profile  # every name links
+    free = next(f for f in free_ids[1:] if not game.looks_at(game.club(tok), f))
+    assert web.get(f"/w/demo/p/{free}").status_code == 404  # free agents still need scouting first

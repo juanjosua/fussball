@@ -54,7 +54,7 @@
   {% if squad %}
   <div class="scroll"><table>
     <thead><tr><th>Name</th><th>Pos</th><th title="Stronger foot">Foot</th><th class="n">Age</th><th>From</th></tr></thead>
-    <tbody>{% for p in squad %}<tr><td>{% if p.id in seen %}<a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name | sur }}</a>{% else %}{{ p.name | sur }}{% endif %}</td><td>{{ p.position }}</td><td>{{ p.foot | capitalize }}</td><td class="n">{{ p.age }}</td><td>{{ p.job }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for p in squad %}<tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name | sur }}</a>{% if p.id in seen %} <span class="tag">scouted</span>{% endif %}</td><td>{{ p.position }}</td><td>{{ p.foot | capitalize }}</td><td class="n">{{ p.age }}</td><td>{{ p.job }}</td></tr>{% endfor %}</tbody>
   </table></div>
   <p class="muted">Other clubs' players' abilities are only known through your own scouts.</p>
   {% else %}<p class="muted">No players.</p>{% endif %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block heading %}<h1>{{ p.name }}</h1><div class="level" style="text-transform:none">{{ p.position }} · {{ p.age }} · {{ p.foot }} foot ·
+  plays for <a href="/w/{{ seed }}/club/{{ holder.id }}">{{ holder.name }}</a>{{ " · transfer listed" if listed }}</div>{% endblock %}
+{% block content %}
+  <section class="stats">
+    <div class="stat"><span>Position</span><b>{{ p.position }}</b></div>
+    <div class="stat"><span>Age</span><b>{{ p.age }}</b></div>
+    <div class="stat"><span>Stronger foot</span><b>{{ p.foot }}</b></div>
+    <div class="stat"><span>Club</span><b style="text-transform:none"><a href="/w/{{ seed }}/club/{{ holder.id }}">{{ holder.name }}</a></b></div>
+    <div class="stat"><span>Contract</span><b>{{ contract }}</b></div>
+    <div class="stat"><span>From</span><b style="text-transform:none">{{ r.name }}, {{ city_name }}</b></div>
+  </section>
+  <div class="panel">
+    <h3>Your scouts haven't watched him</h3>
+    <p>Everything about his ability is unknown until someone watches him. Once scouted, you can bid for him or ask to take him
+      on loan in a transfer window (weeks 1-6 and 22-26), like any other player.</p>
+    {% if scouts %}
+    <form method="post" action="/w/{{ seed }}/p/{{ p.id }}/scout-player"><button>Scout him (1 day: {{ scouts[0].name }})</button></form>
+    {% else %}
+    <p class="muted">Nobody at your club covers {{ city_name }} with a day left this week. You scout your home city; post a scout to
+      {{ city_name }} from the <a href="/club/team/staff">Staff</a> page (cities in your province and your nation's biggest).</p>
+    {% endif %}
+  </div>
+{% endblock %}
