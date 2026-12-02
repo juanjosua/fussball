@@ -285,7 +285,14 @@ function Planner({ d, byId, fit, rate, tryRef }) {
   const [who, setWho] = useState("");
   const [pos, setPos] = useState("");
   const slots = d.formations[formation];
-  const slotR = (s, p) => [rate(p, s[1], roles[s[0]], p.lo, s[2]), rate(p, s[1], roles[s[0]], p.hi, s[2])];
+  // a role rating: exact for your players; for scouted ones, from the middle of each attribute estimate, give or take as
+  // much as the scouts are unsure of his overall (rating every attribute at its low or high end at once exaggerates it)
+  const slotR = (s, p) => {
+    if (p.mine) { const v = rate(p, s[1], roles[s[0]], p.lo, s[2]); return [v, v]; }
+    const m = rate(p, s[1], roles[s[0]], Object.fromEntries(Object.keys(p.lo).map((a) => [a, (p.lo[a] + p.hi[a]) / 2])), s[2]);
+    const half = (p.ovr[1] - p.ovr[0]) / 2;
+    return [Math.max(1, Math.round(m - half)), Math.min(99, Math.round(m + half))];
+  };
   const defaults = (f) => Object.fromEntries(d.formations[f].map((s) => [s[0], f === d.formation ? d.tactic_roles[s[0]][0] : Object.keys(d.roles[s[1]])[0]]));
   const assign = (pool, f, rs) => {
     const pairs = [];
@@ -327,6 +334,9 @@ function Planner({ d, byId, fit, rate, tryRef }) {
   return (
     <section className="tile planner-tile">
       <h3>Squad planner<span>Try anyone you know in your tactic. Nothing here changes your real team.</span></h3>
+      <p className="muted" style={{ margin: "0 0 6px" }}>Numbers on the pitch are <b>role ratings</b>: how well he'd play that role in
+        that spot (his position, foot and the role's key attributes). They differ from his overall, which rates him for his own
+        position in general. The list on the right shows overall.</p>
       <div className="pl-grid">
         <div>
           <div className="pl-bar2">
@@ -346,7 +356,8 @@ function Planner({ d, byId, fit, rate, tryRef }) {
                   style={{ left: s[2] + "%", top: (100 - s[3]) * 0.9 + 3 + "%" }} draggable={!!p}
                   onDragStart={p ? (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ id: p.id, from: s[0] })) : undefined}
                   onDragOver={(e) => e.preventDefault()} onDrop={dropTo(s[0])}
-                  onClick={() => { if (sel) place(sel, s[0]); else if (p) setSel({ id: p.id, from: s[0] }); }}>
+                  onClick={() => { if (sel) place(sel, s[0]); else if (p) setSel({ id: p.id, from: s[0] }); }}
+                  title={p ? `${p.name}: overall ${fmt(p.ovr)} as a ${p.pos}; ${fmt(r)} in this role here` : s[0]}>
                   <span className="tp-role">{d.roles[s[1]][roles[s[0]]][0].split(/[\s-]+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase()}</span>
                   <span className="tp-rate">{r ? fmt(r) : "–"}</span>
                   <span className="tp-name">{p ? surname(p.name) : s[0]}</span>
