@@ -86,3 +86,6 @@
 @media (max-height: 500px) { .legacy .frag-head { min-height: 56px; padding: 6px 10px 8px; } }
 .legacy .logout-row { display: flex; gap: 10px; align-items: center; justify-content: flex-end; margin: 4px 0; }
 .legacy .form-pip { display: inline-block; width: 15px; height: 15px; margin-right: 2px; border-radius: 3px; text-align: center; font: 700 10px/15px system-ui; color: #0b1410; }
+.legacy table.sortable th.sort-h { cursor: pointer; user-select: none; }
+.legacy table.sortable th.sort-h::after { content: " ↕"; opacity: .35; }
+.legacy table.sortable th.asc::after { content: " ↑"; opacity: 1; } .legacy table.sortable th.desc::after { content: " ↓"; opacity: 1; }

@@ -8,6 +8,36 @@ import { useApp } from "../App.jsx";
 const cache = new Map();
 export const forgetPages = () => cache.clear();  // another account signed in: nothing of the last one may show
 
+// tables marked "sortable" sort by a click on a heading: numbers by their first number (so "45–57", "98%", "F$ 1,200"
+// sort as numbers), everything else alphabetically; a second click reverses
+function sortable(table) {
+  const body = table.tBodies[0];
+  if (!body || !table.tHead) return;
+  const ths = [...table.tHead.rows[0].cells];
+  const value = (row, i) => {
+    const cell = row.cells[i];
+    const text = (cell?.dataset.v ?? cell?.innerText ?? "").trim();
+    const n = text.replace(/,/g, "").match(/-?\d+(\.\d+)?/);
+    return { text: text.toLowerCase(), n: n ? parseFloat(n[0]) : null };
+  };
+  ths.forEach((th, i) => {
+    if (!th.innerText.trim()) return;
+    th.classList.add("sort-h");
+    th.addEventListener("click", () => {
+      const desc = th.classList.contains("asc");
+      ths.forEach((x) => x.classList.remove("asc", "desc"));
+      th.classList.add(desc ? "desc" : "asc");
+      const rows = [...body.rows];
+      rows.sort((a, b) => {
+        const x = value(a, i), y = value(b, i);
+        const c = x.n !== null && y.n !== null ? x.n - y.n : x.n !== null ? -1 : y.n !== null ? 1 : x.text.localeCompare(y.text);
+        return desc ? -c : c;
+      });
+      rows.forEach((r) => body.appendChild(r));
+    });
+  });
+}
+
 export default function Legacy({ url }) {
   const ref = useRef(null);
   const nav = useNavigate();
@@ -65,6 +95,7 @@ export default function Legacy({ url }) {
       s.textContent = old.textContent;
       old.replaceWith(s);
     });
+    el.querySelectorAll("table.sortable").forEach(sortable);
     const hash = window.location.hash;
     if (hash) { try { el.querySelector(hash)?.scrollIntoView(); } catch (e) { /* not a selector */ } }
   }, [state.html]);
