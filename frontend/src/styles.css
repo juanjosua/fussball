@@ -432,6 +432,9 @@ tr.in-cmp .cmp-dot { background: var(--c); border-color: var(--c); color: #0b141
 .details-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 @media (max-width: 900px) { .details { grid-template-columns: 150px 1fr; } .details-side { grid-column: 1 / -1; } .details-stats { grid-template-columns: repeat(2, minmax(130px, 1fr)); } .dstat { font-size: 13px; } .dstat b { font-size: 15px; } }
 
+.nbadge { display: inline-block; margin-left: 5px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--red); color: #fff;
+  font: 700 10px/16px system-ui; font-style: normal; text-align: center; vertical-align: 2px; letter-spacing: 0; }
+
 /* ---------- rotate hint (phone held upright) ---------- */
 .rotate { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {

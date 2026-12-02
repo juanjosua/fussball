@@ -21,6 +21,52 @@ def club_brief(k) -> dict:
     return {"id": k["id"], "name": k["name"], "crest": str(identity.crest(k, 40)), "colours": [main, second], "ai": bool(k["ai"])}
 
 
+def page_for(link: str) -> str:
+    """The menu page an inbox line belongs to, by where it links (the app shows a badge there until you visit)."""
+    link = link or ""
+    for prefix, page in (("/club/team/transfers", "/club/team/transfers"), ("/transfer-list", "/club/team/transfers"),
+                         ("/club/scouting", "/club/scouting"), ("/club/team/staff", "/club/team/staff"),
+                         ("/club/team/training", "/club/team/training"), ("/club/team/tactics", "/club/team/tactics"),
+                         ("/club/team/academy", "/club/team/academy"), ("/club/calendar", "/club/calendar")):
+        if prefix in link:
+            return page
+    if link.startswith("/club/business"):
+        return link.split("?")[0] if link.count("/") >= 3 else "/club/business"
+    if "/p/" in link or link.startswith("/club/team"):
+        return "/club/team"
+    return "/club"
+
+
+def badges(c) -> dict:
+    """What's new on each menu page: unread inbox lines filed by page, plus things waiting for an answer
+    (bids for your players, sponsors' offers, applicants for your adverts)."""
+    from world import sponsors, staff, transfers
+    out = {}
+    for n in game.run("SELECT link FROM notification WHERE club = ? AND seen = 0", (c["id"],)):
+        page = page_for(n["link"])
+        out[page] = out.get(page, 0) + 1
+    waiting = {"/club/team/transfers": len(transfers.incoming(c)), "/club/business/sponsors": len(sponsors.offers(c)),
+               "/club/team/staff": sum(len(staff.applicants(c, a["id"])) for a in staff.adverts(c))}
+    for page, n in waiting.items():
+        if n:
+            out[page] = out.get(page, 0) + n
+    return out
+
+
+@router.post("/seen")
+def seen(request: Request, path: str = Form("")):
+    """You opened a page: its inbox lines count as read."""
+    web = _web()
+    c = web.my_club(request)
+    if not c:
+        return {"ok": False}
+    ids = [n["id"] for n in game.run("SELECT id, link FROM notification WHERE club = ? AND seen = 0", (c["id"],))
+           if page_for(n["link"]) == path.split("?")[0]]
+    for i in ids:
+        game.run("UPDATE notification SET seen = 1 WHERE id = ?", (i,))
+    return {"ok": True, "read": len(ids)}
+
+
 @router.get("/me")
 def me(request: Request):
     web = _web()
@@ -37,7 +83,7 @@ def me(request: Request):
                        "week": c["week"], "when": finance.when(c["week"], 1)[:-4], "season": finance.season_of(c["week"]),
                        "wos": finance.week_of_season(c["week"]), "phase": finance.phase_of(c["week"]),
                        "roles": sorted(game.roles(c, person["token"])), "ready": bool(c["ready"]),
-                       "unread": finance.unread(c["id"]), "time_left": tick.time_left(c["seed"]),
+                       "unread": finance.unread(c["id"]), "badges": badges(c), "time_left": tick.time_left(c["seed"]),
                        "managers": len(ms), "ready_count": sum(1 for m in ms if m["ready"]),
                        "next": ({"home": nf["home_name"], "away": nf["away_name"], "week": nf["week"],
                                  "in_weeks": nf["week"] - c["week"]} if nf else None)}

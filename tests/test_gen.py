@@ -1793,3 +1793,17 @@ def test_surname_first():
     assert surname_first("Erik Pranowo") == "Pranowo, Erik"
     assert surname_first("Ahmad Budi Santoso") == "Santoso, Ahmad Budi"
     assert surname_first("Pele") == "Pele" and surname_first("") == ""
+
+
+def test_menu_badges():
+    from world import api, game
+    assert api.page_for("/club/team/transfers") == "/club/team/transfers" and api.page_for("/w/demo/transfer-list") == "/club/team/transfers"
+    assert api.page_for("/club/business/sponsors") == "/club/business/sponsors" and api.page_for("/club/business") == "/club/business"
+    assert api.page_for("/w/demo/p/d1~3") == "/club/team" and api.page_for("/w/demo/match/4") == "/club"
+    tok = rich_club("Badges FC")
+    c = game.club(tok)
+    finance.alert(c["id"], c["week"], 1, "Training note", "/club/team/training")
+    web = web_for(tok)
+    assert web.get("/api/me").json()["club"]["badges"].get("/club/team/training") == 1
+    assert web.post("/api/seen", data={"path": "/club/team/training"}).json()["read"] == 1
+    assert "/club/team/training" not in web.get("/api/me").json()["club"]["badges"]

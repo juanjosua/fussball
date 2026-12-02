@@ -62,9 +62,8 @@ function TopBar({ me, m, active, onReady, busy }) {
         {c ? <span dangerouslySetInnerHTML={{ __html: c.crest }} /> : <img src="/static/logo.png" alt="" />}
       </Link>
       <nav className="sections" aria-label="Sections">
-        {m.map((s) => (
-          <Link key={s.key} to={s.items[0][1]} className={active?.s.key === s.key ? "on" : ""}>{s.label}</Link>
-        ))}
+        {m.map((s) => { const n = [...new Set(s.items.map(([, href]) => href.split("?")[0]))].reduce((t, page) => t + (me?.club?.badges?.[page] || 0), 0); return (
+          <Link key={s.key} to={s.items[0][1]} className={active?.s.key === s.key ? "on" : ""}>{s.label}{n > 0 && <i className="nbadge">{n > 99 ? "99+" : n}</i>}</Link>); })}
       </nav>
       <div className="top-right">
         <Search />
@@ -95,13 +94,13 @@ function toggleFullscreen() {
   Promise.resolve(req.call(el, { navigationUI: "hide" })).then(() => screen.orientation?.lock?.("landscape").catch(() => {})).catch(() => {});
 }
 
-function SubNav({ active }) {
+function SubNav({ active, badges }) {
   if (!active) return null;
   return (
     <nav className="subnav" aria-label={active.s.label}>
       <b>{active.s.label}</b>
       {active.s.items.map(([label, href]) => (
-        <Link key={href} to={href} className={active.href === href ? "on" : ""}>{label}</Link>
+        <Link key={href} to={href} className={active.href === href ? "on" : ""}>{label}{badges?.[href.split("?")[0]] > 0 && <i className="nbadge">{badges[href.split("?")[0]]}</i>}</Link>
       ))}
     </nav>
   );
@@ -131,6 +130,12 @@ export default function App() {
   const who = me?.user?.username ?? null;
   useEffect(() => { forgetPages(); forgetPortal(); forgetKept(); }, [who]);
   const m = useMemo(() => menu(me), [me]);
+  // opening a page reads its inbox lines; the badges then shrink
+  useEffect(() => {
+    if (!me?.club) return;
+    const page = loc.pathname;
+    if (me.club.badges?.[page]) postForm("/api/seen", { path: page }).then(refresh);
+  }, [loc.pathname, loc.search, me?.club?.badges]);
   const active = sectionFor(m, loc);
 
   // links anywhere (legacy fragments, news text) stay inside the app
@@ -185,7 +190,7 @@ export default function App() {
     <Ctx.Provider value={ctx}>
       <div className="app">
         <TopBar me={me} m={m} active={active} onReady={onReady} busy={busy} />
-        <SubNav active={active} />
+        <SubNav active={active} badges={me?.club?.badges} />
         <main className="content"><Page /></main>
         <div className="rotate" aria-hidden="true"><div><b>↻</b>Turn your phone sideways for the full view</div></div>
       </div>
