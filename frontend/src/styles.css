@@ -437,6 +437,9 @@ tr.in-cmp .cmp-dot { background: var(--c); border-color: var(--c); color: #0b141
 
 .free-tag { font-size: 11px; font-weight: 700; color: var(--green2); }
 
+.squad-facts { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.squad-facts .fact-body a { font-size: 12px; }
+
 /* ---------- rotate hint (phone held upright) ---------- */
 .rotate { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {

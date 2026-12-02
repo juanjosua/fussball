@@ -46,11 +46,29 @@ function verdicts(players) {
 }
 const Verdict = ({ v }) => (v ? <span className={"verdict v-" + v.g} title={`${v.text} (${v.sure} read)`}><b>{v.g}</b>{v.text}{v.sure === "rough" ? " ?" : ""}</span> : <span className="muted">yours</span>);
 
-const COLOURS = ["#efb226", "#4fa3d9", "#e0533f", "#49c27a", "#b77ee0"];
-const MAX = 5;
+export const COLOURS = ["#efb226", "#4fa3d9", "#e0533f", "#49c27a", "#b77ee0"];
+export const MAX = 5;
 const mid = (p, a) => (p.lo[a] + p.hi[a]) / 2;
-const fmt = (r) => (r[0] === r[1] ? String(r[0]) : `${r[0]}–${r[1]}`);
+export const fmt = (r) => (r[0] === r[1] ? String(r[0]) : `${r[0]}–${r[1]}`);
 const surname = (n) => n.split(" ").slice(-1)[0];
+
+// each player's best roles in the groups his position plays naturally (scouted: from the middle of each estimate)
+export function bestRoles(d) {
+  const out = {};
+  for (const p of d.players) {
+    const m = Object.fromEntries(ATTRS.map((a) => [a, mid(p, a)]));
+    const fit = (g) => (d.natural[p.pos].includes(g) ? 1 : d.decent[p.pos].includes(g) ? 0.85 : 0.6);
+    const list = [];
+    for (const g of d.natural[p.pos]) for (const r in d.roles[g]) {
+      const w = d.roles[g][r][1]; let a = 0, t = 0;
+      for (const k in w) { a += m[k] * w[k]; t += w[k]; }
+      list.push([d.roles[g][r][0], Math.round((a / t) * fit(g))]);
+    }
+    const seen = new Set();
+    out[p.id] = list.sort((a, b) => b[1] - a[1]).filter(([l]) => !seen.has(l) && seen.add(l)).slice(0, 3);
+  }
+  return out;
+}
 
 export default function Scouting() {
   const [d, setD] = useKept("sc.d", null);
@@ -71,19 +89,7 @@ export default function Scouting() {
     for (const a in w) { s += attrs[a] * w[a]; t += w[a]; }
     return Math.round((s / t) * fit(p, g) * footFit(p.foot, g, role, x));
   };
-  // his best roles in the groups his position plays naturally
-  const roles = useMemo(() => {
-    if (!d) return {};
-    const out = {};
-    for (const p of d.players) {
-      const m = Object.fromEntries(ATTRS.map((a) => [a, mid(p, a)]));
-      const list = [];
-      for (const g of d.natural[p.pos]) for (const r in d.roles[g]) list.push([d.roles[g][r][0], rate(p, g, r, m)]);
-      const seen = new Set();
-      out[p.id] = list.sort((a, b) => b[1] - a[1]).filter(([l]) => !seen.has(l) && seen.add(l)).slice(0, 3);
-    }
-    return out;
-  }, [d]);
+  const roles = useMemo(() => (d ? bestRoles(d) : {}), [d]);
 
   const verdict = useMemo(() => (d ? verdicts(d.players) : {}), [d]);
   if (err) return <div className="tile err-tile"><h3>Scouting</h3><p>{err === 403 ? "Only the club's manager scouts." : "Couldn't load scouting."}</p></div>;
@@ -132,7 +138,7 @@ function Depth({ d, verdict, onPick }) {
   );
 }
 
-function Help({ k }) {
+export function Help({ k }) {
   const [at, setAt] = useState(null);  // fixed position, so scrolling tables can't clip it
   useEffect(() => {
     if (!at) return;
@@ -151,14 +157,14 @@ function Help({ k }) {
   );
 }
 
-function Compare({ players, roles, verdict, onRemove, onClear, seed }) {
+export function Compare({ players, roles, verdict = {}, onRemove, onClear, seed }) {
   const [view, setView] = useState("table");
   const rows = [["overall", "Overall", (p) => p.ovr], ["potential", "Potential", (p) => p.pot],
     ...ATTRS.map((a) => [a, a[0].toUpperCase() + a.slice(1), (p) => [p.lo[a], p.hi[a]]])];
   const best = (get) => Math.max(...players.map((p) => get(p)[0] + get(p)[1]));
   return (
     <section className="tile compare-tile">
-      <h3>Compare <span>{players.length}/{MAX} · tap a name in the list to add or remove</span>
+      <h3>Compare <span>{players.length}/{MAX} · tap + in the list to add or remove</span>
         <span className="cmp-tabs"><button className={view === "table" ? "on" : ""} onClick={() => setView("table")}>Side by side</button>
           <button className={view === "radar" ? "on" : ""} onClick={() => setView("radar")}>Radar</button>
           <button onClick={onClear}>Clear</button></span></h3>
@@ -223,7 +229,7 @@ function Radar({ players, compact }) {
 }
 
 // a player's card, opened under his row in the list: everything the scouts know, without scrolling away
-function Details({ p, roles, verdict, seed, inCmp, onToggle, onTry }) {
+export function Details({ p, roles, verdict = {}, seed, inCmp, onToggle, onTry }) {
   return (
     <div className="details">
       <div className="details-radar"><Radar players={[p]} compact /></div>
@@ -244,7 +250,7 @@ function Details({ p, roles, verdict, seed, inCmp, onToggle, onTry }) {
         <div>{roles[p.id].map(([l, v]) => <span key={l} className="role-chip">{l} <b>{v}</b></span>)}</div>
         <div className="details-actions">
           <button className="ghost mini" onClick={() => onToggle(p.id)}>{inCmp ? "✓ In compare" : "+ Compare"}</button>
-          <button className="ghost mini" onClick={() => onTry(p.id)}>Try in XI</button>
+          {onTry && <button className="ghost mini" onClick={() => onTry(p.id)}>Try in XI</button>}
           <Link to={`/w/${seed}/p/${p.id}`} className="btn">Profile ›</Link>
         </div>
       </div>

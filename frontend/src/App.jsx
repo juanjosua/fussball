@@ -7,6 +7,7 @@ import Portal, { forgetPortal } from "./pages/Portal.jsx";
 import Match from "./pages/Match.jsx";
 import Tactics from "./pages/Tactics.jsx";
 import Scouting from "./pages/Scouting.jsx";
+import Squad from "./pages/Squad.jsx";
 import Search from "./Search.jsx";
 
 export const Ctx = createContext(null);
@@ -113,6 +114,7 @@ function Page() {
   const key = p + loc.search + "#" + version;
   if (p === "/club" && !loc.search.includes("desk")) return <Portal key={key} />;
   if (p === "/club/scouting") return <Scouting key={p + "#" + version} />;
+  if (p === "/club/team") return <Squad key={p + "#" + version} />;
   if (p === "/club/team/tactics" && !loc.search.includes("classic")) return <Tactics key={p + "#" + version} />;
   if (/^\/w\/[^/]+\/match\/\d+$/.test(p)) return <Match key={key} id={p.split("/").pop()} />;
   return <Legacy key={key} url={p + loc.search} />;

@@ -1838,3 +1838,14 @@ def test_planner_to_tactic():
     stranger = game.reports(game.club(tok))[0]["id"]
     bad = {**plan, "lineup": {"ST": stranger}}
     assert web.post("/api/planner/apply", data={"data": json.dumps(bad)}).status_code == 400  # not his player yet
+
+
+def test_squad_api():
+    from world import game, gen as g
+    tok = rich_club("Squad Screen FC")
+    pid = next(f["id"] for f in g.footballers("demo", "d3") if not game.signed_by("demo", f["id"]))
+    sign_direct(tok, pid)
+    j = web_for(tok).get("/api/squad").json()
+    p = next(x for x in j["players"] if x["id"] == pid)
+    assert p["mine"] and p["lo"] == p["hi"] and p["contract"] == "pro" and p["ends_when"].startswith("S")
+    assert j["squad_max"] and "roles" in j and "natural" in j

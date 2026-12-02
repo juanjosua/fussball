@@ -364,3 +364,30 @@ def apply_planner(request: Request, data: str = Form("")):
     except game.GameError as e:
         raise HTTPException(400, str(e))
     return {"ok": True, "tactic": t["name"]}
+
+
+@router.get("/squad")
+def squad_data(request: Request):
+    """The squad screen: your players exactly as they are, with contracts, condition and this season's numbers, plus
+    the role rules the browser rates them with (same shape as the scouting screen's players)."""
+    web = _web()
+    c = web.my_club(request, need="manager")
+    if not c:
+        raise HTTPException(403, "Only the manager runs the squad.")
+    from world import staff
+    squad = game.squad(c)
+    data = tactics.planner(c, squad, [])
+    season = finance.season_of(c["week"])
+    by = {p["id"]: p for p in squad}
+    names = {d: gen.region(c["seed"], d).name for d in {p["district"] for p in squad}}
+    for p in data["players"]:
+        q = by[p["id"]]
+        s = matchday.season_stats(c["seed"], q["id"], season) or {}
+        p.update(foot=q["foot"], district=q["district"], district_name=names[q["district"]], looks=0, pot=list(q["est_potential"]),
+                 contract=q["contract"]["type"], wage=q["wage"], ends=q["contract"]["end_week"], ends_when=finance.when(q["contract"]["end_week"], 1)[:-4],
+                 morale=q.get("morale"), happiness=q.get("happiness"), fitness=q.get("fitness"), injury=q.get("injury"),
+                 injury_weeks=q.get("injury_weeks") or 0, banned=q.get("banned") or 0,
+                 apps=s.get("apps", 0), goals=s.get("goals", 0), rating=s.get("rating"))
+    data.update(seed=c["seed"], squad_max=game.SQUAD_MAX, wage_bill=game.wage_bill(c), wage_budget=c["wage_budget"],
+                scout_days=c["scout_days"], scout_days_max=game.SCOUT_DAYS, staff_count=len(staff.team(c)), staff_limit=staff.limit(c))
+    return data
