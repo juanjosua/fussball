@@ -1136,7 +1136,7 @@ def training_view(request: Request, error: str | None = None, note: str | None =
     if not c:
         return no_club()
     ctx = club_ctx(request, c, error, note)
-    ctx.update(training.overview(c), sessions=training.SESSIONS, intensities=list(training.INTENSITY), slots=training.SLOTS,
+    ctx.update(training.overview(c), proposal=training.propose(c), sessions=training.SESSIONS, intensities=list(training.INTENSITY), slots=training.SLOTS,
                squad=game.squad(c), attrs=gen.ATTRS, positions=list(gen.WEIGHTS))
     return templates.TemplateResponse(request, "training.html", ctx, status_code=400 if error else 200)
 
@@ -1158,6 +1158,12 @@ async def training_action(request: Request, action: str):
             training.set_plan(c, new)
         elif action == "focus":
             training.set_focus(c, form.get("player", ""), form.get("focus", ""))
+        elif action == "proposal":
+            prop = training.propose(c)
+            if not prop:
+                raise game.GameError("Hire an assistant manager and he'll propose plans.")
+            training.set_plan(c, prop["plan"])
+            return training_view(request, note=f"{prop['by']}'s plan is in place: it repeats every week until you change it.")
         else:
             raise HTTPException(404)
     except game.GameError as e:

@@ -16,6 +16,20 @@
     but tire them, and tired legs get injured. Every pitch session on the public pitch is a booking the club pays for.
     Young, professional players far from their potential improve fastest; over 29, bodies slowly decline.</p>
 
+  {% if proposal %}
+  <div class="panel">
+    <h3>{{ proposal.by }} (assistant) suggests</h3>
+    <ul style="margin:4px 0 6px 18px; padding:0">{% for x in proposal.reasons %}<li>{{ x }}</li>{% endfor %}</ul>
+    <div class="scroll"><table>
+      <thead><tr><th></th>{% for s in slots %}<th style="text-transform:capitalize">{{ s }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for d in range(7) %}<tr><td><b>{{ days[d] }}</b></td>{% for s in range(3) %}{% set x = proposal.plan[(d, s)] %}
+        <td>{% if x[0] != "none" %}{{ sessions[x[0]][0] }} <span class="muted">({{ x[1] }})</span>{% else %}<span class="muted">–</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+    <form method="post" action="/club/training/proposal" style="margin-top:8px"><button>Use this plan</button>
+      <span class="muted" style="align-self:center">A sharper assistant (tactical knowledge, man-management {{ proposal.insight }}/20) weighs more things.</span></form>
+  </div>
+  {% else %}<p class="muted">Hire an assistant manager (Staff page) and he'll propose a weekly plan built around your squad.</p>{% endif %}
+
   <form method="post" action="/club/training/plan" style="display:block">
   <div class="scroll"><table>
     <thead><tr><th></th>{% for s in slots %}<th style="text-transform:capitalize">{{ s }}</th>{% endfor %}</tr></thead>

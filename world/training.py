@@ -255,6 +255,95 @@ def set_focus(c: sqlite3.Row, pid: str, focus: str) -> None:
              (focus or None, c["seed"], pid))
 
 
+# which sessions work on which attribute, for the assistant's plans
+WORKS_ON = {"stamina": "endurance", "strength": "strength", "pace": "speed", "agility": "speed", "technique": "technique",
+            "passing": "passing", "vision": "attacking", "composure": "finishing", "aerial": "defending"}
+
+
+def propose(c: sqlite3.Row) -> dict | None:
+    """The assistant manager's suggested week: sessions when the squad can actually come, aimed at its weakest
+    attributes, with rest after the weekend's match and light work before it. How much he takes into account
+    depends on his tactical knowledge and man-management (as with his tactics advice). None without an assistant."""
+    from world import tactics
+    team = staff.team(c)
+    a = max((s for s in team if s["role"] == "assistant"), key=lambda s: s["attrs"]["tactical_knowledge"], default=None)
+    if not a:
+        return None
+    insight = (a["attrs"]["tactical_knowledge"] + a["attrs"]["man_management"]) / 2
+    squad = game.squad(c)
+    types = [p["contract"]["type"] for p in squad] or ["amateur"]
+    fatigue = sum(p.get("fatigue", 0) for p in squad) / max(1, len(squad))
+    fam = tactics.active(c)["familiarity"]
+    own_pitch = facilities.open_level(c, "pitch")
+    usable_evening = not (own_pitch and dark_evenings(c, c["week"]) and not facilities.open_level(c, "floodlights"))
+    has = {k: bool(facilities.open_level(c, k)) for k in ("gym", "analysis")}
+    reasons = []
+
+    def turnout(d, s):
+        if s == 2 and not usable_evening:
+            return 0
+        return sum(can_attend(t, d, s) for t in types) / len(types)
+    # weakest attributes across the squad (what training can still move)
+    avg = {x: sum(p["attrs"][x] for p in squad) / len(squad) for x in gen.ATTRS} if squad else {x: 50 for x in gen.ATTRS}
+    weak = sorted(WORKS_ON, key=lambda x: avg[x])
+    focus = []
+    for x in weak:
+        sess = WORKS_ON[x]
+        if sess == "strength" and not has["gym"]:
+            continue
+        if sess not in focus:
+            focus.append(sess)
+        if len(focus) == (3 if insight >= 10 else 2):
+            break
+    reasons.append(f"Our weakest areas are {', '.join(x for x in weak[:3])}: sessions aimed there.")
+    # how much to do: amateurs can't come often, and pitch bookings cost money
+    pros = types.count("pro") / len(types)
+    wanted = 4 + round(4 * pros)
+    if not own_pitch and insight >= 10:
+        wanted = min(wanted, 5)
+        reasons.append("We rent the public pitch by the session, so I've kept the bookings down.")
+    queue = []
+    if fam < 0.7 or insight < 10:
+        queue.append(("tactics", "normal"))
+        if fam < 0.7:
+            reasons.append(f"Tactical familiarity is only {round(fam * 100)}%: a tactics session helps it grow.")
+    queue += [(f, "normal") for f in focus]
+    queue.append(("match_practice", "normal"))
+    queue += [(f, "normal") for f in focus]
+    if any(p["position"] == "GK" for p in squad) and any(s["role"] == "gk_coach" for s in team):
+        queue.insert(1, ("goalkeeping", "normal"))
+        reasons.append("A goalkeeping session so the keepers get specialist work.")
+    intensity = "normal"
+    if insight >= 10 and fatigue > 35:
+        intensity = "low"
+        reasons.append(f"The squad is tired ({round(fatigue)}% fatigue): I'd keep it light this week.")
+    elif insight >= 14 and fatigue < 15 and pros >= 0.5:
+        intensity = "high"
+        reasons.append("They're fresh and mostly full-time: we can push harder.")
+    # slots: best turnout first, weekdays before the weekend; Friday light, Saturday is match day, Sunday rest
+    slots = sorted(((d, s) for d in range(5) for s in range(3) if turnout(d, s) >= 0.5),
+                   key=lambda k: (-turnout(*k), k[0] == 4, k))
+    new = {(d, s): ("none", "normal") for d in range(7) for s in range(3)}
+    new[(6, 0)] = ("recovery" if insight >= 6 else "rest", "low")
+    used_days = set()
+    for d, s in slots:
+        if not queue or len([v for v in new.values() if v[0] in PITCH_SESSIONS]) >= wanted:
+            break
+        if d in used_days and insight >= 6:
+            continue  # one session a day: players need the time between
+        sess, _ = queue.pop(0)
+        new[(d, s)] = (sess, "low" if d == 4 else intensity)
+        used_days.add(d)
+    if insight >= 6:
+        reasons.append("Sunday is for recovery after the match; Friday's session is light so legs are fresh on Saturday.")
+    if insight >= 10 and has["analysis"]:
+        new[(0, 2 if usable_evening else 1)] = ("video", "low")
+        reasons.append("Monday evening in the analysis room: video of the last match.")
+    if pros < 0.5:
+        reasons.append("Most of the squad has day jobs, so sessions are in the evenings and at the weekend.")
+    return {"by": a["name"], "insight": round(insight), "plan": new, "reasons": reasons}
+
+
 def overview(c: sqlite3.Row) -> dict:
     from world import tactics
     team = staff.team(c)

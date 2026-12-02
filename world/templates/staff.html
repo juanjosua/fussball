@@ -76,4 +76,11 @@
     {% endfor %}</tbody>
   </table></div>
   {% else %}<p class="muted">No staff yet: it's just you.</p>{% endif %}
+
+  <h2 id="roles">Who does what</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Role</th><th>What they do</th><th>What makes a good one</th></tr></thead>
+    <tbody>{% for key, v in roles_list.items() %}<tr><td><b>{{ v[0] }}</b></td><td style="white-space:normal">{{ v[2] }}</td>
+      <td style="white-space:normal" class="muted">{% for a in v[1] %}{{ attr_labels[a] }}{{ ", " if not loop.last }}{% endfor %}</td></tr>{% endfor %}</tbody>
+  </table></div>
 {% endblock %}

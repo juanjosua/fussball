@@ -1714,3 +1714,27 @@ def test_auto_scouting():
     finance.next_week(game.club(tok))
     assert len(game.reports(game.club(tok))) == n  # switched off: he waits to be sent
     assert staff.scouting_need(game.club(tok)) == "GK"  # no players at all: a keeper first
+
+
+def test_assistant_training_proposal():
+    import json
+    from world import game, gen as g, staff, training
+    tok = rich_club("Planned FC")
+    assert training.propose(game.club(tok)) is None  # no assistant, no proposal
+    web = web_for(tok)
+    assert web.post("/club/training/proposal").status_code == 400
+    for f in [f for f in g.footballers("demo", "d3") if not game.signed_by("demo", f["id"])][:12]:
+        sign_direct(tok, f["id"], "amateur")
+    c = game.club(tok)
+    attrs = {a: 12 for a in staff.ATTRS}
+    game.run("""INSERT INTO staff (seed, club, role, name, age, attrs, licence, ambition, loyalty, wage, contract_end, joined, city,
+                days_left, advert) VALUES ('demo', ?, 'assistant', 'Ada Assistant', 45, ?, 'none', 10, 10, 0, ?, ?, NULL, 0, NULL)""",
+             (c["id"], json.dumps(attrs), c["week"] + 50, c["week"]))
+    prop = training.propose(game.club(tok))
+    assert prop and prop["reasons"]
+    sessions = {k: v for k, v in prop["plan"].items() if v[0] in training.PITCH_SESSIONS}
+    assert sessions and all(s == 2 or d >= 5 for d, s in sessions)  # amateurs: evenings and weekends only
+    assert prop["plan"][(6, 0)][0] in ("recovery", "rest")
+    assert "suggests" in web.get("/club/team/training").text
+    assert web.post("/club/training/proposal").status_code == 200
+    assert training.plan(game.club(tok)) == prop["plan"]
