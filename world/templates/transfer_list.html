@@ -10,7 +10,7 @@
   <div class="scroll"><table>
     <thead><tr><th>Player</th><th>Pos</th><th title="Stronger foot">Foot</th><th class="n">Age</th><th>Club</th><th>From</th><th class="n">Guide price</th><th></th></tr></thead>
     <tbody>{% for x in rows %}
-      <tr><td>{% if x.id in seen %}<a href="/w/{{ seed }}/p/{{ x.id }}">{{ x.name }}</a>{% else %}{{ x.name }}{% endif %}</td><td>{{ x.position }}</td><td>{{ x.foot | capitalize }}</td>
+      <tr><td>{% if x.id in seen %}<a href="/w/{{ seed }}/p/{{ x.id }}">{{ x.name | sur }}</a>{% else %}{{ x.name | sur }}{% endif %}</td><td>{{ x.position }}</td><td>{{ x.foot | capitalize }}</td>
         <td class="n">{{ x.age }}</td><td><a href="/w/{{ seed }}/club/{{ x.club }}">{{ x.club_name }}</a></td><td>{{ district_name(x.district) }}</td>
         <td class="n">{{ x.value | money }}</td>
         <td>{% if club and x.club != club.id %}{% if x.id in seen %}<a href="/w/{{ seed }}/p/{{ x.id }}">bid</a>{% else %}

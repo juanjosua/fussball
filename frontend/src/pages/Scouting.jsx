@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
-import { footFit, getJSON, postForm } from "../api.js";
+import { footFit, getJSON, lastFirst, postForm } from "../api.js";
 import { useKept } from "../kept.js";
 
 // Scouting: everyone your scouts have seen, side by side with each other (and with your own players), and a pitch to
@@ -124,7 +124,7 @@ function Depth({ d, verdict, onPick }) {
             <div className="depth-head"><span className={"pos pos-" + pos}>{pos}</span><b>{mine.length}</b><span className="muted">players{fit.length < mine.length ? `, ${mine.length - fit.length} out` : ""}</span></div>
             <div className="kv"><span>Starters' average</span><b>{avg || "–"}</b><span>Best</span><b>{mine[0] ? `${mine[0].ovr[0]} ${mine[0].name.split(" ").slice(-1)[0]}` : "–"}</b></div>
             {short > 0 && <p className="neg depth-need">{fit.length < need ? `${need - fit.length} short of a full side` : `${short} more for cover`}</p>}
-            {best ? <button className="depth-cand" onClick={() => onPick(best.id)}>Top find: <b>{best.name}</b> {fmt(best.ovr)} {verdict[best.id] && <span className={"verdict v-" + verdict[best.id].g}><b>{verdict[best.id].g}</b></span>}</button>
+            {best ? <button className="depth-cand" onClick={() => onPick(best.id)}>Top find: <b>{lastFirst(best.name)}</b> {fmt(best.ovr)} {verdict[best.id] && <span className={"verdict v-" + verdict[best.id].g}><b>{verdict[best.id].g}</b></span>}</button>
               : <span className="muted">No {pos} scouted yet.</span>}
           </div>);
       })}</div>
@@ -258,7 +258,7 @@ function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
   const [sort, setSort] = useKept("sc.sort", ["ovr", -1]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const districts = [...new Map(d.players.filter((p) => !p.mine).map((p) => [p.district, p.district_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const key = { name: (p) => p.name, pos: (p) => "GDMF".indexOf(p.pos[0]), age: (p) => p.age, district: (p) => p.district_name,
+  const key = { name: (p) => lastFirst(p.name), pos: (p) => "GDMF".indexOf(p.pos[0]), age: (p) => p.age, district: (p) => p.district_name,
     ovr: (p) => p.ovr[0] + p.ovr[1], pot: (p) => p.pot[0] + p.pot[1], looks: (p) => p.looks, foot: (p) => p.foot, role: (p) => roles[p.id][0]?.[1] || 0,
     verdict: (p) => -(verdict[p.id] ? GRADE_ORDER.indexOf(verdict[p.id].g) : 9) };
   const rows = d.players.filter((p) => (f.mine || !p.mine) && p.name.toLowerCase().includes(f.name.toLowerCase()) && (!f.pos || p.pos === f.pos)
@@ -295,7 +295,7 @@ function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
               style={at >= 0 ? { "--c": COLOURS[at] } : null} aria-expanded={open === p.id}>
               <td><button className="cmp-dot" onClick={(e) => { e.stopPropagation(); onToggle(p.id); }}
                 aria-label={at >= 0 ? `Remove ${p.name} from compare` : `Add ${p.name} to compare`} title="Compare at the top">{at >= 0 ? "✓" : "+"}</button></td>
-              <td><b className="nm">{p.name}</b>{p.mine && <span className="tag-mini">yours</span>}</td>
+              <td><b className="nm">{lastFirst(p.name)}</b>{p.mine && <span className="tag-mini">yours</span>}</td>
               <td><span className={"pos pos-" + p.pos}>{p.pos}</span></td>
               <td>{p.foot[0].toUpperCase()}</td><td className="n">{p.age}</td><td>{p.district_name}</td>
               <td><Range r={p.ovr} /></td><td><Range r={p.pot} /></td>
@@ -445,7 +445,7 @@ function Planner({ d, byId, fit, rate, tryRef }) {
               <div key={p.id} className={"pl-chip2" + (placed.has(p.id) ? " used" : "") + (sel?.id === p.id && !sel.from ? " sel" : "")} draggable
                 onDragStart={(e) => e.dataTransfer.setData("text/plain", JSON.stringify({ id: p.id, from: null }))}
                 onClick={() => setSel(sel?.id === p.id && !sel.from ? null : { id: p.id, from: null })}>
-                <span className={"pos pos-" + p.pos}>{p.pos}</span><span className="nm">{p.name}{!p.mine && <em> scouted</em>}{p.inj && <em className="neg"> injured</em>}</span>
+                <span className={"pos pos-" + p.pos}>{p.pos}</span><span className="nm">{lastFirst(p.name)}{!p.mine && <em> scouted</em>}{p.inj && <em className="neg"> injured</em>}</span>
                 <span className="muted">{p.age}</span><b>{fmt(p.ovr)}</b>
               </div>))}
           </div>
@@ -454,7 +454,7 @@ function Planner({ d, byId, fit, rate, tryRef }) {
       {(() => { const buy = slots.map((x) => [x, byId[lineup[x[0]]]]).filter(([, p]) => p && !p.mine); return buy.length > 0 && (
         <div className="shopping"><h4>To sign for this plan</h4>
           <ul className="list">{buy.map(([x, p]) => (
-            <li key={p.id}><Link to={`/w/${d.seed}/p/${p.id}`}><span className={"pos pos-" + p.pos}>{p.pos}</span><span className="grow">{p.name}</span>
+            <li key={p.id}><Link to={`/w/${d.seed}/p/${p.id}`}><span className={"pos pos-" + p.pos}>{p.pos}</span><span className="grow">{lastFirst(p.name)}</span>
               <span className="muted">{x[0]} · {d.roles[x[1]][roles[x[0]]][0]} {fmt(slotR(x, p))}</span><b>{fmt(p.ovr)}</b></Link></li>))}</ul>
           <p className="muted">Save the plan to keep this list. Open a player to watch him again or make an offer.</p></div>); })()}
       <p className="muted">Drag a player onto a position, or tap him and then the position. Scouted players count as their estimate range, so the score is a range too.</p>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getJSON, money, postForm } from "../api.js";
+import { getJSON, lastFirst, money, postForm } from "../api.js";
 import { useApp } from "../App.jsx";
 
 const Crest = ({ html, size }) => <span className="crest-box" style={size ? { width: size, height: size } : null} dangerouslySetInnerHTML={{ __html: html }} />;
@@ -80,7 +80,7 @@ export default function Portal() {
             <thead><tr><th>Pos</th><th>Name</th><th className="n">Ovr</th><th className="n">Fit</th><th className="n">Mor</th><th className="n">Apps</th></tr></thead>
             <tbody>{d.squad.map((p) => (
               <tr key={p.id}><td><span className={"pos pos-" + p.position}>{p.position}</span></td>
-                <td><Link to={`/w/${seed}/p/${p.id}`}>{p.name}</Link><span className="foot-mini" title={`${p.foot} foot`}>{p.foot[0].toUpperCase()}</span>{p.injury && <span className="inj" title={p.injury}>✚</span>}</td>
+                <td><Link to={`/w/${seed}/p/${p.id}`}>{lastFirst(p.name)}</Link><span className="foot-mini" title={`${p.foot} foot`}>{p.foot[0].toUpperCase()}</span>{p.injury && <span className="inj" title={p.injury}>✚</span>}</td>
                 <td className="n"><span className="rating">{p.overall}</span></td><td className="n">{p.fitness ?? "–"}%</td>
                 <td className="n">{p.morale ?? "–"}</td><td className="n">{p.apps}</td></tr>))}</tbody>
           </table></div>
@@ -136,7 +136,7 @@ export default function Portal() {
           <section className="tile">
             <h3><Link to="/club/team">Contracts ending</Link><span>within 8 weeks</span></h3>
             <ul className="list">{soon.map((p) => (
-              <li key={p.id}><Link to={`/w/${seed}/p/${p.id}`}><span className={"pos pos-" + p.position}>{p.position}</span><span className="grow">{p.name}</span>
+              <li key={p.id}><Link to={`/w/${seed}/p/${p.id}`}><span className={"pos pos-" + p.position}>{p.position}</span><span className="grow">{lastFirst(p.name)}</span>
                 <span className="muted">{p.contract}</span><span className={p.ends - d.week <= 3 ? "neg" : ""}>{p.ends - d.week <= 0 ? "ends now" : `${p.ends - d.week} wk`}</span></Link></li>))}</ul>
             <p className="muted">Open a player to offer him a new contract before he can walk away for nothing.</p>
           </section>); })()}
@@ -145,7 +145,7 @@ export default function Portal() {
           <section className="tile">
             <h3><Link to="/club/team">Unhappy players</Link><span>{sad.length}</span></h3>
             <ul className="list">{sad.map((p) => (
-              <li key={p.id}><Link to={`/w/${seed}/p/${p.id}`}><span className={"pos pos-" + p.position}>{p.position}</span><span className="grow">{p.name}</span>
+              <li key={p.id}><Link to={`/w/${seed}/p/${p.id}`}><span className={"pos pos-" + p.position}>{p.position}</span><span className="grow">{lastFirst(p.name)}</span>
                 <span className="muted">{p.mood || "unsettled"}</span><b className={p.happiness <= 5 ? "neg" : ""}>{p.happiness}/20</b></Link></li>))}</ul>
             <p className="muted">Unhappy amateurs walk out at 3/20. Open a player to talk to him or offer a better contract.</p>
           </section>); })()}
@@ -154,7 +154,7 @@ export default function Portal() {
           <section className="tile">
             <h3><Link to="/club/team/training">Training report</Link><span>last week</span></h3>
             <ul className="list">{d.gains.slice(0, 8).map((g) => (
-              <li key={g.id}><Link to={`/w/${seed}/p/${g.id}`}><span className={"pos pos-" + g.position}>{g.position}</span><span className="grow">{g.name}</span>
+              <li key={g.id}><Link to={`/w/${seed}/p/${g.id}`}><span className={"pos pos-" + g.position}>{g.position}</span><span className="grow">{lastFirst(g.name)}</span>
                 <span className="muted">{Object.entries(g.changes).map(([a, v]) => `${a} ${v > 0 ? "+" : ""}${v}`).join(", ")}</span>
                 {g.delta !== 0 && <b className={g.delta > 0 ? "pos" : "neg"}>{g.delta > 0 ? "+" : ""}{g.delta}</b>}</Link></li>))}</ul>
           </section>)}
@@ -163,7 +163,7 @@ export default function Portal() {
           <section className="tile">
             <h3><Link to="/club/team">Unavailable &amp; doubtful</Link><span>{out.length}</span></h3>
             <ul className="list">{out.map((p) => (
-              <li key={p.id}><Link to={`/w/${seed}/p/${p.id}`}><span className={"pos pos-" + p.position}>{p.position}</span><span className="grow">{p.name}</span>
+              <li key={p.id}><Link to={`/w/${seed}/p/${p.id}`}><span className={"pos pos-" + p.position}>{p.position}</span><span className="grow">{lastFirst(p.name)}</span>
                 <span className={p.injury_weeks || p.banned ? "neg" : "muted"}>{p.injury_weeks > 0 ? `${p.injury}, ${p.injury_weeks} wk` : p.banned > 0 ? `banned ${p.banned} match${p.banned > 1 ? "es" : ""}` : `${p.fitness}% fit`}</span></Link></li>))}</ul>
           </section>); })()}
 

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { footFit, getJSON, postForm } from "../api.js";
+import { footFit, getJSON, lastFirst, postForm } from "../api.js";
 import { useApp } from "../App.jsx";
 
 // The tactics screen: a pitch to drag players onto (or tap a player, then a position), roles and duties per position,
@@ -234,7 +234,7 @@ export default function Tactics() {
                     className={(sel?.pid === p.id ? "picked " : "") + (unavailable(p) ? "out" : "")}>
                     <td><span className={"pk " + (slot ? LINE[slot[1]] : w ? "sub" : "")}>{w ? w.replace("#", "S") : "–"}</span></td>
                     <td><span className={"pos pos-" + p.position}>{p.position}</span></td>
-                    <td>{p.name}<span className="foot-mini" title={`${p.foot} foot`}>{p.foot[0].toUpperCase()}</span>{p.injury_weeks > 0 && <span className="inj" title={p.injury}> ✚{p.injury_weeks}w</span>}{p.banned > 0 && <span className="inj"> ban</span>}</td>
+                    <td>{lastFirst(p.name)}<span className="foot-mini" title={`${p.foot} foot`}>{p.foot[0].toUpperCase()}</span>{p.injury_weeks > 0 && <span className="inj" title={p.injury}> ✚{p.injury_weeks}w</span>}{p.banned > 0 && <span className="inj"> ban</span>}</td>
                     <td className="n">{slot ? <span className="rating">{rate(p, slot[1], draft.roles[slot[0]][0], slot[2])}</span> : ""}</td>
                     <td className="n">{p.overall}</td><td className="n">{p.fitness ?? "–"}%</td><td className="n">{p.morale ?? "–"}</td>
                   </tr>);
@@ -256,7 +256,7 @@ export default function Tactics() {
                 {p && <button className="ghost" onClick={() => { takeOff(p.id); setSel(null); }}>Take {surname(p.name)} out</button>}
                 <h4>Best for this role</h4>
                 <ol className="best">{d.squad.filter((q) => !unavailable(q)).map((q) => [rate(q, g, role, sx), q]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([v, q]) => (
-                  <li key={q.id}><button className="linkbtn" onClick={() => place(q.id, k)}>{q.name}</button><b>{v}</b><span className="muted">{(where(q.id) || "").replace("#", "S")}</span></li>))}</ol>
+                  <li key={q.id}><button className="linkbtn" onClick={() => place(q.id, k)}>{lastFirst(q.name)}</button><b>{v}</b><span className="muted">{(where(q.id) || "").replace("#", "S")}</span></li>))}</ol>
               </div>);
           })() : <p className="muted">Tap a position on the pitch to change its role and duty.</p>)}
 
@@ -272,7 +272,7 @@ export default function Tactics() {
             {SP.map(([k, l]) => (
               <label key={k}><span>{l}</span>
                 <select value={draft.setpieces[k] || ""} onChange={(e) => change((x) => ({ ...x, setpieces: { ...x.setpieces, [k]: e.target.value || null } }))}>
-                  <option value="">—</option>{d.squad.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.position}, {p.foot} foot)</option>)}</select></label>))}
+                  <option value="">—</option>{d.squad.map((p) => <option key={p.id} value={p.id}>{lastFirst(p.name)} ({p.position}, {p.foot} foot)</option>)}</select></label>))}
             <label><span>Marking at set pieces</span>
               <select value={draft.setpieces.marking || "zonal"} onChange={(e) => change((x) => ({ ...x, setpieces: { ...x.setpieces, marking: e.target.value } }))}>
                 {d.marking.map((m) => <option key={m}>{m}</option>)}</select></label>

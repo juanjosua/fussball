@@ -3,7 +3,7 @@
 {% block title %}Tactics · {{ club.name }}{% endblock %}
 {% block heading %}{{ club_heading(club, r, trail, season, wos, phase) }}{% endblock %}
 {% macro player_select(name, current, blank="—") %}<select name="{{ name }}" aria-label="{{ name | replace('_', ' ') }}">
-  <option value="">{{ blank }}</option>{% for p in squad %}<option value="{{ p.id }}" {{ "selected" if p.id == current }}>{{ p.name }} ({{ p.position }} {{ p.overall }}, {{ p.foot[0] | upper }}{{ ", injured" if p.injury_weeks }})</option>{% endfor %}</select>{% endmacro %}
+  <option value="">{{ blank }}</option>{% for p in squad %}<option value="{{ p.id }}" {{ "selected" if p.id == current }}>{{ p.name | sur }} ({{ p.position }} {{ p.overall }}, {{ p.foot[0] | upper }}{{ ", injured" if p.injury_weeks }})</option>{% endfor %}</select>{% endmacro %}
 {% block content %}
   {{ club_nav("tactics", roles) }}
   <section class="stats">

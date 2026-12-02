@@ -219,7 +219,8 @@ def test_signing():
     r = a.post(f"/w/demo/p/{pid}/offer", data=terms(wage), follow_redirects=False)
     assert r.status_code == 303 and game.signed_by("demo", pid)["club"] == ca["id"]
     assert game.signed_by("demo", pid)["type"] == kind and players.state("demo", pid)
-    assert p["name"] in a.get("/club/team").text and str(p["overall"]) in a.get(f"/w/demo/p/{pid}").text
+    from world.web import surname_first
+    assert surname_first(p["name"]) in a.get("/club/team").text and str(p["overall"]) in a.get(f"/w/demo/p/{pid}").text
     if game.looks_at(cb, pid):  # the other manager can't sign him now
         assert b.post(f"/w/demo/p/{pid}/offer", data={"type": "pro", "wage": "1000", "weeks": "52"}).status_code == 400
     ca = game.club(tok_of(a))
@@ -1785,3 +1786,10 @@ def test_planner_save():
                 {**plan, "lineup": {keys[1]: rep["id"], keys[2]: rep["id"]}}):
         assert web.post("/api/planner", data={"data": json.dumps(bad)}).status_code == 400
     assert web.post("/api/planner", data={"data": "not json"}).status_code == 400
+
+
+def test_surname_first():
+    from world.web import surname_first
+    assert surname_first("Erik Pranowo") == "Pranowo, Erik"
+    assert surname_first("Ahmad Budi Santoso") == "Santoso, Ahmad Budi"
+    assert surname_first("Pele") == "Pele" and surname_first("") == ""

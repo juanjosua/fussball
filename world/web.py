@@ -91,6 +91,13 @@ def safe_next(nxt: str | None) -> str:
     return nxt if nxt and nxt.startswith("/") and not nxt.startswith("//") else "/club"
 
 
+def surname_first(name: str) -> str:
+    """'Erik Pranowo' -> 'Pranowo, Erik': lists read by surname, the way the pitch labels players."""
+    parts = (name or "").split()
+    return name if len(parts) < 2 else f"{parts[-1]}, {' '.join(parts[:-1])}"
+
+
+templates.env.filters["sur"] = surname_first
 templates.env.globals["current_user"] = lambda request: me(request)
 
 

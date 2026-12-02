@@ -20,7 +20,7 @@
   <div class="scroll"><table>
     <thead><tr><th>Player</th><th>From</th><th class="n">Bid</th><th class="n">Value</th><th>Expires</th><th></th></tr></thead>
     <tbody>{% for b in incoming %}
-      <tr><td><a href="/w/{{ seed }}/p/{{ b.player }}">{{ pname(b.player) }}</a>{% if b.kind == "loan" %}<span class="tag">loan</span>
+      <tr><td><a href="/w/{{ seed }}/p/{{ b.player }}">{{ pname(b.player) | sur }}</a>{% if b.kind == "loan" %}<span class="tag">loan</span>
           <div class="muted">{{ b.loan_weeks }} weeks, they pay {{ b.share }}% of his wage</div>{% endif %}</td><td>{{ b.buyer_name }}</td>
         <td class="n">{{ b.fee | money }}</td><td class="n">{{ value(seed, b.player) | money }}</td><td>{{ when(b.expires, 7)[:-4] }}</td>
         <td><form method="post" action="/club/transfers/accept" style="display:inline-flex" data-confirm="Sell him for {{ b.fee | money }}?" onsubmit="return confirm(this.dataset.confirm)">
@@ -33,7 +33,7 @@
   {% else %}<p class="muted">No bids right now.</p>{% endif %}
 
   <h2>Your transfer list</h2>
-  {% if listed %}<p>{% for p in listed %}<a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a> ({{ value(seed, p.id) | money }}){{ ", " if not loop.last }}{% endfor %}</p>
+  {% if listed %}<p>{% for p in listed %}<a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name | sur }}</a> ({{ value(seed, p.id) | money }}){{ ", " if not loop.last }}{% endfor %}</p>
   {% else %}<p class="muted">Nobody listed. List a player from his page to attract bids.</p>{% endif %}
 
   <h2>Your bids</h2>
@@ -41,7 +41,7 @@
   <div class="scroll"><table>
     <thead><tr><th>Player</th><th>Club</th><th class="n">Bid</th><th>Status</th><th>When</th></tr></thead>
     <tbody>{% for b in outgoing %}
-      <tr><td><a href="/w/{{ seed }}/p/{{ b.player }}">{{ pname(b.player) }}</a></td><td>{{ b.seller_name }}</td><td class="n">{{ b.fee | money }}</td>
+      <tr><td><a href="/w/{{ seed }}/p/{{ b.player }}">{{ pname(b.player) | sur }}</a></td><td>{{ b.seller_name }}</td><td class="n">{{ b.fee | money }}</td>
         <td>{{ b.status }}{% if b.status == "countered" %}: they want {{ b.asking | money }}{% endif %}{% if b.status == "accepted" %}: <a href="/w/{{ seed }}/p/{{ b.player }}">agree terms</a>{% endif %}</td>
         <td>{{ when(b.week, 1)[:-4] }}</td></tr>
     {% endfor %}</tbody>

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { getJSON } from "../api.js";
+import { getJSON, lastFirst } from "../api.js";
 
 // The match viewer: replays a stored match on a 2D pitch. The engine keeps events by minute (chances, shots, cards,
 // corners...), not positions, so the movement between them is made up here: the side with the ball works it
@@ -303,7 +303,7 @@ export default function Match({ id }) {
               <td className="n">{t.p}</td><td className="n">{t.gd > 0 ? "+" + t.gd : t.gd}</td><td className="n"><b>{t.pts}</b></td></tr>)}</tbody></table>}
           {tab === "line-ups" && <div className="lineups">{[m.home, m.away].map((s, side) => (
             <div key={side}><h4>{s.name}</h4><ol>{s.players.map((p) => (
-              <li key={p.id} className={p.started ? "" : "sub"}><span className="pos">{p.position}</span><Link to={`/w/${m.seed}/p/${p.id}`}>{p.name}</Link><span className="foot-mini" title={`${p.foot} foot`}>{p.foot[0].toUpperCase()}</span>
+              <li key={p.id} className={p.started ? "" : "sub"}><span className="pos">{p.position}</span><Link to={`/w/${m.seed}/p/${p.id}`}>{lastFirst(p.name)}</Link><span className="foot-mini" title={`${p.foot} foot`}>{p.foot[0].toUpperCase()}</span>
                 {done && <b className={"rt" + (p.id === m.motm ? " motm" : "")}>{p.rating}</b>}
                 {done && <span className="ic">{"⚽".repeat(p.goals)}{p.yellow ? "🟨" : ""}{p.red ? "🟥" : ""}{p.injured ? "✚" : ""}</span>}</li>))}</ol></div>))}
             {!done && <p className="muted">Ratings appear at full time.</p>}</div>}

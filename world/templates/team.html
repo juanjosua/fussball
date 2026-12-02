@@ -26,7 +26,7 @@
       <th>Contract</th><th class="n">Wage/week</th><th>Ends</th><th class="n">Morale</th><th class="n">Happy</th><th class="n">Fit</th><th>Injury</th>
       <th class="n">Apps</th><th class="n">Goals</th><th class="n">Avg</th></tr></thead>
     <tbody>{% for p in squad %}
-      <tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td>{{ p.foot | capitalize }}</td><td class="n">{{ p.age }}</td>
+      <tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name | sur }}</a></td><td>{{ p.position }}</td><td>{{ p.foot | capitalize }}</td><td class="n">{{ p.age }}</td>
         <td><a href="/w/{{ seed }}/{{ p.district }}">{{ names[p.district] }}</a></td><td class="n">{{ p.overall }}</td>
         <td>{{ est(p.est_potential) }}</td><td>{{ p.contract.type }}</td><td class="n">{{ p.wage | money }}</td>
         <td>{{ when(p.contract.end_week, 1)[:-4] }}</td><td class="n">{{ p.morale }}</td>

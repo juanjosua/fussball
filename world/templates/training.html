@@ -56,7 +56,7 @@
     <thead><tr><th>Name</th><th>Pos</th><th class="n">Age</th><th>Contract</th><th class="n">Sessions last week</th><th class="n">Fatigue</th>
       <th class="n">Sharp</th><th class="n">Fit</th><th>Injury</th><th>Individual focus</th></tr></thead>
     <tbody>{% for p in squad %}
-      <tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td><td>{{ p.contract.type }}</td>
+      <tr><td><a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name | sur }}</a></td><td>{{ p.position }}</td><td class="n">{{ p.age }}</td><td>{{ p.contract.type }}</td>
         <td class="n">{{ p.last_sessions }}</td><td class="n {{ 'neg' if p.fatigue > 70 }}">{{ p.fatigue }}%</td><td class="n">{{ p.sharpness }}%</td>
         <td class="n">{{ p.fitness }}%</td><td>{{ (p.injury ~ " (" ~ p.injury_weeks ~ " wk)") if p.injury else "" }}</td>
         <td><form method="post" action="/club/training/focus" style="display:inline-flex"><input type="hidden" name="player" value="{{ p.id }}">

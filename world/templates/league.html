@@ -28,7 +28,7 @@
   {% endif %}
   {% if awards %}
   <h2>Awards</h2>
-  <p>{% for a in awards %}🏅 <b>{{ a.label }}</b>: {{ a.name }} (<a href="/w/{{ seed }}/club/{{ a.club }}">{{ a.club_name }}</a>, {{ a.value }})<br>{% endfor %}</p>
+  <p>{% for a in awards %}🏅 <b>{{ a.label }}</b>: {{ a.name | sur }} (<a href="/w/{{ seed }}/club/{{ a.club }}">{{ a.club_name }}</a>, {{ a.value }})<br>{% endfor %}</p>
   {% endif %}
   {% if leaders.goals or leaders.rating %}
   <h2>Season leaders</h2>
@@ -36,7 +36,7 @@
     {% for key, title, col in [("goals", "Goals", "goals"), ("assists", "Assists", "assists"), ("rating", "Average rating (3+ games)", "avg")] %}
     <div class="scroll"><table>
       <thead><tr><th>{{ title }}</th><th>Club</th><th class="n"></th></tr></thead>
-      <tbody>{% for r in leaders[key] %}<tr><td>{{ r.name }}</td><td><a href="/w/{{ seed }}/club/{{ r.club }}">{{ r.club_name }}</a></td>
+      <tbody>{% for r in leaders[key] %}<tr><td>{{ r.name | sur }}</td><td><a href="/w/{{ seed }}/club/{{ r.club }}">{{ r.club_name }}</a></td>
         <td class="n"><b>{{ r[col] }}</b></td></tr>{% else %}<tr><td colspan="3" class="muted">nobody yet</td></tr>{% endfor %}</tbody>
     </table></div>
     {% endfor %}

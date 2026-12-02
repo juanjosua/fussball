@@ -29,7 +29,7 @@
   <div class="scroll"><table>
     <thead><tr><th>Name</th><th>Pos</th><th title="Stronger foot">Foot</th><th class="n">Age</th><th>From</th><th class="n">Overall</th><th>Potential (est.)</th><th>First contract</th><th></th></tr></thead>
     <tbody>{% for b in boys %}
-      <tr><td>{{ b.name }}<details><summary class="muted">attributes</summary>{% for k, v in b.attrs.items() %}{{ k }} {{ v }}{{ ", " if not loop.last }}{% endfor %}</details></td>
+      <tr><td>{{ b.name | sur }}<details><summary class="muted">attributes</summary>{% for k, v in b.attrs.items() %}{{ k }} {{ v }}{{ ", " if not loop.last }}{% endfor %}</details></td>
         <td>{{ b.position }}</td><td>{{ b.foot | capitalize }}</td><td class="n">{{ b.age }}</td><td>{{ city_name(b.district) }}</td><td class="n">{{ b.overall }}</td>
         <td>{{ b.pot[0] }}–{{ b.pot[1] }}</td>
         <td><form method="post" action="/club/academy/promote" style="display:inline-flex"><input type="hidden" name="player" value="{{ b.id }}">

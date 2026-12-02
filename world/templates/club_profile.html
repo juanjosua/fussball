@@ -33,8 +33,8 @@
       {% if records.best_finish %}<br>Best league finish: {{ records.best_finish }}.{% endif %}
       {% if records.biggest_win %}<br>Biggest win: <a href="/w/{{ seed }}/match/{{ records.biggest_win.id }}">{{ records.biggest_win.teams[0] }} {{ records.biggest_win.score }} {{ records.biggest_win.teams[1] }}</a> ({{ when(records.biggest_win.week, 6)[:-4] }}).{% endif %}
       {% if records.worst_defeat %}<br>Heaviest defeat: <a href="/w/{{ seed }}/match/{{ records.worst_defeat.id }}">{{ records.worst_defeat.teams[0] }} {{ records.worst_defeat.score }} {{ records.worst_defeat.teams[1] }}</a> ({{ when(records.worst_defeat.week, 6)[:-4] }}).{% endif %}</div>
-    <div class="panel"><h3>Top scorers</h3>{% for x in records.scorers %}{{ x.name }} <b>{{ x.n }}</b>{{ ", " if not loop.last }}{% else %}<span class="muted">No goals yet.</span>{% endfor %}
-      <h3 style="margin-top:8px">Most appearances</h3>{% for x in records.apps %}{{ x.name }} <b>{{ x.n }}</b>{{ ", " if not loop.last }}{% else %}<span class="muted">None yet.</span>{% endfor %}</div>
+    <div class="panel"><h3>Top scorers</h3>{% for x in records.scorers %}{{ x.name | sur }} <b>{{ x.n }}</b>{{ ", " if not loop.last }}{% else %}<span class="muted">No goals yet.</span>{% endfor %}
+      <h3 style="margin-top:8px">Most appearances</h3>{% for x in records.apps %}{{ x.name | sur }} <b>{{ x.n }}</b>{{ ", " if not loop.last }}{% else %}<span class="muted">None yet.</span>{% endfor %}</div>
   </div>
   {% endif %}
 
@@ -42,7 +42,7 @@
   {% if squad %}
   <div class="scroll"><table>
     <thead><tr><th>Name</th><th>Pos</th><th title="Stronger foot">Foot</th><th class="n">Age</th><th>From</th></tr></thead>
-    <tbody>{% for p in squad %}<tr><td>{% if p.id in seen %}<a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}</td><td>{{ p.position }}</td><td>{{ p.foot | capitalize }}</td><td class="n">{{ p.age }}</td><td>{{ p.job }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for p in squad %}<tr><td>{% if p.id in seen %}<a href="/w/{{ seed }}/p/{{ p.id }}">{{ p.name | sur }}</a>{% else %}{{ p.name | sur }}{% endif %}</td><td>{{ p.position }}</td><td>{{ p.foot | capitalize }}</td><td class="n">{{ p.age }}</td><td>{{ p.job }}</td></tr>{% endfor %}</tbody>
   </table></div>
   <p class="muted">Other clubs' players' abilities are only known through your own scouts.</p>
   {% else %}<p class="muted">No players.</p>{% endif %}

@@ -40,7 +40,7 @@
     <div class="scroll"><table>
       <thead><tr><th>{{ side.name }} ({{ side.formation }})</th><th>Pos</th><th class="n">Min</th><th class="n">Rating</th><th></th></tr></thead>
       <tbody>{% for p in side.players %}
-        <tr><td>{{ p.name }}{% if p.id == d.motm %}<span class="tag">man of the match</span>{% endif %}{% if not p.started %} <span class="muted">(sub)</span>{% endif %}</td>
+        <tr><td>{{ p.name | sur }}{% if p.id == d.motm %}<span class="tag">man of the match</span>{% endif %}{% if not p.started %} <span class="muted">(sub)</span>{% endif %}</td>
           <td>{{ p.position }}</td><td class="n">{{ p.minutes }}</td><td class="n"><b>{{ p.rating }}</b></td>
           <td>{{ "⚽" * p.goals }}{{ " 🅰" * p.assists }}{{ " 🟨" if p.yellow }}{{ " 🟥" if p.red }}{{ " ✚" if p.injured }}</td></tr>
       {% endfor %}</tbody>

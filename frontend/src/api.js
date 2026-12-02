@@ -26,3 +26,9 @@ export function money(cents, signed) {
     : Math.round(Math.abs(v)).toLocaleString();
   return (v < 0 ? "-" : signed && v > 0 ? "+" : "") + "F$" + s;
 }
+
+// "Erik Pranowo" -> "Pranowo, Erik": lists read by surname, the way the pitch labels players
+export function lastFirst(name) {
+  const parts = (name || "").split(/\s+/).filter(Boolean);
+  return parts.length < 2 ? name : `${parts[parts.length - 1]}, ${parts.slice(0, -1).join(" ")}`;
+}

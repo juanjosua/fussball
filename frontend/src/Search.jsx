@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getJSON } from "./api.js";
+import { getJSON, lastFirst } from "./api.js";
 
 // Top-bar search: clubs and managers in your world, players you know. Enter opens the first result.
 export default function Search() {
@@ -27,7 +27,7 @@ export default function Search() {
 
   const seed = res?.seed;
   const items = res ? [
-    ...res.players.map((p) => ({ to: `/w/${seed}/p/${p.id}`, label: p.name, sub: `${p.position} · ${p.age}${p.mine ? " · yours" : " · scouted"}`, kind: "Player" })),
+    ...res.players.map((p) => ({ to: `/w/${seed}/p/${p.id}`, label: lastFirst(p.name), sub: `${p.position} · ${p.age}${p.mine ? " · yours" : " · scouted"}`, kind: "Player" })),
     ...res.clubs.map((k) => ({ to: `/w/${seed}/club/${k.id}`, label: k.name, sub: k.ai ? "run by the game" : "run by a manager", kind: "Club" })),
     ...res.managers.map((m) => ({ to: `/u/${m.username}`, label: m.username, sub: m.club, kind: "Manager" })),
   ] : [];
