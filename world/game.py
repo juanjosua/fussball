@@ -360,6 +360,9 @@ def found_club(seed: str, district: str, name: str, token: str | None = None) ->
         raise GameError("Club name: 3 to 40 characters.")
     if gen.region(seed, district).level != "district":
         raise GameError("Clubs are founded in a district.")
+    # clubs never disappear (a sold or abandoned club plays on, run by the game), so a name is taken for good
+    if run("SELECT 1 FROM club WHERE seed = ? AND LOWER(name) = LOWER(?)", (seed, name)):
+        raise GameError("A club with that name already exists in this world. Pick another.")
     me = person(token)
     if me and club(token):
         raise GameError("You already run a club.")

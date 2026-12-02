@@ -142,13 +142,19 @@ def to_ai(club_id: int) -> None:
     tactics.pick_best(game.club_by_id(club_id), tactics.active(game.club_by_id(club_id))["id"])
 
 
+GOODWILL_WEEKS = 52  # a season in charge before the club's goodwill is fully yours to sell
+
+
 def sale_value(c: sqlite3.Row) -> int:
     """What an investor pays: the club's net worth, plus goodwill (members' fees and reputation), plus settling
-    what the club owes its owner. Never below zero."""
+    what the club owes its owner. Never below zero. Goodwill is something an owner builds: it counts in full only
+    after a season in charge, so founding a club and selling it straight away makes no money."""
     from world import bank, finance
     sheet = bank.balance_sheet(c)
     goodwill = c["members"] * c["member_fee"] + round(c["reputation"] * finance.week_income(c) * 4)
-    return max(0, sheet["net"] + goodwill) + c["owner_debt"]
+    start = game.run("SELECT MIN(start) FROM tenure WHERE club = ? AND person = ? AND end IS NULL", (c["id"], c["owner"]))[0][0]
+    built = min(1.0, max(0, c["week"] - (start if start is not None else c["week"])) / GOODWILL_WEEKS)
+    return max(0, sheet["net"] + round(goodwill * built)) + c["owner_debt"]
 
 
 def sell(person: sqlite3.Row) -> int:

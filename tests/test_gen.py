@@ -1115,10 +1115,12 @@ def test_accounts_sessions_and_one_club():
     # selling: the club plays on as an AI club, the money goes to the owner, a new club can be founded
     c = game.club(p["token"])
     value = accounts.sale_value(c)
+    assert value == 0  # founded and sold at once: no goodwill built yet, no money made
     cash = p["cash"]
     assert pc.post("/account/sell").status_code == 200
     assert game.club_by_id(c["id"])["ai"] == 1 and game.club(p["token"]) is None
     assert accounts.by_username("juan_1")["cash"] == cash + value
+    assert pc.post("/w/demo/d3/found", data={"name": "same club fc"}).status_code == 400  # the sold club still plays
     assert pc.post("/w/demo/d3/found", data={"name": "Next Club"}, follow_redirects=False).status_code == 303
     assert accounts.by_username("juan_1")["cash"] == cash + value  # no second founder's savings after a sale
     # fresh start: everything goes, the next club gets founder's savings again
@@ -1666,3 +1668,14 @@ def test_objectives_records_and_moods():
     assert any("Season objective" in n["text"] for n in finance.notifications(c["id"]))
     page = web.get(f"/w/demo/club/{c['id']}").text  # records only appear once competitive matches exist
     assert "Ambition FC" in page
+
+
+def test_goodwill_builds_over_a_season():
+    from world import accounts, game
+    tok = rich_club("Goodwill FC")
+    c = game.club(tok)
+    game.run("UPDATE club SET reputation = 40, members = 300 WHERE id = ?", (c["id"],))
+    now = accounts.sale_value(game.club(tok))
+    game.run("UPDATE club SET week = week + ? WHERE id = ?", (accounts.GOODWILL_WEEKS, c["id"]))
+    later = accounts.sale_value(game.club(tok))
+    assert later > now  # the same club is worth more once the owner has run it for a season
