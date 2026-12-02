@@ -22,6 +22,7 @@ const HELP = {
   composure: "Staying calm under pressure: finishing, penalties, playing out from the back.",
   roles: "The roles he'd play best in his own position, rated like the tactics screen does (out of 99).",
   verdict: "Your scouts' recommendation, judged against your own players in his position: A better than your best, B would start, C squad depth, F one for the future (his potential would start), D not good enough. A rough verdict (one look) can be wrong: watch him again to be sure.",
+  looks: "How many times your scouts have watched him (up to 4). Each look narrows the ranges for his overall, potential and attributes; better judges narrow them more. Watch him again from his page.",
   foot: "His stronger foot. Wide players (full-backs, wing-backs, wide midfielders, wingers) lose 8% on the wrong flank: a left-footer belongs on the left. Inverted roles (inverted full-back, inside forward, inverted winger) want the opposite foot to cut inside. Two-footed players play anywhere.",
 };
 const NEED = { GK: 1, DF: 4, MF: 4, FW: 2 };  // starters per position in a typical shape
@@ -252,7 +253,7 @@ function ScoutList({ d, roles, verdict, cmp, onToggle, onTry }) {
       {scouted === 0 && <p className="muted">No one scouted yet. Open your district and send a scout: <Link to={`/w/${d.seed}/${d.home}`}>go scouting</Link>.</p>}
       <div className="tscroll list-scroll"><table className="t scout-t">
         <thead><tr><th /><Th k="name">Name</Th><Th k="pos">Pos</Th><Th k="foot">Foot</Th><Th k="age" n>Age</Th><Th k="district">District</Th>
-          <Th k="ovr">Overall</Th><Th k="pot">Potential</Th><Th k="verdict">Verdict</Th><Th k="role">Best role</Th><Th k="looks" n>Looks</Th><th /></tr></thead>
+          <Th k="ovr">Overall</Th><Th k="pot">Potential</Th><Th k="verdict">Verdict</Th><Th k="role">Best role</Th><Th k="looks" n>Looks <Help k="looks" /></Th><th /></tr></thead>
         <tbody>{rows.map((p) => {
           const at = cmp.indexOf(p.id);
           return (
